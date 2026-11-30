@@ -63,12 +63,14 @@
         // The slide they were on (app.js goes there): notes without
         // `animate:` keep no place of their own.
         window.PyIDEPreviewSlide = carried.slide || 0;
+        // Go to slide had turned the locks off: still off after the Level changes.
+        window.PyIDEPreviewFree = !!carried.free;
       }
     } catch (e) { data = {}; }
     window.PyIDEPreviewCarry = function () {
       var at = 0;
       try { at = window.PyIDEPreviewAt ? window.PyIDEPreviewAt() : 0; } catch (e) { at = 0; }
-      try { sessionStorage.setItem(CARRY, JSON.stringify({ data: data, slide: at })); } catch (e) { /* starts fresh */ }
+      try { sessionStorage.setItem(CARRY, JSON.stringify({ data: data, slide: at, free: !!window.PyIDEPreviewFree })); } catch (e) { /* starts fresh */ }
     };
     var mem = {
       getItem: function (k) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
@@ -101,7 +103,13 @@
       {% for lv in ('easy', 'medium', 'master') %}<option value="{{ lv }}" {% if lv == student_preview.level %}selected{% endif %}>{{ lv|capitalize }}</option>{% endfor %}
     </select></label>
   {% endif %}
-  <a class="btn" href="{{ student_preview.url }}{{ '?level=' + student_preview.level if student_preview.levels else '' }}" title="Start over from the beginning">↺ Start over</a>
+  {#  Go to slide (app.js previewJump; the teacher, Nov 2026: "i need a way to just preview the
+      game as a student without completing the whole lesson"): straight to any slide, with the
+      locks off and each slide shown whole from then on. ↺ Start over puts the locks back. #}
+  <label id="preview-jump-wrap" hidden>Go to
+    <select id="preview-jump" class="field" title="Skip ahead to any slide: the locks are off from then on, until ↺ Start over"></select></label>
+  <span id="preview-free" class="preview-free" hidden title="Go to slide turned the locks off. ↺ Start over to go through as a student would.">🔓 Locks off</span>
+  <a class="btn" href="{{ student_preview.url }}{{ '?level=' + student_preview.level if student_preview.levels else '' }}" title="Start over from the beginning, locks on">↺ Start over</a>
   <a class="btn btn-primary" id="preview-exit" href="{{ student_preview.exit }}">Exit preview</a>
 </div>
 {% endif %}

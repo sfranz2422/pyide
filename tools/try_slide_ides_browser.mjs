@@ -59,6 +59,13 @@ try {
     try {
       const ev = await open(cfg.student, k.page);
       o.box = await ev("!!document.querySelector('.try-step .try-code') && !!document.querySelector('.try-step .tests-run')");
+      // ▶ Run, before any check: the box's result under it, in this IDE's own form, and nothing checked.
+      await until(ev, "(function(){ var b=document.querySelector('.try-step .try-run'); return !!b && !b.parentNode.hidden && !b.disabled; })()", 30000);
+      o.empty = await ev("(document.querySelector('.try-step .try-out')||{}).textContent || ''");
+      await ev(type(k.right));
+      await ev("document.querySelector('.try-step .try-run').click(); true");
+      await until(ev, `(${SHOWN}).indexOf(${JSON.stringify(k.shows)}) >= 0`, 120000);
+      o.ran = { shown: await ev(SHOWN), marks: await ev(marks) };
       await ev(type(k.wrong));
       await until(ev, press, 30000);
       await ev(press);

@@ -110,6 +110,8 @@ else:
     check("the preview checks a Try It box, with a Python of its own", r.get("previewButton") is True
           and r.get("previewMarks") == "✓✓", (r.get("previewButton"), r.get("previewMarks")))
     check("  and shows what it printed under the box", "hello" in (r.get("previewOut") or ""), r.get("previewOut"))
+    check("a ```puzzle is drawn in the preview as its board, and runs: solved there",
+          r.get("puzzleDrawn") is True and "Solved" in (r.get("puzzleSolved") or ""), (r.get("puzzleDrawn"), r.get("puzzleSolved")))
     w = r.get("web") or {}
     wi = w.get("inserted") or ""
     check("a web tutorial: a Try It step as a web page (an html block, has h1, its hints and code)",

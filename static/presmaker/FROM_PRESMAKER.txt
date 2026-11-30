@@ -1,2 +1,2 @@
 Copied from ~/presMaker/web by tools/sync_presmaker.py. Edit PresMaker, then sync.
-726d7f1 2026-11-23 Insert → Try It step for web and Flask tutorials too, each in its IDE's own form
+951f6d3 2026-11-30 Puzzles in the preview: load PyIDE's puzzle.js beside snippets.js

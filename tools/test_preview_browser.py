@@ -105,7 +105,40 @@ a = accounts.Assignment(slug="prevcode", app="pyide", teacher_id=tid, title="Joi
                         files=json.dumps({"notes.md": NOTES}))
 lesson = accounts.Assignment(slug="prevless", app="pyide", teacher_id=tid, title="A lesson", kind="lesson", code="",
                              files=json.dumps({"lesson.md": "# L"}))
-db.add_all([a, lesson])
+# Go to slide: four slides, the first two held (cards to turn, a check), a puzzle on the third.
+JUMP = """locked: yes
+animate: type
+# Start
+
+```cards
+loop -> code that repeats
+```
+
+---
+
+## Check
+
+```tests
+prints Hi
+```
+
+---
+
+## 🤖 The Puzzle
+
+```puzzle
+R . G
+```
+
+---
+
+## The End
+
+Done.
+"""
+jumpa = accounts.Assignment(slug="prevjump", app="pyide", teacher_id=tid, title="Jump", code="",
+                            files=json.dumps({"notes.md": JUMP}))
+db.add_all([a, lesson, jumpa])
 db.commit()
 aid = a.id
 db.close()
@@ -149,7 +182,7 @@ sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
     json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "details": "/teacher/prevcode",
-               "preview": "/teacher/prevcode/preview", "teacher": sign.dumps({"uid": tid})}, f)
+               "preview": "/teacher/prevcode/preview", "jump": "/teacher/prevjump/preview", "teacher": sign.dumps({"uid": tid})}, f)
 run = subprocess.run(["node", os.path.join(HERE, "preview_browser.mjs"), setup, chrome],
                      cwd=ROOT, capture_output=True, text=True, timeout=300)
 try:
@@ -181,6 +214,18 @@ check("changing the Level keeps the place: the same slide, what was done kept (i
       (r.get("beforeLevel"), lk))
 oa = r.get("overAgain") or {}
 check("  and ↺ Start over still starts over", oa.get("slide") == "1 / 2" and oa.get("stored") is None, oa)
+j = r.get("jump") or {}
+check("Go to slide lists every slide by its heading",
+      j.get("options") == ["slide…", "1. Start", "2. Check", "3. 🤖 The Puzzle", "4. The End"], j.get("options"))
+check("  at first a student's way through: the first slide holds the arrow, locks on", j.get("heldFirst") is True and j.get("freeShown") is False,
+      (j.get("heldFirst"), j.get("freeShown")))
+jt = j.get("there") or {}
+check("  picking the puzzle's slide goes there, past two held slides, the puzzle drawn and whole (no Play)",
+      jt.get("pos") == "3 / 4" and jt.get("puzzle") is True and jt.get("play") is False, jt)
+check("  and the locks stay off: its unsolved puzzle doesn't hold the arrow; 🔓 Locks off says so",
+      jt.get("held") is False and jt.get("freeShown") is True, jt)
+check("  ↺ Start over: locks on again, a student's way through", (j.get("over") or {}).get("held") is True
+      and (j.get("over") or {}).get("freeShown") is False and (j.get("over") or {}).get("pos") == "1 / 4", j.get("over"))
 check("the teacher's own storage, after: just as it was", r.get("realAfter") == "kept|null", r.get("realAfter"))
 db = P.SessionLocal()
 drafts = db.query(accounts.Draft).filter_by(owner_id=tid).count()

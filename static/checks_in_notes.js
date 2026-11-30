@@ -132,6 +132,12 @@ window.IDENotesChecks = window.IDENotesChecks || (function () {
     var btn = box.querySelector(".tests-run");
     var can = isTry ? !!tryRunner : !!runner;
     btn.hidden = !can;
+    // A Try It box's ▶ Run and its output box: wherever its Check is.
+    if (isTry && box.parentNode) {
+      var run = box.parentNode.querySelector(".try-run"), shown = box.parentNode.querySelector(".try-out");
+      if (run) { run.parentNode.hidden = !can; run.disabled = busy; }
+      if (shown && shown.classList.contains("try-out-empty")) shown.hidden = !can;
+    }
     btn.disabled = busy;
     btn.textContent = busy ? "Checking…" : "✔ Check my work";
     box.querySelector(".tests-sum").textContent = !can ? "" : busy ? "" :
@@ -300,12 +306,44 @@ window.IDENotesChecks = window.IDENotesChecks || (function () {
       }
     });
     wrap.appendChild(area);
-    var out = el("div", "try-out");
-    out.hidden = true;
+    /* ▶ RUN, AND WHERE IT SHOWS (the teacher, Nov 2026: "students can't see
+       the result of the code which is silly"). The box's output used to
+       appear only after ✔ Check this step, and only when the check could
+       run, so a student trying a line saw nothing happen. Now the output
+       box is under the box from the start, ▶ Run fills it without
+       checking, and a check fills it too. Every IDE: what Run shows is the
+       page's (tryShow: a web page, a Flask page, a query's rows), else the
+       box run as Python (showRun). Shown wherever Check is (a page with a
+       runner), so it never sits there doing nothing. */
+    var bar = el("div", "try-bar");
+    var runBtn = el("button", "btn btn-run try-run", "▶ Run");
+    runBtn.type = "button";
+    bar.appendChild(runBtn);
+    wrap.appendChild(bar);
+    var out = el("div", "try-out try-out-empty", "Press ▶ Run to see what your code does.");
     var box = card(tests, "✔ Check this step", "try");
     wrap.appendChild(box);
     wrap.insertBefore(out, box);
+    runBtn.addEventListener("click", function () { runTry(box); });
+    paint(box);
     return wrap;
+  }
+
+  /* ▶ Run: the box's code, shown under it as Check would show it, checked against nothing. */
+  function runTry(box) {
+    var wrap = box.parentNode, area = wrap && wrap.querySelector(".try-code"), out = wrap && wrap.querySelector(".try-out");
+    if (!area || !out) return;
+    showResult(area.value, box, out);
+  }
+  function showResult(code, box, out) {
+    if (tryShow) {
+      out.hidden = false;
+      out.className = "try-out try-out-page";
+      out.textContent = "";
+      try { tryShow(code, box._tests || [], out); } catch (e) { out.textContent = String(e && e.message || e); }
+    } else {
+      showRun(code, tryInputs(box), out);
+    }
   }
 
   // What a Try It box's program is given for input(): its first test's that has any.
@@ -331,16 +369,8 @@ window.IDENotesChecks = window.IDENotesChecks || (function () {
     }, function () { return null; }).then(function (got) {
       busy = false;
       paintAll(true);
-      if (got && out) {
-        if (tryShow) {
-          out.hidden = false;
-          out.className = "try-out try-out-page";
-          out.textContent = "";
-          try { tryShow(code, box._tests || [], out); } catch (e) { out.textContent = String(e && e.message || e); }
-        } else {
-          showRun(code, tryInputs(box), out);
-        }
-      }
+      // What the box's code does, under it: the same as ▶ Run shows.
+      if (out) showResult(code, box, out);
       return got;
     });
   }

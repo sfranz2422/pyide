@@ -571,7 +571,8 @@ for name in ("app.js", "live.js"):
     check("  and has no Check my work of its own, only the cards'",
           not re.search(r"checkWork|checkInNotes|onScreen\(|\$\(\"check\"\)", pages[name]))
 check("the editor locks for a student only — never the teacher writing them, nor live",
-      re.search(r"locked: function \(\) \{ return !(?:window\.\w+|cfg)\.authoring && !(?:window\.\w+|cfg)\.readonly && !liveCode; \}",
+      # (&& !previewFree(): Student preview's Go to slide, the teacher skipping ahead.)
+      re.search(r"locked: function \(\) \{ return !(?:window\.\w+|cfg)\.authoring && !(?:window\.\w+|cfg)\.readonly && !liveCode(?: && !previewFree\(\))?; \}",
                 pages["app.js"]) is not None)
 # Every live page pins while on the air and lets go when ended. A page
 # that drops the call goes back to free reading with no visible sign.

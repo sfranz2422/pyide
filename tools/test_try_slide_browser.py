@@ -173,6 +173,10 @@ check("each ```tests try is a box to type in, with its own Check my work",
       r.get("boxes") == 3 and r.get("cards") == 3, (r.get("boxes"), r.get("cards")))
 check("  and no pop-up in the editor", r.get("noBubble") is True)
 check("  'It should print' in the step's box stands out (bigger)", r.get("expectBig") is True)
+# The teacher (Nov 2026): "students can't see the result of the code which is silly".
+check("  an output box under it from the start, saying ▶ Run fills it", "Press ▶ Run" in (r.get("empty") or ""), r.get("empty"))
+check("  ▶ Run shows what the box prints, and checks nothing", "Output" in ((r.get("ran") or {}).get("shown") or "")
+      and "hayride" in ((r.get("ran") or {}).get("shown") or "") and set((r.get("ran") or {}).get("marks") or ["x"]) == {"○"}, r.get("ran"))
 check("  paste into the box is refused", r.get("pasteRefused") is True)
 check("wrong (glued without +): the step's own card fails on Uses +, passes the output",
       r.get("wrongMarks") == ["✓", "✗"], r.get("wrongMarks"))

@@ -77,6 +77,15 @@ try {
   out.previewMarks = await ev("[...document.querySelectorAll('#stage .try-step .tests-mark')].map(m => m.textContent).join('')");
   for (let k = 0; k < 100 && !(await ev("/hello/.test((document.querySelector('#stage .try-step .try-out')||{}).textContent||'')")); k++) await sleep(300);
   out.previewOut = await ev("(document.querySelector('#stage .try-step .try-out')||{}).textContent || ''");
+  // A puzzle in the preview: drawn as its board, and solved by running it (puzzle.js, the snippet worker).
+  await ev(`${cm}.setValue('# Notes\\n\\n\x60\x60\x60puzzle\\nR . G\\n\x60\x60\x60\\n')`);
+  for (let k = 0; k < 50 && !(await ev("!!document.querySelector('#stage .puzzle')")); k++) await sleep(200);
+  out.puzzleDrawn = await ev("!!document.querySelector('#stage .puzzle .puzzle-board')");
+  if (out.puzzleDrawn) {
+    await ev("(function(){ var w=document.querySelector('#stage .puzzle'), a=w.querySelector('.puzzle-code'); a.value='robot.right(2)'; a.dispatchEvent(new Event('input')); w.querySelector('.puzzle-run').click(); return 1; })()");
+    for (let k = 0; k < 200 && !(await ev("/is-(solved|not)/.test((document.querySelector('#stage .puzzle-say')||{}).className||'')")); k++) await sleep(300);
+    out.puzzleSolved = await ev("(document.querySelector('#stage .puzzle-say')||{}).textContent || ''");
+  }
   // A web tutorial: the step in its own form, and its preview checks a box as a page.
   const web = await open(cfg.web);
   out.web = await inserts(web);

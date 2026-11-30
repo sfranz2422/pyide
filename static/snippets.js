@@ -108,7 +108,21 @@ window.IDESnippets = (function () {
     }, ms);
   }
 
+  /* ONE JOB AT A TIME. The worker sends each line printed to the job it
+     started last (snippet_worker.js `current`), so two jobs at once — two
+     SQL puzzles on a slide each reading their tables as they're drawn —
+     had one's output arrive as the other's, and the first said "the query
+     couldn't run". Until puzzles, a student's click only ever ran one. */
+  var queue = Promise.resolve();
   function runPython(code, write, done, inputs, files, ask, robot, chart) {
+    queue = queue.then(function () {
+      return new Promise(function (next) {
+        runNow(code, write, function () { next(); done.apply(null, arguments); }, inputs, files, ask, robot, chart);
+      });
+    });
+  }
+
+  function runNow(code, write, done, inputs, files, ask, robot, chart) {
     if (!worker) startWorker();
     var id = nextId++;
     ready.then(function () {

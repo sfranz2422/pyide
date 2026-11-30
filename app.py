@@ -10646,6 +10646,17 @@ NOTES_EXTRAS = [
      "```puzzle\nchart: bar\ntarget: Mon 3, Tue 5, Wed 2\ncode: import pandas as pd\ncode: import matplotlib.pyplot as plt\n"
      "code: df = pd.DataFrame({\"day\": [\"Mon\", \"Tue\", \"Wed\"], \"shows\": [_____, _____, _____]})\n"
      "code: plt.bar(df[\"day\"], df[\"shows\"])\ncode: plt.show()\n```"),
+    ("puzzle-page", "A page to match",
+     "match: page, then target: alone on a line and the target page's HTML under it. Students write "
+     "HTML and CSS until their page shows the same elements, words and styles, however it's written. "
+     "match: php is the same, with their PHP's page matched (in a PHP lesson's editor). Put any "
+     "code: lines before target:.",
+     "```puzzle\nmatch: page\ncode: <h1>Menu</h1>\ntarget:\n<h1 style=\"color: firebrick\">Menu</h1>\n<ul><li>Tea</li><li>Cake</li></ul>\n```"),
+    ("puzzle-sql", "A query result to match",
+     "match: sql, then setup: with the tables, then target: with the result, a row a line. Students "
+     "see the tables and write the query whose result matches; order: any if the order doesn't matter.",
+     "```puzzle\nmatch: sql\nsetup:\nCREATE TABLE snacks (name TEXT, price INTEGER);\n"
+     "INSERT INTO snacks VALUES ('Popcorn', 3), ('Nachos', 5);\ntarget:\nname | price\nNachos | 5\n```"),
 ]
 
 

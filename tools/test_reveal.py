@@ -159,7 +159,8 @@ others = {name: open(os.path.join(ROOT, "static", name)).read()
 lesson_teacher = open(os.path.join(ROOT, "static", "lesson_teacher.js")).read()
 others["lesson_teacher.js (presenting)"] = lesson_teacher[lesson_teacher.find("var present"):]
 check("the editor plays them, except while teaching live, with Skip for whoever is writing them",
-      re.search(r"slideView\([^,]+, \{\s*animate: function \(\) \{ return !(?:window\.\w+|cfg)\.readonly && !liveCode; \},\s*"
+      # (&& !previewFree(): Student preview's Go to slide shows slides whole — the teacher skipping ahead.)
+      re.search(r"slideView\([^,]+, \{\s*animate: function \(\) \{ return !(?:window\.\w+|cfg)\.readonly && !liveCode(?: && !previewFree\(\))?; \},\s*"
                 r"skip: function \(\) \{ return !!(?:window\.\w+|cfg)\.authoring; \},", app_js) is not None)
 check("  and going live, or ending the lesson, redraws them",
       re.search(r"function paintLive\(\) \{[^}]*?(?:notesSlides\.show\(|showNotes\(notesShown\))", app_js) is not None)

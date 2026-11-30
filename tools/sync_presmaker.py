@@ -10,8 +10,8 @@ reverse of PresMaker's tools/sync_from_pyide.sh).
 
   * static/presmaker/: its scripts, styles, vendor libraries and teacher-slide
     files, as they are. NOT its web/pyide/ copies of this IDE's own files:
-    the page loads notes.js, style.css, autograde.js, checks_in_notes.js and
-    snippets.js from this IDE's /static, so the preview is always this IDE's
+    the page loads notes.js, style.css, autograde.js, checks_in_notes.js,
+    snippets.js and puzzle.js from this IDE's /static, so the preview is always this IDE's
     and never a stale copy (PresMaker's own were days behind once).
   * templates/presmaker.html: made from PresMaker's index.html — the
     addresses made Flask's, the IDE's files swapped in, New/Open replaced by
@@ -41,7 +41,7 @@ OWN_FROM = os.environ.get("PRESMAKER_OWN_FROM")
 
 # This IDE's own files, which PresMaker keeps copies of in web/pyide/.
 OWN = {"pyide/style.css": "style.css", "pyide/notes.js": "notes.js", "pyide/checks_in_notes.js": "checks_in_notes.js",
-       "pyide/autograde.js": "autograde.js", "pyide/snippets.js": "snippets.js"}
+       "pyide/autograde.js": "autograde.js", "pyide/snippets.js": "snippets.js", "pyide/puzzle.js": "puzzle.js"}
 
 
 def copy_files():

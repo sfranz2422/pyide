@@ -106,6 +106,30 @@ try {
   await sleep(800);
   out.overAgain = { slide: await ev("(document.querySelector('.slide-pos')||{}).textContent"),
                     stored: await ev("localStorage.getItem('pyide-unlocked:x')") };
+  // Go to slide: past the locks to the puzzle, then Start over puts them back.
+  const NEXT = "[...document.querySelectorAll('.slide-nav .slide-btn')].find(b=>b.textContent.trim()==='▶')";
+  const FREE = "!document.querySelector('#preview-free').hidden";
+  // Played through (animate:): the arrow plays the next part until there's none.
+  const PLAYED = async () => { for (let k = 0; k < 20; k++) { const p = await ev("(function(){ var p=document.querySelector('.reveal-play'); if (p && !p.hidden && !p.disabled) { p.click(); return true; } return false; })()"); if (!p) break; await sleep(1500); } };
+  await go(cfg.jump, ".preview-bar");
+  for (let k = 0; k < 40 && !(await ev("document.querySelectorAll('#preview-jump option').length > 1")); k++) await sleep(200);
+  await sleep(600);
+  await PLAYED();
+  out.jump = { options: await ev("[...document.querySelectorAll('#preview-jump option')].map(o => o.textContent)"),
+               heldFirst: await ev(NEXT + ".disabled"), freeShown: await ev(FREE) };
+  await ev("var j=document.querySelector('#preview-jump'); j.value='2'; j.dispatchEvent(new Event('change')); true");
+  for (let k = 0; k < 30 && !(await ev("!!document.querySelector('.notes-body .puzzle')")); k++) await sleep(200);
+  await sleep(500);
+  out.jump.there = { pos: await ev("(document.querySelector('.slide-pos')||{}).textContent"),
+                     puzzle: await ev("!!document.querySelector('.notes-body .puzzle .puzzle-board')"),
+                     play: await ev("(function(){ var p=document.querySelector('.reveal-play'); return !!p && !p.hidden; })()"),
+                     held: await ev(NEXT + ".disabled"), freeShown: await ev(FREE) };
+  await shot("2-jumped");
+  await go(cfg.jump, ".preview-bar");
+  await sleep(800);
+  await PLAYED();
+  out.jump.over = { pos: await ev("(document.querySelector('.slide-pos')||{}).textContent"),
+                    held: await ev(NEXT + ".disabled"), freeShown: await ev(FREE) };
   // Back out: the real storage is just as it was.
   await go(cfg.details, "#student-preview");
   out.realAfter = await ev("localStorage.getItem('pyide-mine') + '|' + localStorage.getItem('pyide-unlocked:x')");

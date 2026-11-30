@@ -106,6 +106,31 @@ out.jc = {
   none: P._judgeChart(B, null, ""),
   error: P._judgeChart(B, { bars: [{ label: "Popcorn", height: 12 }, { label: "Nachos", height: 7 }], lines: [] }, "Line 3: NameError")
 };
+out.matchBad = []; for (const t of ["match: css\ntarget:\n<p>", "match: page\ntarget:\n", "match: sql\ntarget:\na | b\n1 | 2", "match: sql\nsetup:\nCREATE TABLE t (a);\ntarget:\na | b\n1", "match: page\nsetup:\nx\ntarget:\n<p>"]) {
+  try { P._parse(t); out.matchBad.push(null); } catch (e) { out.matchBad.push(e.message); }
+}
+const MP = P._parse("match: page\ncode: <h1>\ntarget:\n<h1>Hi</h1>\ncode: <p>not a code line here</p>");
+out.matchPage = { target: MP.target, start: MP.start };
+const el = (tag, text, style) => ({ tag, text, attrs: {}, style: Object.assign({ color: "rgb(0, 0, 0)" }, style || {}) });
+const W = { title: "", els: [el("h1", "Menu", { color: "rgb(178, 34, 34)" }), el("li", "Tea")] };
+out.jp = {
+  same: P._judgePage(W, { title: "", els: [el("h1", "Menu", { color: "rgb(178, 34, 34)" }), el("li", "Tea")] }, ""),
+  color: P._judgePage(W, { title: "", els: [el("h1", "Menu"), el("li", "Tea")] }, ""),
+  text: P._judgePage(W, { title: "", els: [el("h1", "Menus", { color: "rgb(178, 34, 34)" }), el("li", "Tea")] }, ""),
+  tag: P._judgePage(W, { title: "", els: [el("h2", "Menu"), el("li", "Tea")] }, ""),
+  fewer: P._judgePage(W, { title: "", els: [el("h1", "Menu", { color: "rgb(178, 34, 34)" })] }, ""),
+  more: P._judgePage(W, { title: "", els: [el("h1", "Menu", { color: "rgb(178, 34, 34)" }), el("li", "Tea"), el("p", "Extra")] }, ""),
+  title: P._judgePage({ title: "Cafe", els: [] }, { title: "", els: [] }, "")
+};
+const T = P._parse("match: sql\nsetup:\nCREATE TABLE t (a);\ntarget:\nname | n\nA | 1.50\nB | 2");
+out.jt = {
+  ok: P._judgeTable(T, { cols: ["NAME", "n"], rows: [["A", 1.5], ["B", 2]] }, ""),
+  order: P._judgeTable(T, { cols: ["name", "n"], rows: [["B", 2], ["A", 1.5]] }, ""),
+  cell: P._judgeTable(T, { cols: ["name", "n"], rows: [["A", 1.5], ["B", 3]] }, ""),
+  col: P._judgeTable(T, { cols: ["title", "n"], rows: [["A", 1.5], ["B", 2]] }, ""),
+  none: P._judgeTable(T, null, ""),
+  error: P._judgeTable(T, null, "no such column: nme")
+};
 out.askLimits = [];
 for (const t of ["ask: Which way?\nR G G", "ask: Which way?\nR G\n\nR G", "ask:\nR G"]) {
   try { P._parse(t); out.askLimits.push(null); } catch (e) { out.askLimits.push(e.message); }
@@ -178,6 +203,24 @@ check("  bars in the wrong order: which label", "Bar 1 is labeled “Nachos”" 
 check("  too few bars, nothing drawn, an error: none solved, each saying why",
       "1 bar" in say("barCount") and "didn't draw" in say("none") and "error" in say("error")
       and not any((jc.get(k) or {}).get("solved") for k in ("barCount", "none", "error")), (say("barCount"), say("none"), say("error")))
+check("match: page|php|sql — a kind it doesn't know, an empty target, SQL without setup:, a ragged target table, setup: on a page: refused",
+      n.get("matchBad") and all(n["matchBad"]), n.get("matchBad"))
+check("  setup:/target: sections take every line after them as it is (a code: line inside is the target's)",
+      n.get("matchPage") == {"target": "<h1>Hi</h1>\ncode: <p>not a code line here</p>", "start": ["<h1>"]}, n.get("matchPage"))
+jp = n.get("jp") or {}
+sp = lambda k: (jp.get(k) or {}).get("say", "")
+check("pages are judged element by element: the same is solved", (jp.get("same") or {}).get("solved") is True, jp.get("same"))
+check("  a style: which element, which property, both values (colours as #hex)", "color: #000000" in sp("color") and "#b22222" in sp("color"), sp("color"))
+check("  text, the tag, one too few, one too many, the title: each said",
+      "says “Menus”" in sp("text") and "is <h2>" in sp("tag") and "more after that" in sp("fewer")
+      and "more than the target" in sp("more") and "title" in sp("title"), [sp(k) for k in ("text", "tag", "fewer", "more", "title")])
+jt = n.get("jt") or {}
+st = lambda k: (jt.get(k) or {}).get("say", "")
+check("query results: names any case, 1.5 for a target's 1.50 — solved", (jt.get("ok") or {}).get("solved") is True, jt.get("ok"))
+check("  the right rows in another order: ORDER BY", "ORDER BY" in st("order"), st("order"))
+check("  a wrong cell, a wrong column name, no SELECT, an error: each said",
+      "Row 2 is B | 3" in st("cell") and "“title”" in st("col") and "didn't SELECT" in st("none") and "no such column" in st("error"),
+      [st(k) for k in ("cell", "col", "none", "error")])
 check("commands: names the only commands allowed (robot. and () optional)", n.get("only") == ["follow", "gems_left"], n.get("only"))
 check("  a command that doesn't exist, or commands: on an ask: puzzle, is refused saying why",
       n.get("badOnly") and all(n["badOnly"]) and "jump" in n["badOnly"][0], n.get("badOnly"))
@@ -200,7 +243,7 @@ try:
     help_bad = json.loads(hr.stdout.strip())
 except ValueError:
     help_bad = [hr.stderr[-300:]]
-check("the help page's puzzle examples (five) can all be drawn", len(HELP) == 5 and not any(help_bad), (len(HELP), help_bad))
+check("the help page's puzzle examples (seven) can all be drawn", len(HELP) == 7 and not any(help_bad), (len(HELP), help_bad))
 
 
 def find_chrome():
@@ -271,6 +314,51 @@ chart: line
 target: 2011 103, 2012 101, 2013 99
 ```
 """
+# Match puzzles: a page, a query's result, and PHP — which runs only where PHP is (a PHP lesson's editor).
+PAGE_T = '<h1 style="color: firebrick; text-align: center">Menu</h1>\n<ul><li>Tea</li><li>Cake</li></ul>'
+SQL_SETUP = "CREATE TABLE snacks (name TEXT, price INTEGER);\nINSERT INTO snacks VALUES ('Popcorn', 3), ('Nachos', 5), ('Pretzel', 2);"
+MATCH_NOTES = """# Match
+
+```puzzle
+match: page
+target:
+%s
+```
+
+```puzzle
+match: sql
+code: SELECT
+setup:
+%s
+target:
+| name | price |
+|---|---|
+| Nachos | 5 |
+| Popcorn | 3 |
+```
+
+```puzzle
+match: sql
+order: any
+setup:
+%s
+target:
+name | price
+Popcorn | 3
+Pretzel | 2
+```
+
+```puzzle
+match: php
+target:
+<h1>Menu</h1>
+```
+""" % (PAGE_T, SQL_SETUP, SQL_SETUP)
+db.add(accounts.Assignment(slug="match", app="pyide", teacher_id=t.id, title="Match", code="",
+                           files=json.dumps({"notes.md": MATCH_NOTES})))
+db.add(accounts.Assignment(slug="phpmatch", app="flaskide", teacher_id=t.id, title="PHP match", code="",
+                           files=json.dumps({"index.php": "<?php echo 'site'; ?>\n",
+                                             "notes.md": "# PHP\n\n```puzzle\nmatch: php\ntarget:\n<h1>Menu</h1>\n<p>2 items</p>\n```\n"})))
 db.add(accounts.Assignment(slug="robot", app="pyide", teacher_id=t.id, title="Robot", code="",
                            files=json.dumps({"notes.md": ROBOT_NOTES})))
 db.add(accounts.Assignment(slug="puzzle", app="pyide", teacher_id=t.id, title="Puzzle", code="",
@@ -283,7 +371,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
-    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/puzzle", "robot": "/a/robot",
+    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/puzzle", "robot": "/a/robot", "match": "/a/match", "phpmatch": "/a/phpmatch",
                "student": sign.dumps({"uid": sid})}, f)
 run = subprocess.run(["node", os.path.join(HERE, "puzzle_browser.mjs"), setup, chrome],
                      cwd=ROOT, capture_output=True, text=True, timeout=600)
@@ -379,6 +467,28 @@ check("two boards, one program with an if: solved", rb.get("ifSolved") is True, 
 m = rb.get("memorised") or {}
 check("  a path learned by heart: board 2 fails, and one program must work on every board",
       m.get("solved") is False and "Board 2" in m.get("say", "") and "every board" in m.get("say", ""), m)
+
+mt = r.get("match") or {}
+pg = mt.get("page") or {}
+check("a page puzzle: the target's styles from a <style> block in theirs: solved (computed, not written the same)",
+      (pg.get("css") or {}).get("solved") is True, pg.get("css"))
+check("  a missing colour: which, as #hex", "color" in (pg.get("noColor") or {}).get("say", "") and "#b22222" in (pg.get("noColor") or {}).get("say", ""), pg.get("noColor"))
+check("  a missing item: the next the target has", "<li> that says “Cake”" in (pg.get("missing") or {}).get("say", ""), pg.get("missing"))
+check("  their page's scripts never run (the frame is sandboxed): a page a script would write isn't solved",
+      (pg.get("script") or {}).get("solved") is False, pg.get("script"))
+sq = mt.get("sql") or {}
+check("a SQL puzzle: The tables shows the setup's rows", sq.get("tables") == ["snacks", 3], (sq.get("tables"), sq.get("panel")))
+check("  the right query, ORDER BY and all, after a SELECT that isn't (the LAST is the result): solved, its result shown", (sq.get("right") or {}).get("solved") is True and sq.get("shown") is True, sq.get("right"))
+check("  no ORDER BY: the right rows, in the wrong order, said", "ORDER BY" in (sq.get("unordered") or {}).get("say", ""), sq.get("unordered"))
+check("  a typo: SQLite's words", "no such column" in (sq.get("typo") or {}).get("say", ""), sq.get("typo"))
+check("  order: any — any order is right", (sq.get("anyOrder") or {}).get("solved") is True, sq.get("anyOrder"))
+check("a PHP puzzle where there's no PHP: says where it runs", "PHP lesson" in (mt.get("phpHere") or ""), mt.get("phpHere"))
+ph = r.get("php") or {}
+check("a PHP puzzle in a PHP lesson's editor: its PHP runs, and the page it makes is matched: solved",
+      (ph.get("right") or {}).get("solved") is True, ph)
+check("  a PHP error is said in PHP's own sentence with its line, not the runtime's dump; not solved",
+      (ph.get("broken") or {}).get("solved") is False and "Parse error on line 3: syntax error" in (ph.get("broken") or {}).get("say", "")
+      and "exit code" not in (ph.get("broken") or {}).get("say", "") and "<b>" not in (ph.get("broken") or {}).get("say", ""), ph.get("broken"))
 
 db = P.SessionLocal()
 kept = db.query(accounts.TestResult).count()

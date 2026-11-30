@@ -65,6 +65,13 @@ try {
   // Python has to be up in the page before a check can run.
   await until(s, "(function(){ var c=document.querySelector('.try-step .tests-run'); return c && !c.hidden; })()", 20000);
 
+  // ▶ Run, before any check: what the box prints, under it, and nothing checked.
+  out.empty = await s(`${STEP(0)}.querySelector('.try-out').textContent`);
+  await s(type(0, 'print("hay" + "ride")'));
+  await s(`${STEP(0)}.querySelector('.try-run').click(); true`);
+  await until(s, `/hayride/.test(${STEP(0)}.querySelector('.try-out').textContent)`, 60000);
+  out.ran = { shown: await s(`${STEP(0)}.querySelector('.try-out').textContent`), marks: await s(marks(0)) };
+  await s(type(0, ''));
   // Paste is refused: typing it is the exercise.
   out.pasteRefused = await s(`(function(){ var a=${STEP(0)}.querySelector('.try-code'); var e=new Event('paste',{bubbles:true,cancelable:true}); a.dispatchEvent(e); return e.defaultPrevented; })()`);
 

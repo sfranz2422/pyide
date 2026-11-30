@@ -72,6 +72,137 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   // JavaScript's names for the same (`lang: js`): robot.isWall("right").
   var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
+  var MATCHES = ["page", "php", "sql"];
+
+  /* A SQL puzzle's target: the header row, then a row a line, cells split
+     by | (a Markdown table's outer bars and --- line allowed). */
+  function parseTable(lines) {
+    var rows = lines.map(function (l) { return l.trim(); }).filter(function (l) { return l && !/^\|?\s*:?-{2,}/.test(l); })
+      .map(function (l) { return l.replace(/^\|/, "").replace(/\|$/, "").split("|").map(function (c) { return c.trim(); }); });
+    if (rows.length < 2) throw new Error("A SQL puzzle's target: is the column names, then at least one row, cells split by |.");
+    rows.forEach(function (r, i) {
+      if (r.length !== rows[0].length) throw new Error("Row " + i + " of the target has " + r.length + " cells, not " + rows[0].length + ".");
+    });
+    return { cols: rows[0], rows: rows.slice(1) };
+  }
+
+  /* SQL: a cell of the student's result against the target's: numbers as
+     numbers (3 is 3.0), NULL as NULL, words exactly but for the spaces round them. */
+  function sameCell(got, want) {
+    if (got === null || got === undefined) return /^null$/i.test(want);
+    if (typeof got === "number" && /^-?\d+(\.\d+)?$/.test(want)) return Math.abs(got - +want) < 1e-9;
+    return String(got).trim() === String(want).trim();
+  }
+  function cellText(v) { return v === null || v === undefined ? "NULL" : String(v); }
+
+  /* SQL: the query's result ({cols, rows} or null when nothing SELECTed)
+     against the target. */
+  function judgeTable(p, got, error) {
+    var no = function (say) { return { solved: false, say: say }; };
+    if (error) return no("Your SQL has an error: " + error);
+    if (!got) return no("Your SQL didn't SELECT anything. The result is what the last SELECT shows.");
+    var t = p.target;
+    if (got.cols.length !== t.cols.length) return no("Your result has " + got.cols.length + " column" + (got.cols.length === 1 ? "" : "s") + ". The target has " + t.cols.length + ": " + t.cols.join(", ") + ".");
+    for (var c = 0; c < t.cols.length; c++)
+      if (String(got.cols[c]).toLowerCase() !== t.cols[c].toLowerCase()) return no("Column " + (c + 1) + " is named “" + got.cols[c] + "”. In the target it's “" + t.cols[c] + "”.");
+    if (got.rows.length !== t.rows.length) return no("Your result has " + got.rows.length + " row" + (got.rows.length === 1 ? "" : "s") + ". The target has " + t.rows.length + ".");
+    var sameRow = function (r, w) { return w.every(function (v, k) { return sameCell(r[k], v); }); };
+    /* The same rows, in any order: each target row matched to one of theirs,
+       cell by cell (as the answer is judged), not as text — 1.5 is the
+       target's 1.50, which a text comparison missed. */
+    var sameRows = function () {
+      var used = [];
+      return t.rows.every(function (w) {
+        for (var j = 0; j < got.rows.length; j++)
+          if (!used[j] && sameRow(got.rows[j], w)) { used[j] = true; return true; }
+        return false;
+      });
+    };
+    if (p.anyOrder) {
+      if (sameRows()) return { solved: true, say: "🗃️ Solved! Your result matches the target, row for row." };
+      return no("Your rows aren't the target's. The target has " + t.rows.map(function (r) { return r.join(" | "); }).join("; ") + ".");
+    }
+    for (var i = 0; i < t.rows.length; i++) {
+      if (!sameRow(got.rows[i], t.rows[i])) {
+        // The same rows in another order: say so — ORDER BY is the fix.
+        if (sameRows()) return no("Your rows are right, but in a different order. The target's order: sort it with ORDER BY.");
+        return no("Row " + (i + 1) + " is " + got.rows[i].map(cellText).join(" | ") + ". In the target it's " + t.rows[i].join(" | ") + ".");
+      }
+    }
+    return { solved: true, say: "🗃️ Solved! Your result matches the target, row for row." };
+  }
+
+  /* PAGES: what a page shows, element by element, for comparing two of them:
+     each element in the body in order, its tag, its own text (not its
+     children's), the attributes a page shows by, and its COMPUTED styles —
+     so a colour set in a <style>, inline or by a class all count the same,
+     and only what shows is compared. */
+  var PAGE_STYLES = ["color", "background-color", "font-size", "font-weight", "font-style", "font-family",
+    "text-align", "text-decoration-line", "text-transform", "border-top-width", "border-top-style", "border-top-color",
+    "border-top-left-radius", "padding-top", "padding-left", "margin-top", "margin-left", "width", "height", "display", "list-style-type"];
+  var PAGE_ATTRS = ["type", "placeholder", "src", "href", "alt", "value"];
+  var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1, LINK: 1, META: 1 };
+  function snapshot(doc) {
+    var out = { title: (doc.title || "").trim(), els: [] }, win = doc.defaultView;
+    Array.prototype.forEach.call(doc.body ? doc.body.querySelectorAll("*") : [], function (e) {
+      if (SKIP_TAGS[e.tagName]) return;
+      var text = Array.prototype.filter.call(e.childNodes, function (n) { return n.nodeType === 3; })
+        .map(function (n) { return n.textContent; }).join(" ").replace(/\s+/g, " ").trim();
+      var cs = win.getComputedStyle(e), style = {}, attrs = {};
+      PAGE_STYLES.forEach(function (k) { style[k] = cs.getPropertyValue(k); });
+      PAGE_ATTRS.forEach(function (k) { if (e.hasAttribute(k)) attrs[k] = e.getAttribute(k); });
+      out.els.push({ tag: e.tagName.toLowerCase(), text: text, style: style, attrs: attrs });
+    });
+    return out;
+  }
+  function hexOf(v) {
+    var m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(String(v).trim());
+    if (!m) return v;
+    if (m[4] !== undefined && +m[4] === 0) return "transparent";
+    return "#" + [m[1], m[2], m[3]].map(function (x) { return (+x).toString(16).padStart(2, "0"); }).join("");
+  }
+  /* PHP's error for a student: the runtime's answer is "PHP.run() failed
+     with exit code 255", then PHP's page and its stderr. PHP's own sentence
+     is in there: "PHP Parse error:  syntax error, … in /internal/eval.php on
+     line 2" — that, with the line, and nothing else. */
+  function phpError(err) {
+    if (!err) return "";
+    var m = /PHP ([A-Za-z ]*error):\s*(.*?) in \/internal\/eval\.php on line (\d+)/i.exec(String(err));
+    if (m) return m[1].charAt(0).toUpperCase() + m[1].slice(1) + " on line " + m[3] + ": " + m[2].replace(/\s+/g, " ").trim();
+    return String(err).split("\n")[0];
+  }
+  function nth(i) { var n = i + 1, s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+  /* Two snapshots: the first difference, said as a student would look for it. */
+  function judgePage(want, got, error) {
+    var no = function (say) { return { solved: false, say: say }; };
+    if (error) return no("Your PHP stopped with an error: " + error);
+    if (want.title !== got.title) return no("The page's title is “" + got.title + "”. The target's is “" + want.title + "”.");
+    var n = Math.min(want.els.length, got.els.length), i;
+    /* What's ON the page first — tags, words, attributes, and one element
+       too few or too many — then how it looks: a missing <li> makes its
+       <ul> shorter too, and "your <ul> has height: 18px" was said for it. */
+    for (i = 0; i < n; i++) {
+      var a = got.els[i], b = want.els[i], name = "<" + b.tag + ">";
+      if (a.tag !== b.tag) return no("The " + nth(i) + " element on your page is <" + a.tag + ">. In the target it's " + name + ".");
+      if (a.text !== b.text) return no("Your " + name + " says “" + a.text + "”. The target's says “" + b.text + "”.");
+      for (var k = 0; k < PAGE_ATTRS.length; k++) {
+        var at = PAGE_ATTRS[k];
+        if ((a.attrs[at] || "") !== (b.attrs[at] || "")) return no("Your " + name + "'s " + at + " is “" + (a.attrs[at] || "") + "”. The target's is “" + (b.attrs[at] || "") + "”.");
+      }
+    }
+    if (got.els.length < want.els.length) return no("The target has more after that: next is a <" + want.els[n].tag + ">" + (want.els[n].text ? " that says “" + want.els[n].text + "”" : "") + ".");
+    if (got.els.length > want.els.length) return no("Your page has more than the target: a <" + got.els[n].tag + ">" + (got.els[n].text ? " that says “" + got.els[n].text + "”" : "") + " that the target doesn't have.");
+    for (i = 0; i < n; i++) {
+      a = got.els[i]; b = want.els[i]; name = "<" + b.tag + ">";
+      for (var j = 0; j < PAGE_STYLES.length; j++) {
+        var st = PAGE_STYLES[j], x = a.style[st], y = b.style[st];
+        if (x === y) continue;
+        if (/color/.test(st)) { x = hexOf(x); y = hexOf(y); if (x === y) continue; }
+        return no("Your " + name + (b.text ? " (“" + b.text.slice(0, 30) + "”)" : "") + " has " + st + ": " + x + ". The target's has " + st + ": " + y + ".");
+      }
+    }
+    return { solved: true, say: "🖼️ Solved! Your page matches the target." };
+  }
 
   /* THE ROBOT IN JAVASCRIPT (`lang: js`, a web lesson): the same robot as
      snippet_worker.js's ROBOT, step for step, run in a Worker made for each
@@ -296,9 +427,26 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
   /* The block's text -> the puzzle, or throws saying what's wrong with it. */
   function parse(text) {
-    var p = { ask: null, start: [], boards: [], maxLines: 0, only: null, lang: "python", chart: null, target: null }, rows = [], groups = [], targetText = null;
+    var p = { ask: null, start: [], boards: [], maxLines: 0, only: null, lang: "python", chart: null, target: null, match: null, anyOrder: false },
+        rows = [], groups = [], targetText = null, section = null, sections = {};
     String(text || "").split("\n").forEach(function (line) {
       var m;
+      /* A match puzzle's sections: `setup:` or `target:` alone on a line,
+         and every line after it, as it is, until the next one or the end.
+         So they come last, after the `code:` lines. */
+      if (section) {
+        if ((m = /^\s*(setup|target):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = sections[section] || []; return; }
+        sections[section].push(line);
+        return;
+      }
+      // match: page|php|sql — make the page (or the query's result) match the target.
+      if ((m = /^\s*match:\s*(\S+)\s*$/i.exec(line))) {
+        p.match = m[1].toLowerCase();
+        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php or sql, not “" + m[1] + "”.");
+        return;
+      }
+      if (p.match && (m = /^\s*(setup|target):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
+      if (p.match && /^\s*order:\s*any\s*$/i.test(line)) { p.anyOrder = true; return; }
       if ((m = /^\s*ask:\s?(.*)$/i.exec(line))) { p.ask = m[1].trim(); return; }
       if ((m = /^\s*max\s+lines:\s*(\d+)\s*$/i.exec(line))) { p.maxLines = +m[1]; return; }
       // chart: bar|line, target: … — a CHART puzzle (pandas lessons): no board, a chart to match.
@@ -330,6 +478,19 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       rows.push(line.trim().split(/\s+/));
     });
     if (rows.length) groups.push(rows);
+    if (p.match) {
+      if (groups.length) throw new Error("A match puzzle has a target:, not a board. Put setup:/target: after the code: lines.");
+      if (!sections.target || !sections.target.join("").trim()) throw new Error("A match puzzle needs a target: section: target: alone on a line, then the target under it.");
+      if (p.match === "sql") {
+        if (!sections.setup || !sections.setup.join("").trim()) throw new Error("A SQL puzzle needs a setup: section: the CREATE TABLE and INSERT lines its query runs on.");
+        p.setup = sections.setup.join("\n");
+        p.target = parseTable(sections.target);
+      } else {
+        if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
+        p.target = sections.target.join("\n");
+      }
+      return p;
+    }
     if (p.chart) {
       if (groups.length) throw new Error("A chart puzzle has a target: line, not a board.");
       if (targetText === null) throw new Error("A chart puzzle needs a target: line, like target: Popcorn 12, Nachos 7.");
@@ -459,6 +620,74 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     node.dispatchEvent(ev);
   }
 
+  /* SQL runs as Python's sqlite3 in the snippet worker: the setup, then the
+     student's statements one at a time (so the LAST SELECT is the result,
+     as a SQL lesson's query.sql shows it), answered as one marked JSON line.
+     `tables`: every table's rows instead, for "The tables" above the box. */
+  function sqlProgram(setup, code, tables) {
+    return [
+      "import sqlite3, json",
+      "_db = sqlite3.connect(':memory:')",
+      "_out = {'result': None, 'error': '', 'tables': []}",
+      "try:",
+      "    _db.executescript(" + JSON.stringify(setup) + ")",
+      "except Exception as e:",
+      "    _out['error'] = 'the setup of this puzzle: ' + str(e)",
+      "if " + (tables ? "True" : "False") + " and not _out['error']:",
+      "    for (_t,) in _db.execute(\"SELECT name FROM sqlite_master WHERE type='table' ORDER BY rowid\").fetchall():",
+      "        _c = _db.execute('SELECT * FROM \"' + _t + '\"')",
+      "        _out['tables'].append({'name': _t, 'cols': [d[0] for d in _c.description], 'rows': [list(r) for r in _c.fetchall()]})",
+      "elif not _out['error']:",
+      "    _buf = ''",
+      "    try:",
+      "        for _line in (" + JSON.stringify(code) + " + '\\n').splitlines(True):",
+      "            _buf += _line",
+      "            if sqlite3.complete_statement(_buf):",
+      "                _c = _db.execute(_buf)",
+      "                if _c.description:",
+      "                    _out['result'] = {'cols': [d[0] for d in _c.description], 'rows': [list(r) for r in _c.fetchall()]}",
+      "                _buf = ''",
+      "        if _buf.strip():",
+      "            _c = _db.execute(_buf)",
+      "            if _c.description:",
+      "                _out['result'] = {'cols': [d[0] for d in _c.description], 'rows': [list(r) for r in _c.fetchall()]}",
+      "    except Exception as e:",
+      "        _out['error'] = str(e)",
+      "print('@@PUZZLE-SQL@@' + json.dumps(_out))",
+    ].join("\n");
+  }
+  function sqlAnswer(r) {
+    var m = /@@PUZZLE-SQL@@(.*)/.exec((r && r.text) || "");
+    if (!m) return { result: null, error: (r && r.error) || "the query couldn't run", tables: [] };
+    try { return JSON.parse(m[1]); } catch (e) { return { result: null, error: "the query couldn't run", tables: [] }; }
+  }
+  function drawTable(cols, rows) {
+    var t = el("table", "puzzle-table"), head = el("tr");
+    cols.forEach(function (c) { head.appendChild(el("th", "", String(c))); });
+    t.appendChild(head);
+    rows.forEach(function (r) {
+      var tr = el("tr");
+      r.forEach(function (v) { tr.appendChild(el("td", "", cellText(v))); });
+      t.appendChild(tr);
+    });
+    return t;
+  }
+  /* "The tables": the setup's tables and their rows, read by running it. */
+  function showTables(p, box) {
+    var S = window.IDESnippets;
+    var loading = box.querySelector(".puzzle-sql-loading");
+    if (!S || !S.run) { loading.textContent = "SQL can't run on this page."; return; }
+    S.run(sqlProgram(p.setup, "", true)).then(function (r) {
+      var got = sqlAnswer(r);
+      loading.remove();
+      if (got.error) { box.appendChild(el("p", "puzzle-broken small", got.error)); return; }
+      got.tables.forEach(function (t) {
+        box.appendChild(el("p", "puzzle-table-name", t.name));
+        box.appendChild(drawTable(t.cols, t.rows));
+      });
+    });
+  }
+
   /* One board on the page: its squares, its gems, its robot. */
   function drawBoard(b, label) {
     var view = { el: el("div", "puzzle-board"), gems: {}, b: b };
@@ -492,8 +721,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
   function build(p, source) {
     var key = "pyide-puzzle:" + location.pathname + ":" + hash(String(source).trim());
-    var chartKind = !!p.chart, robotKind = p.ask === null && !chartKind;
-    var wrap = el("div", "puzzle" + (robotKind ? " puzzle-commands" : "") + (chartKind ? " puzzle-chart" : ""));
+    var matchKind = p.match, chartKind = !!p.chart, robotKind = p.ask === null && !chartKind && !matchKind;
+    var wrap = el("div", "puzzle" + (robotKind ? " puzzle-commands" : "") + (chartKind ? " puzzle-chart" : "") + (matchKind ? " puzzle-match puzzle-match-" + matchKind : ""));
     wrap.setAttribute("data-puzzle", "");
     if (load(key + ":solved")) wrap.setAttribute("data-solved", "");
 
@@ -513,6 +742,51 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       mineFig.appendChild(el("figcaption", "puzzle-cap", "Your chart"));
       mineFig.hidden = true;
       boardsEl.appendChild(mineFig);
+    }
+    /* A page puzzle: the target page and the student's, side by side in
+       frames the same size, so the same CSS lays them out the same. The
+       frames run no scripts (sandboxed without allow-scripts); they are
+       same-origin only so their computed styles can be read. */
+    var targetFrame = null, mineFrame = null, tablesEl = null, targetTableEl = null, mineTableEl = null;
+    function frame(cls) {
+      var f = el("iframe", "puzzle-frame " + cls);
+      f.setAttribute("sandbox", "allow-same-origin");
+      f.setAttribute("title", cls === "puzzle-frame-target" ? "The target page" : "Your page");
+      return f;
+    }
+    if (matchKind === "page" || matchKind === "php") {
+      var tf = el("figure", "puzzle-fig");
+      targetFrame = frame("puzzle-frame-target");
+      targetFrame.srcdoc = p.target;
+      tf.appendChild(targetFrame);
+      tf.appendChild(el("figcaption", "puzzle-cap", "Target"));
+      boardsEl.appendChild(tf);
+      mineFig = el("figure", "puzzle-fig puzzle-mine");
+      mineFrame = frame("puzzle-frame-mine");
+      mineFig.appendChild(mineFrame);
+      mineFig.appendChild(el("figcaption", "puzzle-cap", "Your page"));
+      mineFig.hidden = true;
+      boardsEl.appendChild(mineFig);
+    }
+    // A SQL puzzle: the tables it runs on, the target result, and theirs.
+    if (matchKind === "sql") {
+      tablesEl = el("details", "puzzle-sql-data");
+      tablesEl.open = true;
+      tablesEl.appendChild(el("summary", "", "The tables"));
+      tablesEl.appendChild(el("p", "dim small puzzle-sql-loading", "Loading the tables…"));
+      boardsEl.appendChild(tablesEl);
+      var tt = el("figure", "puzzle-fig");
+      targetTableEl = drawTable(p.target.cols, p.target.rows);
+      tt.appendChild(targetTableEl);
+      tt.appendChild(el("figcaption", "puzzle-cap", "Target"));
+      boardsEl.appendChild(tt);
+      mineFig = el("figure", "puzzle-fig puzzle-mine");
+      mineTableEl = el("div", "puzzle-mine-table");
+      mineFig.appendChild(mineTableEl);
+      mineFig.appendChild(el("figcaption", "puzzle-cap", "Your result"));
+      mineFig.hidden = true;
+      boardsEl.appendChild(mineFig);
+      showTables(p, tablesEl);
     }
     var views = p.boards.map(function (b, i) {
       var v = drawBoard(b, many ? "Board " + (i + 1) : "");
@@ -535,7 +809,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     area.setAttribute("autocapitalize", "off");
     area.setAttribute("autocomplete", "off");
     area.setAttribute("aria-label", "Your program");
-    area.placeholder = chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
+    area.placeholder = matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
     var saved = load(key);
     area.value = saved !== null ? saved : (p.start.length ? p.start.join("\n") + "\n" : "");
     function fit() { area.rows = Math.max(3, Math.min(14, area.value.split("\n").length + 1)); }
@@ -610,11 +884,60 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       screen.hidden = false;
       var S = window.IDESnippets;
       if (mineFig) mineFig.hidden = true;
-      if (!isJs && (!S || !(chartKind ? S.chart : robotKind ? S.drive : S.ask))) { screen.textContent = "Python can't run on this page."; return; }
-      screen.textContent = isJs ? "Running…" : "Starting Python… the first time takes a few seconds.";
-      if (chartKind) draw(run);
+      if (matchKind === "php" && !window.PhpRuntime) { screen.textContent = "PHP can't run on this page: it runs in a PHP lesson's own editor."; return; }
+      if (matchKind === "sql" && (!S || !S.run)) { screen.textContent = "SQL can't run on this page."; return; }
+      if (!isJs && !matchKind && (!S || !(chartKind ? S.chart : robotKind ? S.drive : S.ask))) { screen.textContent = "Python can't run on this page."; return; }
+      screen.textContent = matchKind === "page" ? "Drawing your page…" : matchKind === "php" ? "Starting PHP… the first time takes a few seconds."
+        : isJs ? "Running…" : "Starting Python… the first time takes a few seconds.";
+      if (matchKind === "page" || matchKind === "php") matchPage(run);
+      else if (matchKind === "sql") matchSql(run);
+      else if (chartKind) draw(run);
       else if (robotKind) drive(run);
       else { answers = []; prompts = []; notes = []; at = p.robot; next(run); }
+    }
+
+    // ------------------------------------------------ PAGES (html, php)
+    function loaded(f, html) {
+      return new Promise(function (resolve) {
+        f.onload = function () { f.onload = null; resolve(f.contentDocument); };
+        f.srcdoc = html;
+      });
+    }
+    function verdictSay(v) {
+      said.textContent = v.say;
+      said.className = "puzzle-say" + (v.solved ? " is-solved" : " is-not");
+      if (v.solved) solvedNow();
+    }
+    function matchPage(mine) {
+      var made = matchKind === "php"
+        // "<?php ?>" first: PhpRuntime.snippet reads code that doesn't start with it as all PHP.
+        ? window.PhpRuntime.snippet("<?php ?>" + code).then(function (r) { return { html: r.text || "", error: phpError(r.error) }; })
+        : Promise.resolve({ html: code, error: "" });
+      made.then(function (r) {
+        if (mine !== run) return null;
+        screen.hidden = !r.error;
+        if (r.error) output("", r.error);
+        mineFig.hidden = false;
+        var want = targetFrame.contentDocument && targetFrame.contentDocument.readyState === "complete" && targetFrame.contentDocument.body
+          ? Promise.resolve(targetFrame.contentDocument) : loaded(targetFrame, p.target);
+        return Promise.all([want, loaded(mineFrame, r.html)]).then(function (docs) {
+          if (mine !== run) return;
+          verdictSay(r.error ? judgePage({}, {}, r.error) : judgePage(snapshot(docs[0]), snapshot(docs[1]), ""));
+        });
+      });
+    }
+
+    // ------------------------------------------------ SQL
+    function matchSql(mine) {
+      window.IDESnippets.run(sqlProgram(p.setup, code)).then(function (r) {
+        if (mine !== run) return;
+        var got = sqlAnswer(r);
+        screen.hidden = true;
+        mineTableEl.textContent = "";
+        if (got.result) mineTableEl.appendChild(drawTable(got.result.cols, got.result.rows));
+        mineFig.hidden = !got.result;
+        verdictSay(judgeTable(p, got.result, got.error));
+      });
     }
 
     // ------------------------------------------------ CHARTS
@@ -736,7 +1059,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     }
 
     go.addEventListener("click", start);
-    if (chartKind) reset.textContent = "↺ Clear";
+    if (chartKind || matchKind) reset.textContent = "↺ Clear";
     reset.addEventListener("click", function () {
       if (mineFig) mineFig.hidden = true;
       run++;
@@ -764,6 +1087,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     });
   }
 
-  return { renderBlocks: renderBlocks, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
+  return { renderBlocks: renderBlocks, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
+           _judgePage: judgePage, _sqlProgram: sqlProgram, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
            _judge: judge, _codeLines: codeLines };
 })();

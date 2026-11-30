@@ -181,6 +181,10 @@ check("the browser run finished", not r.get("error"), r.get("error", ""))
 for name in KINDS:
     k = r.get(name) or {}
     check("%s: the step is a box on the slide with its own Check" % name, k.get("box") is True, k)
+    # The teacher (Nov 2026): "students can't see the result of the code which is silly".
+    check("  an output box under it from the start, saying ▶ Run fills it", "Press ▶ Run" in (k.get("empty") or ""), k.get("empty"))
+    check("  ▶ Run shows what the box's code makes, and checks nothing", pages[name]["shows"] in ((k.get("ran") or {}).get("shown") or "")
+          and set((k.get("ran") or {}).get("marks") or "x") == {"○"}, k.get("ran"))
     check("  wrong: its check fails (✗)", "✗" in (k.get("wrongMarks") or ""), k.get("wrongMarks"))
     check("  right: every line passes", k.get("rightMarks") and set(k.get("rightMarks")) == {"✓"}, k.get("rightMarks"))
     check("  and what it makes is under the box (%s)" % ("a page" if name != "sql" else "its rows"),

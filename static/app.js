@@ -279,13 +279,18 @@
   // get past a part, or a slide, while they edit. Never while teaching live:
   // the projector shows the slide whole. Asked each time the notes are
   // shown, since going live and ending a lesson both change the answer.
+  /* Student preview's Go to slide (index.html, previewJump below): the
+     teacher skipping ahead, so no lock holds them and every slide shows
+     whole — a student's way through is ↺ Start over. Only ever true in a
+     preview: window.PyIDEPreviewFree is set by the preview's own page. */
+  function previewFree() { return !!window.PyIDEPreviewFree && document.body.classList.contains("is-student-preview"); }
   var notesSlides = window.PyIDENotes.slideView(notesBody, {
-    animate: function () { return !window.PYIDE.readonly && !liveCode; },
+    animate: function () { return !window.PYIDE.readonly && !liveCode && !previewFree(); },
     skip: function () { return !!window.PYIDE.authoring; },
     key: (window.PYIDE.authoring ? "author:" : "") + (window.PYIDE.assignmentSlug || location.pathname),
     // `locked: yes` holds the next slide until its checks pass — for a
     // student working, never the teacher writing them, nor while live.
-    locked: function () { return !window.PYIDE.authoring && !window.PYIDE.readonly && !liveCode; },
+    locked: function () { return !window.PYIDE.authoring && !window.PYIDE.readonly && !liveCode && !previewFree(); },
     // `:::pop editor` steps also show in a bubble in the editor: for a
     // student working, as the lock is — never the teacher writing them.
     editorTips: function () { return !window.PYIDE.authoring && !window.PYIDE.readonly && !liveCode; },
@@ -325,10 +330,13 @@
     });
   }
 
+  var notesShown = null;   // the notes file on show, for Go to slide
   function showNotes(name) {
     notesName.textContent = name;
     notesView.hidden = false;
+    notesShown = name;
     notesSlides.show(docs[name].getValue());
+    previewJumpList(docs[name].getValue());
     // Student preview, after its Level was changed: back on the slide it was on (index.html).
     if (window.PyIDEPreviewSlide) {
       var back = window.PyIDEPreviewSlide;
@@ -337,6 +345,46 @@
     }
   }
   window.PyIDEPreviewAt = function () { return notesSlides.at(); };
+
+  /* Student preview: Go to slide ▾ lists every slide by its heading.
+     Picking one turns the locks off (previewFree), shows the notes again so
+     the viewer drops its lock and its Play, and goes there. */
+  var jump = document.getElementById("preview-jump");
+  function slideName(text, i) {
+    var lines = String(text).split("\n").map(function (l) { return l.trim(); }).filter(Boolean);
+    var head = lines.filter(function (l) { return /^#{1,6}\s/.test(l); })[0];
+    var name = head ? head.replace(/^#+\s*/, "") : /^(```|~~~)quiz/.test(lines[0] || "") ? "Question" : (lines[0] || "");
+    name = name.replace(/[`*_]/g, "");
+    return (i + 1) + ". " + (name.length > 48 ? name.slice(0, 47) + "…" : name);
+  }
+  function previewJumpList(text) {
+    if (!jump) return;
+    var cut = window.PyIDENotes.slides(text);
+    jump.textContent = "";
+    var first = document.createElement("option");
+    first.value = "";
+    first.textContent = "slide…";
+    jump.appendChild(first);
+    cut.forEach(function (t, i) {
+      var o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = slideName(t, i);
+      jump.appendChild(o);
+    });
+    document.getElementById("preview-jump-wrap").hidden = cut.length < 2;
+    document.getElementById("preview-free").hidden = !previewFree();
+  }
+  function previewJump(i) {
+    window.PyIDEPreviewFree = true;
+    document.getElementById("preview-free").hidden = false;
+    if (notesShown && docs[notesShown]) notesSlides.show(docs[notesShown].getValue());
+    notesSlides.go(i);
+  }
+  if (jump) jump.addEventListener("change", function () {
+    if (jump.value === "") return;
+    previewJump(+jump.value);
+    jump.value = "";
+  });
 
   docs[MAIN] = editor.getDoc();
 

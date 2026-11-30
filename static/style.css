@@ -1915,6 +1915,9 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .try-code:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 .try-out { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--bg-panel);
            border: 1px solid var(--line); font-family: var(--mono); font-size: 15px; white-space: pre-wrap; }
+/* A Try It box's ▶ Run (checks_in_notes.js runTry), and its output box before anything has run. */
+.try-bar { display: flex; justify-content: flex-start; margin-top: 6px; }
+.try-out.try-out-empty { color: var(--muted, inherit); font-family: var(--sans); font-size: 14px; font-style: italic; }
 .try-out-head { color: var(--muted, inherit); font-family: var(--sans); font-size: 13px; font-weight: 600; }
 .try-out-err { color: var(--red, #d33); }
 /* A web, Flask or PHP step's page, a query's rows (each IDE's tryShow). */
@@ -1926,6 +1929,8 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .try-console { margin-top: 8px; }
 .try-console-lines { margin: 2px 0 0; font-family: var(--mono); font-size: .9em; white-space: pre-wrap; }
 .try-step .tests-card { margin-top: 8px; }
+/* Student preview: Go to slide turned the locks off (app.js previewJump). */
+.preview-free { font-weight: 600; white-space: nowrap; }
 /* A ```puzzle on the slide (puzzle.js): the board beside the program. */
 .puzzle { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: flex-start; margin: 10px 0 14px; }
 .puzzle-board { --cell: 52px; position: relative; display: grid; flex: none;
@@ -1962,6 +1967,14 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .puzzle-dot { fill: var(--accent); }
 .puzzle-pt-val { font-size: 12px; font-weight: 700; text-anchor: middle; fill: var(--text); }
 .puzzle-pt-x { font-size: 11px; text-anchor: middle; fill: var(--muted, var(--text)); }
+/* A match puzzle: the target and the student's page (frames the same size) or query result. */
+.puzzle-frame { display: block; width: 300px; max-width: 100%; height: 220px; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
+.puzzle-table { border-collapse: collapse; font-family: var(--mono); font-size: 14px; background: var(--bg); }
+.puzzle-table th, .puzzle-table td { border: 1px solid var(--line); padding: 3px 9px; text-align: left; }
+.puzzle-table th { background: var(--bg-head, var(--bg-panel)); }
+.puzzle-sql-data { flex-basis: 100%; }
+.puzzle-sql-data summary { font-weight: 600; cursor: pointer; }
+.puzzle-table-name { margin: 6px 0 2px; font-weight: 600; font-family: var(--mono); }
 .puzzle-mine-img { display: block; max-width: 300px; width: 100%; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
 .puzzle-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .puzzle-answer { font: inherit; width: 9em; padding: 1px 6px; margin-left: 2px; border: 2px solid var(--accent);

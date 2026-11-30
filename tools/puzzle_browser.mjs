@@ -209,6 +209,45 @@ try {
   rb.memorised = await runRobot(1, "robot.right()\n");
   rb.ifSolved = (await runRobot(1, 'if robot.sees_gem("right"):\n    robot.right()\nelse:\n    robot.down()\n')).solved;
   await shot("5-robot-if");
+  // ---------------------------------------------------------- MATCH
+  await send("Page.navigate", { url: cfg.base + cfg.match }, S);
+  await sleep(500);
+  await until("document.querySelectorAll('.puzzle').length === 4", 15000);
+  const runMatch = async (n, code) => {
+    await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[${n}]; w.removeAttribute('data-solved'); var a=w.querySelector('.puzzle-code'); a.value=${JSON.stringify(code)}; a.dispatchEvent(new Event('input')); w.querySelector('.puzzle-say').className='puzzle-say'; w.querySelector('.puzzle-run').click(); return true; })()`);
+    await until(`/is-(solved|not)/.test(document.querySelectorAll('.puzzle')[${n}].querySelector('.puzzle-say').className)`, 60000);
+    return ev(`({solved: document.querySelectorAll('.puzzle')[${n}].hasAttribute('data-solved'), say: document.querySelectorAll('.puzzle')[${n}].querySelector('.puzzle-say').textContent})`);
+  };
+  const mt = out.match = { page: {}, sql: {} };
+  mt.page.css = await runMatch(0, "<style>\n  h1 { color: firebrick; text-align: center; }\n</style>\n<h1>Menu</h1>\n<ul>\n  <li>Tea</li>\n  <li>Cake</li>\n</ul>\n");
+  await ev(`document.querySelectorAll('.puzzle')[0].scrollIntoView(); true`);
+  await shot("9-match-page");
+  mt.page.noColor = await runMatch(0, '<h1 style="text-align: center">Menu</h1>\n<ul><li>Tea</li><li>Cake</li></ul>');
+  mt.page.missing = await runMatch(0, '<h1 style="color: firebrick; text-align: center">Menu</h1>\n<ul><li>Tea</li></ul>');
+  mt.page.script = await runMatch(0, '<script>document.write(' + JSON.stringify('<h1 style="color: firebrick; text-align: center">Menu</h1><ul><li>Tea</li><li>Cake</li></ul>') + ')</script>');
+  await until("document.querySelectorAll('.puzzle')[1].querySelectorAll('.puzzle-sql-data table').length === 1", 40000);
+  mt.sql.panel = await ev("document.querySelectorAll('.puzzle')[1].querySelector('.puzzle-sql-data').textContent");
+  mt.sql.tables = await ev("(function(){ var d=document.querySelectorAll('.puzzle')[1].querySelector('.puzzle-sql-data'); return [d.querySelector('.puzzle-table-name').textContent, d.querySelectorAll('table tr').length - 1]; })()");
+  mt.sql.unordered = await runMatch(1, "SELECT name, price FROM snacks WHERE price >= 3;");
+  mt.sql.typo = await runMatch(1, "SELECT nme FROM snacks;");
+  // A first SELECT that isn't the answer: the LAST one is the result, as query.sql shows it.
+  mt.sql.right = await runMatch(1, "SELECT * FROM snacks;\nSELECT name, price\nFROM snacks\nWHERE price >= 3\nORDER BY price DESC;");
+  mt.sql.shown = await ev("!document.querySelectorAll('.puzzle')[1].querySelector('.puzzle-mine').hidden && document.querySelectorAll('.puzzle')[1].querySelectorAll('.puzzle-mine table tr').length === 3");
+  await ev(`document.querySelectorAll('.puzzle')[1].scrollIntoView(); true`);
+  await shot("10-match-sql");
+  mt.sql.anyOrder = await runMatch(2, "SELECT name, price FROM snacks WHERE price < 4 ORDER BY name DESC;");
+  await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[3]; var a=w.querySelector('.puzzle-code'); a.value='<h1>Menu</h1>'; w.querySelector('.puzzle-run').click(); return 1; })()`);
+  await sleep(300);
+  mt.phpHere = await ev("document.querySelectorAll('.puzzle')[3].querySelector('.puzzle-screen').textContent");
+  // PHP, in a PHP lesson's editor (a FlaskIDE project): PHP itself, from its CDN.
+  await send("Page.navigate", { url: cfg.base + cfg.phpmatch }, S);
+  await sleep(500);
+  await until("document.querySelectorAll('.puzzle').length === 1 && !!window.PhpRuntime", 20000);
+  out.php = {};
+  out.php.broken = await runMatch(0, '<h1><?php echo "Menu" ?></h1>\n<p><?php echo count([1, 2]) ?> items</p>\n<?php nope( ?>');
+  // HTML first, PHP inside it: a page, not a block of PHP.
+  out.php.right = await runMatch(0, '<h1><?php echo "Menu"; ?></h1>\n<p><?php echo count(["Tea", "Cake"]); ?> items</p>');
+  await shot("11-match-php");
 } catch (e) {
   out.error = String(e && e.stack || e);
 } finally {
