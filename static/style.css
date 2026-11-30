@@ -1944,6 +1944,12 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 @keyframes puzzle-bump { 25% { margin-left: -5px; } 75% { margin-left: 5px; } }
 @media (prefers-reduced-motion: reduce) { .puzzle-robot { transition: none; } .puzzle-robot.is-bump { animation: none; } }
 .puzzle-side { flex: 1 1 280px; min-width: 0; }
+/* A command puzzle: several boards, each with its caption, side by side. */
+.puzzle-boards { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; flex: none; max-width: 100%; }
+.puzzle-fig { margin: 0; }
+.puzzle-cap { font-size: 13px; font-weight: 600; text-align: center; margin-top: 4px; color: var(--muted, inherit); }
+.puzzle-gem.is-got { visibility: hidden; }
+.puzzle-limit { margin: 0 0 6px; font-weight: 600; }
 .puzzle-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .puzzle-answer { font: inherit; width: 9em; padding: 1px 6px; margin-left: 2px; border: 2px solid var(--accent);
                  border-radius: 6px; background: var(--bg); color: var(--text); }

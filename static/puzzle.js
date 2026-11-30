@@ -1,5 +1,11 @@
-/* A puzzle on the slide: ```puzzle (Nov 2026, the teacher's pilot of a
- * CodeCombat-style box, first in the 100 Days input() lesson).
+/* A puzzle on the slide: ```puzzle (Nov 2026, the teacher's CodeCombat-style
+ * box: piloted in the 100 Days input() lesson, then given commands of its own
+ * so every Python lesson can have two — v16 lessons have at least two).
+ *
+ * The block is a board — R the robot, G a gem, # a wall, . floor, one row a
+ * line — and a box for a program. There are two kinds:
+ *
+ * ANSWERS (an `ask:` line; the input() lesson):
  *
  *     ```puzzle
  *     ask: Which way?
@@ -7,31 +13,51 @@
  *     . . . .
  *     ```
  *
- * The block is a little board — R the robot, G the gem, # a wall, . floor —
- * and a box for a program. ▶ Run runs it in the snippet worker (snippets.js
- * ask), and every time the program reaches input() the student types the
- * answer, as they would in main.py: `right`, `left`, `up` or `down` moves
- * the robot one square. Solved when the program ENDS with the robot on the
- * gem — so the number of input() lines is the puzzle, which is the point
- * of the lesson it was made for (one input() asks one question; the program
- * waits, then goes on).
+ *   ▶ Run runs it in the snippet worker (snippets.js ask), and every time the
+ *   program reaches input() the student types the answer, as they would in
+ *   main.py: `right`, `left`, `up` or `down` moves the robot one square.
+ *   Solved when the program ENDS with the robot on the gem — so the number of
+ *   input() lines is the puzzle (one input() asks one question; the program
+ *   waits, then goes on). The robot listens only to the `ask:` question
+ *   (compared without the spaces round it or capitals), so a program that
+ *   asks something else is told so, and a prompt with no space after it gets
+ *   a tip that the answer is squashed against it. One board, one gem.
  *
- * The robot listens only to the block's `ask:` question (compared without
- * the spaces round it or capitals), so a program that asks something else
- * is told so, and one whose prompt has no space after it is told its answer
- * will be squashed against the question — the two things the lesson's
- * prompt slides said. `code:` lines are what the box starts with.
+ *   HOW IT WAITS: the worker can't pause Python for an answer, so each answer
+ *   runs the program again from the top with the answers so far, and the
+ *   first question past them ends the run with its prompt (snippet_worker.js
+ *   ASKING). Right for prints and input()s, the same every time; a `random`
+ *   would replay differently each run.
  *
- * HOW IT WAITS: the worker can't pause Python for an answer, so each answer
- * runs the program again from the top with the answers so far, and the
- * first question past them ends the run with its prompt (snippet_worker.js
- * ASKING). That's right for the programs this is for — prints and input()s,
- * the same every time — and would replay a `random` differently each run.
+ * COMMANDS (no `ask:`; loops, if statements, lists… — every other lesson):
  *
- * Practice: nothing is posted or graded. With `locked: yes` an unsolved
- * puzzle holds its slide (notes.js UNSOLVED), and solving it sends the
- * "ide-checks" event every other hold sends. Solved, and what was typed,
- * are kept in this browser, as a Try It box's code is.
+ *     ```puzzle
+ *     max lines: 3
+ *     R . . . . . . G
+ *
+ *     R . G
+ *     . # .
+ *     ```
+ *
+ *   The program drives `robot` itself: robot.right(), robot.left(3),
+ *   robot.move("up"), and asks it about the board: robot.is_wall("right"),
+ *   robot.sees_gem("down") (a gem straight that way, before a wall),
+ *   robot.gems_left(). The robot is simulated in Python as the program runs
+ *   (snippet_worker.js ROBOT; an `if` needs its answer before the next line),
+ *   every step recorded, and the page plays the steps back on the board.
+ *   A gem is collected by stepping on it; solved when the program ends with
+ *   EVERY gem collected, on EVERY board. Two things make a puzzle need the
+ *   lesson's idea:
+ *     max lines: N  — at most N lines of code (blank and # lines don't count),
+ *                     so twelve robot.right()s won't do: a loop will.
+ *     more boards   — separated by a blank line; the SAME program must solve
+ *                     each, so a memorised path fails and an `if` is needed.
+ *
+ * Both kinds: `code:` lines are what the box starts with. Paste is allowed
+ * (the teacher's choice; a Try It box refuses it). Practice: nothing is
+ * posted or graded. With `locked: yes` an unsolved puzzle holds its slide
+ * (notes.js UNSOLVED), and solving it sends the "ide-checks" event every
+ * other hold sends. Solved, and what was typed, are kept in this browser.
  */
 window.IDEPuzzle = window.IDEPuzzle || (function () {
   "use strict";
@@ -42,41 +68,59 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   };
   var MAX_ANSWERS = 40;   // a program that asks forever (a loop) stops here
 
-  /* The block's text -> the puzzle, or throws saying what's wrong with it. */
-  function parse(text) {
-    var p = { ask: "Which way?", start: [], grid: [], robot: null, gem: null };
-    String(text || "").split("\n").forEach(function (line) {
-      var m;
-      if ((m = /^\s*ask:\s?(.*)$/i.exec(line))) { p.ask = m[1].trim(); return; }
-      // code: keeps its indentation after "code: ", as a tests block's does.
-      if ((m = /^\s*code:\s?(.*)$/i.exec(line))) { p.start.push(m[1].replace(/\s+$/, "")); return; }
-      if (!line.trim()) return;
-      p.grid.push(line.trim().split(/\s+/));
-    });
-    if (!p.grid.length) throw new Error("A puzzle needs a board: rows of R, G, # and .");
-    var cols = p.grid[0].length;
-    p.grid.forEach(function (row, r) {
-      if (row.length !== cols) throw new Error("Row " + (r + 1) + " of the board has " + row.length + " squares, not " + cols + ".");
+  /* One board's rows -> the board, or throws saying what's wrong with it. */
+  function board(rows, n, many) {
+    var b = { grid: rows, robot: null, gems: [] }, at = many ? "Board " + n + " " : "The board ";
+    var cols = rows[0].length;
+    rows.forEach(function (row, r) {
+      if (row.length !== cols) throw new Error((many ? "Board " + n + ", row " : "Row ") + (r + 1) + " has " + row.length + " squares, not " + cols + ".");
       row.forEach(function (cell, c) {
         var k = cell.toUpperCase();
-        if (k === "R") { if (p.robot) throw new Error("The board has two robots."); p.robot = [r, c]; }
-        else if (k === "G") { if (p.gem) throw new Error("The board has two gems."); p.gem = [r, c]; }
+        if (k === "R") { if (b.robot) throw new Error(at + "has two robots."); b.robot = [r, c]; }
+        else if (k === "G") b.gems.push([r, c]);
         else if (k !== "#" && k !== ".") throw new Error("“" + cell + "” isn't a square: use R, G, # or .");
         row[c] = k;
       });
     });
-    if (!p.robot) throw new Error("The board has no robot (R).");
-    if (!p.gem) throw new Error("The board has no gem (G).");
-    p.rows = p.grid.length;
-    p.cols = cols;
+    if (!b.robot) throw new Error(at + "has no robot (R).");
+    if (!b.gems.length) throw new Error(at + "has no gem (G).");
+    b.rows = rows.length;
+    b.cols = cols;
+    return b;
+  }
+
+  /* The block's text -> the puzzle, or throws saying what's wrong with it. */
+  function parse(text) {
+    var p = { ask: null, start: [], boards: [], maxLines: 0 }, rows = [], groups = [];
+    String(text || "").split("\n").forEach(function (line) {
+      var m;
+      if ((m = /^\s*ask:\s?(.*)$/i.exec(line))) { p.ask = m[1].trim(); return; }
+      if ((m = /^\s*max\s+lines:\s*(\d+)\s*$/i.exec(line))) { p.maxLines = +m[1]; return; }
+      // code: keeps its indentation after "code: ", as a tests block's does.
+      if ((m = /^\s*code:\s?(.*)$/i.exec(line))) { p.start.push(m[1].replace(/\s+$/, "")); return; }
+      // A blank line ends a board: the next rows are another.
+      if (!line.trim()) { if (rows.length) { groups.push(rows); rows = []; } return; }
+      rows.push(line.trim().split(/\s+/));
+    });
+    if (rows.length) groups.push(rows);
+    if (!groups.length) throw new Error("A puzzle needs a board: rows of R, G, # and .");
+    groups.forEach(function (g, i) { p.boards.push(board(g, i + 1, groups.length > 1)); });
+    if (p.ask !== null) {
+      if (!p.ask) throw new Error("ask: needs the question the robot answers to.");
+      if (p.boards.length > 1) throw new Error("A puzzle with ask: has one board.");
+      if (p.boards[0].gems.length > 1) throw new Error("A puzzle with ask: has one gem.");
+    }
+    // The first board's, for the answers kind (one board) and the node tests.
+    var b = p.boards[0];
+    p.grid = b.grid; p.rows = b.rows; p.cols = b.cols; p.robot = b.robot; p.gem = b.gems[0];
     return p;
   }
 
   function norm(s) { return String(s || "").trim().replace(/\s+/g, " ").toLowerCase(); }
 
-  /* One answer to one question: where the robot ends up and what it says.
-     `heard` false when the question wasn't the puzzle's (the robot didn't
-     listen); a word it doesn't know, a wall and the edge leave it put. */
+  /* ANSWERS: one answer to one question: where the robot ends up and what it
+     says. `heard` false when the question wasn't the puzzle's (the robot
+     didn't listen); a word it doesn't know, a wall and the edge leave it put. */
   function step(p, at, prompt, answer) {
     if (norm(prompt) !== norm(p.ask)) {
       return { at: at, heard: false,
@@ -107,7 +151,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     return -1;
   }
 
-  /* What a run that ENDED means: solved, or what to do about it. */
+  /* ANSWERS: what a run that ENDED means: solved, or what to do about it. */
   function verdict(p, at, asked, error) {
     if (error) return { solved: false, say: "Your program stopped with an error, so the robot stopped too. Fix the line it names and press ▶ Run again." };
     if (at[0] === p.gem[0] && at[1] === p.gem[1]) return { solved: true, say: "💎 Solved! Your program asked, waited for each answer, and the robot got the gem." };
@@ -115,6 +159,37 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     var n = distance(p, at);
     return { solved: false, say: "The program ended with the robot " + n + " step" + (n === 1 ? "" : "s") +
       " from the gem. Each input() asks ONE question, and each answer is one step. Add another input( ) line." };
+  }
+
+  /* COMMANDS: the lines of code that count against `max lines:` — not blank
+     ones, and not a line that's only a # comment. */
+  function codeLines(code) {
+    return String(code || "").split("\n").filter(function (l) { return l.trim() && !/^\s*#/.test(l); }).length;
+  }
+
+  /* COMMANDS: what a finished run means. `runs`, one per board, are what
+     snippets.js drive resolved: {error, trace: {events, left}}. */
+  function judge(p, code, runs) {
+    var many = p.boards.length > 1, says = [], solved = true;
+    var n = codeLines(code);
+    if (p.maxLines && n > p.maxLines) {
+      solved = false;
+      says.push("Your program is " + n + " lines, and this puzzle allows " + p.maxLines +
+        ". A loop can do the same line again and again.");
+    }
+    runs.forEach(function (run, i) {
+      var on = many ? "Board " + (i + 1) + ": " : "";
+      var t = run && run.trace, left = t ? t.left : p.boards[i].gems.length;
+      if (run && run.error) { solved = false; says.push(on + "your program stopped with an error, so the robot stopped too. Fix the line it names."); }
+      else if (!t || !t.events.length) { solved = false; says.push(on + "the robot didn't move. Tell it where to go, like robot.right()."); }
+      else if (left > 0) { solved = false; says.push(on + "the program ended with " + left + " gem" + (left === 1 ? "" : "s") + " still to get."); }
+    });
+    var cleared = function (r) { return r && !r.error && r.trace && r.trace.events.length && r.trace.left === 0; };
+    if (solved) says = [many ? "💎 Solved! The same program got every gem on every board." : "💎 Solved! The robot got every gem."];
+    // Right on one board, wrong on another: a path learned by heart. Say what's wanted.
+    else if (many && runs.some(cleared) && !runs.every(cleared))
+      says.push("One program has to work on every board: the robot can ask about the board, like robot.is_wall(\"right\").");
+    return { solved: solved, say: says.join("  ") };
   }
 
   // ------------------------------------------------------------- the page
@@ -138,43 +213,66 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     node.dispatchEvent(ev);
   }
 
+  /* One board on the page: its squares, its gems, its robot. */
+  function drawBoard(b, label) {
+    var view = { el: el("div", "puzzle-board"), gems: {}, b: b };
+    view.el.style.setProperty("--puzzle-cols", b.cols);
+    view.el.style.setProperty("--puzzle-rows", b.rows);
+    if (label) view.el.setAttribute("aria-label", label);
+    b.grid.forEach(function (row, r) {
+      row.forEach(function (k, c) {
+        var cell = el("div", "puzzle-cell" + (k === "#" ? " is-wall" : ""));
+        if (k === "G") { var g = el("span", "puzzle-gem", "💎"); view.gems[r + "," + c] = g; cell.appendChild(g); }
+        else if (k === "#") cell.appendChild(el("span", "puzzle-wall", "🧱"));
+        view.el.appendChild(cell);
+      });
+    });
+    view.robot = el("div", "puzzle-robot", "🤖");
+    view.robot.setAttribute("aria-label", "the robot");
+    view.el.appendChild(view.robot);
+    view.place = function (at, bump) {
+      view.robot.style.setProperty("--r", at[0]);
+      view.robot.style.setProperty("--c", at[1]);
+      view.robot.classList.remove("is-bump");
+      if (bump) { void view.robot.offsetWidth; view.robot.classList.add("is-bump"); }
+    };
+    view.reset = function () {
+      view.place(b.robot);
+      Object.keys(view.gems).forEach(function (k) { view.gems[k].classList.remove("is-got"); });
+    };
+    view.reset();
+    return view;
+  }
+
   function build(p, source) {
     var key = "pyide-puzzle:" + location.pathname + ":" + hash(String(source).trim());
-    var wrap = el("div", "puzzle");
+    var robotKind = p.ask === null;
+    var wrap = el("div", "puzzle" + (robotKind ? " puzzle-commands" : ""));
     wrap.setAttribute("data-puzzle", "");
     if (load(key + ":solved")) wrap.setAttribute("data-solved", "");
 
-    // The board.
-    var board = el("div", "puzzle-board");
-    board.style.setProperty("--puzzle-cols", p.cols);
-    board.style.setProperty("--puzzle-rows", p.rows);
-    p.grid.forEach(function (row) {
-      row.forEach(function (k) {
-        var cell = el("div", "puzzle-cell" + (k === "#" ? " is-wall" : ""));
-        if (k === "G") cell.appendChild(el("span", "puzzle-gem", "💎"));
-        else if (k === "#") cell.appendChild(el("span", "puzzle-wall", "🧱"));
-        board.appendChild(cell);
-      });
+    var boardsEl = el("div", "puzzle-boards");
+    var many = p.boards.length > 1;
+    var views = p.boards.map(function (b, i) {
+      var v = drawBoard(b, many ? "Board " + (i + 1) : "");
+      if (many) {
+        var fig = el("figure", "puzzle-fig");
+        fig.appendChild(v.el);
+        fig.appendChild(el("figcaption", "puzzle-cap", "Board " + (i + 1)));
+        boardsEl.appendChild(fig);
+      } else boardsEl.appendChild(v.el);
+      return v;
     });
-    var robot = el("div", "puzzle-robot", "🤖");
-    robot.setAttribute("aria-label", "the robot");
-    board.appendChild(robot);
-    function place(at, bump) {
-      robot.style.setProperty("--r", at[0]);
-      robot.style.setProperty("--c", at[1]);
-      robot.classList.remove("is-bump");
-      if (bump) { void robot.offsetWidth; robot.classList.add("is-bump"); }
-    }
-    place(p.robot);
 
     // The program and its run.
     var side = el("div", "puzzle-side");
+    if (robotKind && p.maxLines) side.appendChild(el("p", "puzzle-limit", "At most " + p.maxLines + " line" + (p.maxLines === 1 ? "" : "s") + " of code."));
     var area = el("textarea", "try-code puzzle-code");
     area.spellcheck = false;
     area.setAttribute("autocapitalize", "off");
     area.setAttribute("autocomplete", "off");
     area.setAttribute("aria-label", "Your program");
-    area.placeholder = "Write your program here";
+    area.placeholder = robotKind ? "robot.right()" : "Write your program here";
     var saved = load(key);
     area.value = saved !== null ? saved : (p.start.length ? p.start.join("\n") + "\n" : "");
     function fit() { area.rows = Math.max(3, Math.min(14, area.value.split("\n").length + 1)); }
@@ -182,8 +280,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     area.addEventListener("input", function () { keep(key, area.value); fit(); });
     /* Paste and drop are ALLOWED here, unlike a Try It box (the teacher,
        Nov 2026: "lets allow copy and paste in the puzzle input boxes"): the
-       puzzle is working out how many questions to ask, not typing a line,
-       and copying a finished input() line down is how anyone would do it. */
+       puzzle is working out what to write, not typing a line, and copying
+       a finished line down is how anyone would do it. */
     area.addEventListener("keydown", function (e) {
       if (e.key === "Tab" && !e.shiftKey) {
         e.preventDefault();
@@ -191,6 +289,15 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         area.value = area.value.slice(0, a) + "    " + area.value.slice(b);
         area.selectionStart = area.selectionEnd = a + 4;
         keep(key, area.value);
+      } else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        // A loop's body: keep the line's indent, one more after a colon, as the editor does.
+        var at = area.selectionStart, line = area.value.slice(area.value.lastIndexOf("\n", at - 1) + 1, at);
+        var pad = (/^\s*/.exec(line) || [""])[0] + (/:\s*$/.test(line) ? "    " : "");
+        if (!pad) return;
+        e.preventDefault();
+        area.value = area.value.slice(0, at) + "\n" + pad + area.value.slice(area.selectionEnd);
+        area.selectionStart = area.selectionEnd = at + 1 + pad.length;
+        keep(key, area.value); fit();
       } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
         start();
@@ -212,46 +319,100 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     side.appendChild(bar);
     side.appendChild(screen);
     side.appendChild(said);
-    wrap.appendChild(board);
+    wrap.appendChild(boardsEl);
     wrap.appendChild(side);
     wrap.appendChild(done);
 
-    /* One run of the program, from the top, answer by answer. `run` is a
-       number per press: an answer typed into an old run's question (they
-       pressed Run again) is dropped, not added to the new run's. */
+    function solvedNow() {
+      keep(key + ":solved", "1");
+      if (!wrap.hasAttribute("data-solved")) { wrap.setAttribute("data-solved", ""); announce(wrap); }
+    }
+    function output(text, error) {
+      screen.textContent = "";
+      screen.appendChild(el("span", "try-out-head", "Output:\n"));
+      screen.appendChild(document.createTextNode(text || ""));
+      if (error) screen.appendChild(el("span", "try-out-err", (text && !/\n$/.test(text) ? "\n" : "") + error));
+    }
+
+    /* One press of Run. `run` is a number per press: whatever an older run
+       was still doing (an answer typed, a step played) is dropped. */
     var run = 0, at = p.robot, answers = [], prompts = [], code = "", notes = [];
     function start() {
       run++;
       code = area.value;
-      answers = []; prompts = []; notes = []; at = p.robot;
-      place(at);
+      views.forEach(function (v) { v.reset(); });
       said.textContent = "";
-      // "Solved" from an earlier visit: this run says for itself.
-      done.textContent = "";
+      said.className = "puzzle-say";
+      done.textContent = "";              // "Solved" from an earlier visit: this run says for itself
       screen.hidden = false;
-      screen.textContent = window.IDESnippets && window.IDESnippets.ask ? "Starting Python… the first time takes a few seconds." : "Python can't run on this page.";
-      if (window.IDESnippets && window.IDESnippets.ask) next(run);
+      var S = window.IDESnippets;
+      if (!S || !(robotKind ? S.drive : S.ask)) { screen.textContent = "Python can't run on this page."; return; }
+      screen.textContent = "Starting Python… the first time takes a few seconds.";
+      if (robotKind) drive(run);
+      else { answers = []; prompts = []; notes = []; at = p.robot; next(run); }
     }
+
+    // ------------------------------------------------ COMMANDS
+    /* Every board's run, one after another in the worker, then all of them
+       played back together, a step every `pace` ms — quicker for a long
+       program, so a 200-step loop doesn't take a minute to watch. */
+    function drive(mine) {
+      var runs = [];
+      var chain = Promise.resolve();
+      p.boards.forEach(function (b) {
+        chain = chain.then(function () {
+          if (mine !== run) return null;
+          return window.IDESnippets.drive(code, { grid: b.grid, at: b.robot }).then(function (r) { runs.push(r); });
+        });
+      });
+      chain.then(function () {
+        if (mine !== run) return;
+        // What it printed, and the error: the first board that went wrong, else the first.
+        var shown = runs.filter(function (r) { return r.error; })[0] || runs[0];
+        output(shown.text, (many && shown.error ? "Board " + (runs.indexOf(shown) + 1) + ": " : "") + shown.error);
+        // A robot program usually prints nothing: no empty Output box then.
+        screen.hidden = !shown.text && !shown.error;
+        var longest = Math.max.apply(null, runs.map(function (r) { return r.trace ? r.trace.events.length : 0; }));
+        var pace = Math.max(40, Math.min(320, Math.floor(9000 / Math.max(1, longest))));
+        var i = 0;
+        (function play() {
+          if (mine !== run) return;
+          if (i >= longest) return finish(mine, runs);
+          runs.forEach(function (r, k) {
+            var e = r.trace && r.trace.events[i];
+            if (!e) return;
+            views[k].place(e.at, !!e.bump);
+            if (e.gem && views[k].gems[e.at[0] + "," + e.at[1]]) views[k].gems[e.at[0] + "," + e.at[1]].classList.add("is-got");
+          });
+          i++;
+          setTimeout(play, pace);
+        })();
+      });
+    }
+    function finish(mine, runs) {
+      if (mine !== run) return;
+      var v = judge(p, code, runs);
+      said.textContent = v.say;
+      said.className = "puzzle-say" + (v.solved ? " is-solved" : " is-not");
+      if (v.solved) solvedNow();
+    }
+
+    // ------------------------------------------------ ANSWERS
     function next(mine) {
       window.IDESnippets.ask(code, answers.slice()).then(function (r) {
         if (mine !== run) return;
-        screen.textContent = "";
-        screen.appendChild(el("span", "try-out-head", "Output:\n"));
-        screen.appendChild(document.createTextNode(r.text));
-        if (r.asking !== null) return question(mine, r.text, r.asking);
-        if (r.error) screen.appendChild(el("span", "try-out-err", (r.text && !/\n$/.test(r.text) ? "\n" : "") + r.error));
+        output(r.text, "");
+        if (r.asking !== null) return question(mine, r.asking);
+        if (r.error) output(r.text, r.error);
         var v = verdict(p, at, prompts.some(function (q) { return norm(q) === norm(p.ask); }), r.error);
         said.textContent = notes.concat([v.say]).join("  ");
         said.className = "puzzle-say" + (v.solved ? " is-solved" : " is-not");
-        if (v.solved) {
-          keep(key + ":solved", "1");
-          if (!wrap.hasAttribute("data-solved")) { wrap.setAttribute("data-solved", ""); announce(wrap); }
-        }
+        if (v.solved) solvedNow();
       });
     }
     /* The program is waiting at input(prompt): the prompt, and a field on
        the same line for the answer, as the console would have it. */
-    function question(mine, text, prompt) {
+    function question(mine, prompt) {
       if (answers.length >= MAX_ANSWERS) {
         said.textContent = "That's " + MAX_ANSWERS + " questions, and it's still asking. Is it in a loop that never ends?";
         said.className = "puzzle-say is-not";
@@ -278,7 +439,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         // Said once a run: a prompt with no space squashes the answer against it.
         if (s.heard && !/\s$/.test(prompt) && !notes.length) notes.push("Tip: end the question with a space, or the answer is squashed against it.");
         at = s.at;
-        place(at, s.bump);
+        views[0].place(at, s.bump);
         answers.push(a);
         prompts.push(prompt);
         said.textContent = s.say;
@@ -288,13 +449,15 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       // Into the answer, without scrolling the slide away from the board.
       try { answer.focus({ preventScroll: true }); } catch (e) { answer.focus(); }
     }
+
     go.addEventListener("click", start);
     reset.addEventListener("click", function () {
       run++;
       at = p.robot;
-      place(at);
+      views.forEach(function (v) { v.reset(); });
       screen.hidden = true;
       said.textContent = "";
+      said.className = "puzzle-say";
     });
     return wrap;
   }
@@ -314,5 +477,6 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     });
   }
 
-  return { renderBlocks: renderBlocks, _parse: parse, _step: step, _distance: distance, _verdict: verdict };
+  return { renderBlocks: renderBlocks, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
+           _judge: judge, _codeLines: codeLines };
 })();

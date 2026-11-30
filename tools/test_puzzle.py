@@ -68,6 +68,22 @@ out.bad = [];
 for (const t of ["R . G\n. .", "R R G", ". . G", "R . .", "R x G", ""]) {
   try { P._parse(t); out.bad.push(null); } catch (e) { out.bad.push(e.message); }
 }
+// COMMANDS: boards, a line limit, gems.
+// Its own try: a board that won't read fails these checks, not every check above.
+let q;
+try { q = P._parse("max lines: 2\nR . G G\n\nR\n.\nG"); } catch (e) { out.cmd = e.message; q = P._parse("max lines: 2\nR . G G"); q.boards.push(q.boards[0]); }
+if (!out.cmd) out.cmd = { ask: q.ask, max: q.maxLines, boards: q.boards.length, gems: q.boards.map(b => b.gems.length), size: [q.boards[1].rows, q.boards[1].cols] };
+out.lines = P._codeLines("# a comment\nfor i in range(3):\n\n    robot.right()   # go\n");
+const ok = { error: "", trace: { events: [{ at: [0, 1] }], left: 0 } };
+out.judgeSolved = P._judge(q, "a\nb", [ok, ok]);
+out.judgeLong = P._judge(q, "a\nb\nc", [ok, ok]);
+out.judgeOneBoard = P._judge(q, "a", [ok, { error: "", trace: { events: [{ at: [0, 1] }], left: 1 } }]);
+out.judgeStill = P._judge(q, "a", [ok, { error: "", trace: { events: [], left: 1 } }]);
+out.judgeError = P._judge(q, "a", [ok, { error: "Line 1: NameError", trace: { events: [{ at: [0, 1] }], left: 0 } }]);
+out.askLimits = [];
+for (const t of ["ask: Which way?\nR G G", "ask: Which way?\nR G\n\nR G", "ask:\nR G"]) {
+  try { P._parse(t); out.askLimits.push(null); } catch (e) { out.askLimits.push(e.message); }
+}
 console.log(JSON.stringify(out));
 """
 run = subprocess.run(["node", "-e", NODE, os.path.join(ROOT, "static", "puzzle.js")],
@@ -100,11 +116,39 @@ check("never asked: how to ask", "input(\"Which way? \")" in (n.get("never") or 
 check("an error is never solved, even on the gem", (n.get("error") or {}).get("solved") is False, n.get("error"))
 check("a board that can't be read says why (rows, robots, gem, squares, empty)",
       n.get("bad") and all(n["bad"]), n.get("bad"))
+check("commands (no ask:): boards split by a blank line, a line limit, several gems",
+      n.get("cmd") == {"ask": None, "max": 2, "boards": 2, "gems": [2, 1], "size": [3, 1]}, n.get("cmd"))
+check("  blank lines and # comments don't count against the limit", n.get("lines") == 2, n.get("lines"))
+check("  every gem on every board, in the limit: solved", (n.get("judgeSolved") or {}).get("solved") is True, n.get("judgeSolved"))
+jl = n.get("judgeLong") or {}
+check("  over the limit: not solved, though every gem was got, and a loop suggested",
+      jl.get("solved") is False and "allows 2" in jl.get("say", "") and "loop" in jl.get("say", ""), jl)
+jo = n.get("judgeOneBoard") or {}
+check("  right on one board, not the other: which board, and that one program must do both",
+      jo.get("solved") is False and "Board 2" in jo.get("say", "") and "every board" in jo.get("say", ""), jo)
+check("  a robot that never moved is told how to move it", "robot.right()" in (n.get("judgeStill") or {}).get("say", ""), n.get("judgeStill"))
+check("  an error is never solved", (n.get("judgeError") or {}).get("solved") is False, n.get("judgeError"))
+check("an ask: puzzle keeps to one gem, one board, and a question", n.get("askLimits") and all(n["askLimits"]), n.get("askLimits"))
 
 # ---------------------------------------------------------------- Chrome
 import app as P                                              # noqa: E402
 import accounts                                              # noqa: E402
 from werkzeug.serving import make_server                     # noqa: E402
+
+
+# The help page's examples (app.py NOTES_EXTRAS) are read as the page reads them.
+HELP = [b for k, t, a_, b in P.NOTES_EXTRAS if k.startswith("puzzle")]
+hr = subprocess.run(["node", "-e", """
+global.window = {}; global.location = { pathname: "/x" };
+require(process.argv[1]);
+const out = JSON.parse(process.argv[2]).map(b => { try { window.IDEPuzzle._parse(b.replace(/^```puzzle\\n|```$/g, "")); return null; } catch (e) { return e.message; } });
+console.log(JSON.stringify(out));
+""", os.path.join(ROOT, "static", "puzzle.js"), json.dumps(HELP)], capture_output=True, text=True, timeout=60)
+try:
+    help_bad = json.loads(hr.stdout.strip())
+except ValueError:
+    help_bad = [hr.stderr[-300:]]
+check("the help page's puzzle examples (three) can all be drawn", len(HELP) == 3 and not any(help_bad), (len(HELP), help_bad))
 
 
 def find_chrome():
@@ -145,6 +189,22 @@ s = accounts.User(google_sub="s", email="kid@example.org", name="Kid Student")
 db.add_all([t, s])
 db.commit()
 sid = s.id
+ROBOT_NOTES = """# Robot
+
+```puzzle
+max lines: 2
+R . . . G
+```
+
+```puzzle
+R G
+
+R
+G
+```
+"""
+db.add(accounts.Assignment(slug="robot", app="pyide", teacher_id=t.id, title="Robot", code="",
+                           files=json.dumps({"notes.md": ROBOT_NOTES})))
 db.add(accounts.Assignment(slug="puzzle", app="pyide", teacher_id=t.id, title="Puzzle", code="",
                            files=json.dumps({"notes.md": NOTES})))
 db.commit()
@@ -155,7 +215,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
-    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/puzzle",
+    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/puzzle", "robot": "/a/robot",
                "student": sign.dumps({"uid": sid})}, f)
 run = subprocess.run(["node", os.path.join(HERE, "puzzle_browser.mjs"), setup, chrome],
                      cwd=ROOT, capture_output=True, text=True, timeout=600)
@@ -188,6 +248,32 @@ check("enough questions, answered right: solved", r.get("solved") is True, r.get
 check("  which opens the locked slide", r.get("heldAfter") is False, r.get("heldAfter"))
 check("a reload keeps what was typed, and that it was solved",
       r.get("kept") == {"code": True, "solved": True, "held": False}, r.get("kept"))
+rb = r.get("robot") or {}
+print("A robot puzzle: commands (Chrome, real Python)")
+check("a loop in the line limit: the robot walks, the gem is taken, solved",
+      rb.get("loop") == {"solved": True, "c": "4", "gotGem": True}, rb.get("loop"))
+check("  the limit is said above the box", rb.get("limitShown") is True, rb.get("limitShown"))
+check("the same steps written out, over the limit: not solved, though the gem was got",
+      (rb.get("long") or {}).get("solved") is False and "allows 2" in (rb.get("long") or {}).get("say", ""), rb.get("long"))
+q = rb.get("query") or {}
+check("the robot answers about the board: a wall next to it, the edge, no gem past a wall, gems left",
+      q.get("text") == "False True False 1\n", q)
+b = rb.get("bump") or {}
+check("a bump is a step that goes nowhere, and the program goes on",
+      b.get("first") == {"at": [0, 0], "bump": "edge"} and b.get("n") == 5 and b.get("left") == 0, b)
+e = rb.get("error") or {}
+check("an error mid-way: said in a sentence, the steps before it kept",
+      "AttributeError" in e.get("error", "") and e.get("n") == 1, e)
+w = rb.get("badWay") or {}
+check("a way it doesn't know is an error that says which ways it knows", "'right', 'left', 'up' and 'down'" in w.get("error", ""), w)
+f = rb.get("forever") or {}
+check("a loop that never ends is stopped at 500 steps, saying so, well inside the time limit",
+      "500 steps" in f.get("error", "") and f.get("ms", 99999) < 4000, f)
+check("two boards, one program with an if: solved", rb.get("ifSolved") is True, rb.get("ifSolved"))
+m = rb.get("memorised") or {}
+check("  a path learned by heart: board 2 fails, and one program must work on every board",
+      m.get("solved") is False and "Board 2" in m.get("say", "") and "every board" in m.get("say", ""), m)
+
 db = P.SessionLocal()
 kept = db.query(accounts.TestResult).count()
 db.close()

@@ -10616,6 +10616,24 @@ NOTES_EXTRAS = [
      "Good for words to learn.",
      "```cards\nvariable -> a name for a value\nloop -> code that repeats\n"
      "`len` -> how many things are in it\n```"),
+    # puzzle.js; test_puzzle.py reads each of these as the page would.
+    ("puzzle", "Robot puzzles",
+     "A puzzle block is a board: R the robot, G a gem, # a wall, . floor. Students write a "
+     "program that drives the robot — robot.right(), robot.left(3), robot.move(\"up\") — and "
+     "press Run to watch it; solved when every gem is collected. max lines: makes a loop the "
+     "only way through a long corridor. The robot can also be asked robot.is_wall(\"right\"), "
+     "robot.sees_gem(\"down\") and robot.gems_left(). Practice only, never marked; with "
+     "locked: yes the slide waits until it's solved.",
+     "```puzzle\nmax lines: 2\nR . . . . G\n```"),
+    ("puzzle-boards", "A puzzle with more than one board",
+     "Boards separated by a blank line must all be solved by the SAME program, so a path "
+     "learned by heart fails on one of them and the program needs an if.",
+     "```puzzle\nR G\n\nR\nG\n```"),
+    ("puzzle-ask", "A puzzle answered with input()",
+     "With an ask: line the robot is steered by the answers: every time the program reaches "
+     "input() with that question, the student types right, left, up or down. One board, one "
+     "gem, solved when the program ends on it — so the number of input() lines is the puzzle.",
+     "```puzzle\nask: Which way?\nR . . G\n```"),
 ]
 
 

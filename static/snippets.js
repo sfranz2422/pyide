@@ -76,7 +76,7 @@ window.IDESnippets = (function () {
         else if (d.type === "done") {
           clearTimeout(job.timer);
           delete waiting[d.id];
-          job.done(d.error || "", d.asking);
+          job.done(d.error || "", d.asking, d.trace);
         }
       };
       worker.onerror = function () { reject(new Error("Python couldn't start.")); };
@@ -95,7 +95,7 @@ window.IDESnippets = (function () {
     });
   }
 
-  function runPython(code, write, done, inputs, files, ask) {
+  function runPython(code, write, done, inputs, files, ask, robot) {
     if (!worker) startWorker();
     var id = nextId++;
     ready.then(function () {
@@ -107,7 +107,7 @@ window.IDESnippets = (function () {
           done("Stopped: it was still running after " + TIME_LIMIT / 1000 + " seconds. Is there a loop that never ends?");
         }, TIME_LIMIT)
       };
-      worker.postMessage({ id: id, code: code, inputs: inputs || null, files: files || null, ask: !!ask });
+      worker.postMessage({ id: id, code: code, inputs: inputs || null, files: files || null, ask: !!ask, robot: robot || null });
     }, function (e) {
       done("Python couldn't load here (" + e.message + "). Check the internet connection and try again.");
     });
@@ -925,6 +925,21 @@ window.IDESnippets = (function () {
     });
   }
 
+  /* A robot puzzle's run (puzzle.js): the program drives `robot` on
+     `board` ({grid: rows of "R"/"G"/"#"/".", at: [row, col]}) to its end,
+     and resolves what it printed, any error, and `trace` — {events: every
+     step, left: gems not collected} — as far as it got. */
+  function drive(code, board) {
+    return new Promise(function (resolve) {
+      var text = "";
+      runPython(code, function (chunk) {
+        if (text.length < OUTPUT_MAX) text += chunk;
+      }, function (error, asking, trace) {
+        resolve({ text: text, error: error || "", trace: trace || null });
+      }, null, null, false, board);
+    });
+  }
+
   /* The page says who's reading (teacher: a Show the output link) and how
      a first-try prediction is paid (claim). */
   function configure(o) {
@@ -951,7 +966,7 @@ window.IDESnippets = (function () {
       .catch(function () {});
   }
 
-  return { renderBlocks: renderBlocks, run: run, ask: ask, runJs: runJs, configure: configure, _splitPick: splitPick,
+  return { renderBlocks: renderBlocks, run: run, ask: ask, drive: drive, runJs: runJs, configure: configure, _splitPick: splitPick,
            TIME_LIMIT: TIME_LIMIT, _same: same, _splitHints: splitHints, _outLines: outLines,
            _splitSetup: splitSetup, _sqlProgram: sqlProgram, _pageLines: pageLines };
 })();

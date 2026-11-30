@@ -132,6 +132,41 @@ try {
   out.kept = { code: await ev("document.querySelector('.puzzle-code').value.indexOf('Got it!') >= 0"),
                solved: await ev("document.querySelector('.puzzle').hasAttribute('data-solved')"),
                held: await ev(HELD) };
+  // ---------------------------------------------------------- COMMANDS
+  await send("Page.navigate", { url: cfg.base + cfg.robot }, S);
+  await sleep(500);
+  await until("document.querySelectorAll('.puzzle').length === 2", 15000);
+  const rb = out.robot = {};
+  const PZ = (n) => `document.querySelectorAll('.puzzle')[${n}]`;
+  const runRobot = async (n, code) => {
+    await ev(`(function(){ var w=${PZ(n)}, a=w.querySelector('.puzzle-code'); a.value=${JSON.stringify(code)}; a.dispatchEvent(new Event('input')); w.querySelector('.puzzle-run').click(); return true; })()`);
+    await until(`/is-(solved|not)/.test(${PZ(n)}.querySelector('.puzzle-say').className)`, 40000);
+    return ev(`({solved: ${PZ(n)}.hasAttribute('data-solved'), say: ${PZ(n)}.querySelector('.puzzle-say').textContent})`);
+  };
+  rb.limitShown = await ev(`/At most 2 lines/.test(${PZ(0)}.textContent)`);
+  // Over the limit first (a solved puzzle stays solved), then the loop.
+  rb.long = await runRobot(0, "robot.right()\nrobot.right()\nrobot.right()\nrobot.right()\n");
+  const loop = await runRobot(0, "for i in range(4):\n    robot.right()\n");
+  rb.loop = { solved: loop.solved, c: await ev(`${PZ(0)}.querySelector('.puzzle-robot').style.getPropertyValue('--c')`),
+              gotGem: await ev(`${PZ(0)}.querySelector('.puzzle-gem').classList.contains('is-got')`) };
+  await shot("4-robot-loop");
+  // The robot's answers and its steps, straight from the worker.
+  const drive = (code, grid) => ev(`IDESnippets.drive(${JSON.stringify(code)}, {grid: ${JSON.stringify(grid)}, at: [0, 0]})`);
+  const g1 = [["R", ".", "#", "G"]];
+  const q = await drive('print(robot.is_wall("right"), robot.is_wall("up"), robot.sees_gem("right"), robot.gems_left())', g1);
+  rb.query = { text: q.text, error: q.error };
+  const bmp = await drive("robot.left()\nrobot.right(4)", [["R", ".", ".", ".", "G"]]);
+  rb.bump = { first: bmp.trace.events[0], n: bmp.trace.events.length, left: bmp.trace.left };
+  const er = await drive("robot.right()\nrobot.jump()", g1);
+  rb.error = { error: er.error, n: er.trace && er.trace.events.length };
+  rb.badWay = { error: (await drive('robot.move("sideways")', g1)).error };
+  const t0 = Date.now();
+  const fv = await drive("while True:\n    robot.left()", g1);
+  rb.forever = { error: fv.error, ms: Date.now() - t0 };
+  // Two boards, one program.
+  rb.memorised = await runRobot(1, "robot.right()\n");
+  rb.ifSolved = (await runRobot(1, 'if robot.sees_gem("right"):\n    robot.right()\nelse:\n    robot.down()\n')).solved;
+  await shot("5-robot-if");
 } catch (e) {
   out.error = String(e && e.stack || e);
 } finally {

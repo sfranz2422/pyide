@@ -60,6 +60,86 @@ var ASKING = [
   "    return answer",
 ].join("\n");
 
+/* A robot puzzle (puzzle.js, a ```puzzle with no `ask:`): the program
+   drives `robot` itself — robot.right(), robot.move("up", 2) — and asks it
+   about the board — robot.is_wall("right"), robot.sees_gem("down"),
+   robot.gems_left() — so the robot has to be simulated HERE, in Python, as
+   the program runs: an `if` needs its answer before the next line. Every
+   step is recorded in _events, and the page plays them back afterwards.
+   A bump (a wall, the edge) is a step that goes nowhere: the program goes
+   on, as CodeCombat's hero does, and the page shows the bump.
+   The step cap is there because a `while` that never ends usually moves
+   the robot every time round: stopped at MAX_STEPS it says so in a
+   sentence, before the worker's time limit would end it saying nothing
+   about the robot. Its events up to an error are kept (_pyide_robot is a
+   second name, so a program that reuses the name `robot` can't lose them). */
+var ROBOT = [
+  "class _PyIDERobot:",
+  "    _WAYS = {'right': (0, 1), 'r': (0, 1), 'left': (0, -1), 'l': (0, -1),",
+  "             'up': (-1, 0), 'u': (-1, 0), 'down': (1, 0), 'd': (1, 0)}",
+  "    MAX_STEPS = 500",
+  "    def __init__(self, grid, at):",
+  "        self._grid = grid",
+  "        self._at = (at[0], at[1])",
+  "        self._gems = set((r, c) for r, row in enumerate(grid) for c, k in enumerate(row) if k == 'G')",
+  "        self._events = []",
+  "    def __repr__(self):",
+  "        return '<the robot>'",
+  "    def _way(self, way):",
+  "        if isinstance(way, str) and way.strip().lower() in self._WAYS:",
+  "            return self._WAYS[way.strip().lower()]",
+  "        raise ValueError(\"the robot knows 'right', 'left', 'up' and 'down', not \" + repr(way))",
+  "    def _count(self, steps):",
+  "        if isinstance(steps, bool) or not isinstance(steps, int):",
+  "            raise TypeError('the number of steps must be a whole number, like 3, not ' + repr(steps))",
+  "        if steps < 0:",
+  "            raise ValueError('the robot can\\'t take ' + str(steps) + ' steps')",
+  "        return steps",
+  "    def _free(self, r, c):",
+  "        if r < 0 or c < 0 or r >= len(self._grid) or c >= len(self._grid[0]):",
+  "            return 'edge'",
+  "        return 'wall' if self._grid[r][c] == '#' else ''",
+  "    def _walk(self, d, steps):",
+  "        for _ in range(self._count(steps)):",
+  "            if len(self._events) >= self.MAX_STEPS:",
+  "                raise RuntimeError('the robot has taken ' + str(self.MAX_STEPS) + ' steps. Is a loop running forever?')",
+  "            r, c = self._at[0] + d[0], self._at[1] + d[1]",
+  "            bump = self._free(r, c)",
+  "            if bump:",
+  "                self._events.append({'at': list(self._at), 'bump': bump})",
+  "                continue",
+  "            self._at = (r, c)",
+  "            got = (r, c) in self._gems",
+  "            self._gems.discard((r, c))",
+  "            self._events.append({'at': [r, c], 'gem': got})",
+  "    def right(self, steps=1):",
+  "        self._walk((0, 1), steps)",
+  "    def left(self, steps=1):",
+  "        self._walk((0, -1), steps)",
+  "    def up(self, steps=1):",
+  "        self._walk((-1, 0), steps)",
+  "    def down(self, steps=1):",
+  "        self._walk((1, 0), steps)",
+  "    def move(self, way, steps=1):",
+  "        self._walk(self._way(way), steps)",
+  "    def is_wall(self, way):",
+  "        d = self._way(way)",
+  "        return self._free(self._at[0] + d[0], self._at[1] + d[1]) != ''",
+  "    def sees_gem(self, way):",
+  "        d = self._way(way)",
+  "        r, c = self._at[0] + d[0], self._at[1] + d[1]",
+  "        while not self._free(r, c):",
+  "            if (r, c) in self._gems:",
+  "                return True",
+  "            r, c = r + d[0], c + d[1]",
+  "        return False",
+  "    def gems_left(self):",
+  "        return len(self._gems)",
+  "def _pyide_trace():",
+  "    import json",
+  "    return json.dumps({'events': _pyide_robot._events, 'left': len(_pyide_robot._gems)})",
+].join("\n");
+
 /* What a beginner needs from a traceback: the line in their snippet and
    what went wrong — "Line 3: NameError: name 'x' is not defined" — not
    Pyodide's own frames above it. */
@@ -77,6 +157,11 @@ onmessage = function (e) {
   started.then(function (py) {
     current = job.id;
     var ns = py.globals.get("dict")();
+    // A robot puzzle's steps, as far as the program got (ROBOT): null otherwise.
+    function trace() {
+      if (!job.robot) return null;
+      try { return JSON.parse(py.runPython("_pyide_trace()", { globals: ns })); } catch (e) { return null; }
+    }
     return py.loadPackagesFromImports(job.code, { messageCallback: function () {}, errorCallback: function () {} })
       .catch(function () { /* the import itself will say what's missing */ })
       .then(function () {
@@ -93,6 +178,12 @@ onmessage = function (e) {
         }
         // Answers given (a Try It box runs with its test's inputs): input()
         // takes them in turn and shows each after its prompt, as typed.
+        if (job.robot) {
+          py.runPython(ROBOT, { globals: ns, filename: "<setup>" });
+          ns.set("_board", py.toPy(job.robot.grid));
+          ns.set("_start", py.toPy(job.robot.at));
+          py.runPython("_pyide_robot = robot = _PyIDERobot(_board, _start)\ndel _board, _start", { globals: ns, filename: "<setup>" });
+        }
         if (job.ask) {
           ns.set("_given", py.toPy((job.inputs || []).map(String)));
           py.runPython(ASKING, { globals: ns, filename: "<setup>" });
@@ -103,7 +194,7 @@ onmessage = function (e) {
         return py.runPythonAsync(job.code, { globals: ns, filename: "<exec>" });
       })
       .then(function () {
-        postMessage({ type: "done", id: job.id });
+        postMessage({ type: "done", id: job.id, trace: trace() });
       }, function (err) {
         // A puzzle's program stopped at a question (ASKING): not an error.
         var asking = null;
@@ -114,7 +205,7 @@ onmessage = function (e) {
             return;
           }
         }
-        postMessage({ type: "done", id: job.id, error: tidy(err && err.message || err) });
+        postMessage({ type: "done", id: job.id, error: tidy(err && err.message || err), trace: trace() });
       })
       .finally(function () { ns.destroy(); });
   });

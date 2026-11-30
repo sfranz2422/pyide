@@ -869,7 +869,8 @@ console.log(JSON.stringify([
 check("the help page shows the extras: code that runs, checklists, flip cards",
       all(t in stranger.get("/help/questions").get_data(as_text=True)
           for t in ("Code that runs", "Checklists", "Flip cards", "Put in order", "Find the bug", "Sort into groups",
-                    "Predict the output")))
+                    "Predict the output", "Robot puzzles", "A puzzle with more than one board",
+                    "A puzzle answered with input()")))
 
 # ------------------------------------------------------- turned in for them
 print("\nTurned in for them")
