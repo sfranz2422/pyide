@@ -213,6 +213,17 @@ var CHART_READ = [
   "    return json.dumps(out)",
 ].join("\n");
 
+// The heavy imports a program makes, done before its clock starts (see "started").
+var PRELOAD = [
+  "def _pyide_preload(code):",
+  "    from pyodide.code import find_imports",
+  "    for name in find_imports(code):",
+  "        if name in ('numpy', 'pandas'):",
+  "            __import__(name)",
+  "        elif name == 'matplotlib':",
+  "            import matplotlib.pyplot",
+].join("\n");
+
 /* What a beginner needs from a traceback: the line in their snippet and
    what went wrong — "Line 3: NameError: name 'x' is not defined" — not
    Pyodide's own frames above it. */
@@ -275,6 +286,19 @@ onmessage = function (e) {
         } else if (job.inputs && job.inputs.length) {
           ns.set("_given", py.toPy(job.inputs.map(String)));
           py.runPython(GIVEN, { globals: ns, filename: "<setup>" });
+        }
+        /* The big libraries are IMPORTED here too, before the clock starts:
+           fetched isn't loaded. On a school Chromebook `import pandas` took
+           6.7 s and pyplot 3+ s more (the live site, Nov 2026), so a chart
+           puzzle and the pandas predicts ran out of their 10 s while still
+           importing, never reaching a line of the student's code. Only these
+           libraries, and only when the code imports them: nothing of the
+           student's runs before "started". */
+        if (/\b(numpy|pandas|matplotlib)\b/.test(job.code)) {
+          py.runPython(PRELOAD, { globals: ns, filename: "<setup>" });
+          ns.set("_pyide_code", job.code);
+          try { py.runPython("_pyide_preload(_pyide_code)\ndel _pyide_code", { globals: ns, filename: "<setup>" }); }
+          catch (e) { /* the student's own import will say what's wrong */ }
         }
         // Packages are in: from here the page's TIME_LIMIT is the program's own (snippets.js arm).
         postMessage({ type: "started", id: job.id });

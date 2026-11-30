@@ -358,6 +358,13 @@ check("  a typo is an error shown under the box, not solved", "SyntaxError" in (
 ch = rb.get("chart") or {}
 check("a chart puzzle: pandas and plt.bar matching the target: solved, its chart shown beside the target",
       (ch.get("bar") or {}).get("solved") is True and (ch.get("bar") or {}).get("img") is True, ch.get("bar"))
+pl = rb.get("preload") or {}
+try:
+    took = float((pl.get("text") or "").strip())
+except ValueError:
+    took = None
+check("pandas and pyplot are imported before the program's clock starts: its own import is instant",
+      took is not None and took < 0.3, pl)
 # The FIRST chart run in the worker: Python shows a warning once per line, so a later run would hide it.
 check("  plt.show() says nothing about being non-interactive (the first chart run)",
       "screen" in (ch.get("barOff") or {}) and "interactive" not in ch["barOff"]["screen"],

@@ -189,6 +189,9 @@ try {
                               img: await ev(`!${PZ(n)}.querySelector('.puzzle-mine').hidden && ${PZ(n)}.querySelector('.puzzle-mine-img').src.startsWith('data:image/png')`) });
   };
   const PD = 'import pandas as pd\nimport matplotlib.pyplot as plt\n';
+  // Before any chart run: this worker has never imported pandas. Its import is done before
+  // the program's clock starts (snippet_worker.js PRELOAD), so the program finds it instant.
+  rb.preload = await ev(`IDESnippets.run('import time\\nt = time.time()\\nimport pandas, matplotlib.pyplot\\nprint(round(time.time() - t, 2))')`);
   rb.chart = {};
   rb.chart.barOff = await runChart(3, PD + 'df = pd.DataFrame({"snack": ["Popcorn", "Nachos", "Pretzels"], "sold": [12, 8, 9]})\nplt.bar(df["snack"], df["sold"])\nplt.show()\n');
   rb.chart.bar = await runChart(3, PD + 'df = pd.DataFrame({"snack": ["Popcorn", "Nachos", "Pretzels"], "sold": [12, 7, 9]})\nplt.bar(df["snack"], df["sold"])\nplt.show()\n');
