@@ -1926,6 +1926,38 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .try-console { margin-top: 8px; }
 .try-console-lines { margin: 2px 0 0; font-family: var(--mono); font-size: .9em; white-space: pre-wrap; }
 .try-step .tests-card { margin-top: 8px; }
+/* A ```puzzle on the slide (puzzle.js): the board beside the program. */
+.puzzle { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: flex-start; margin: 10px 0 14px; }
+.puzzle-board { --cell: 52px; position: relative; display: grid; flex: none;
+                grid-template-columns: repeat(var(--puzzle-cols), var(--cell));
+                grid-template-rows: repeat(var(--puzzle-rows), var(--cell));
+                border: 2px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg-panel); }
+.puzzle-cell { display: flex; align-items: center; justify-content: center; font-size: 30px;
+               box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 60%, transparent); }
+.puzzle-cell.is-wall { background: color-mix(in srgb, var(--text) 55%, var(--bg-panel));
+                       box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--text) 40%, var(--bg-panel)); }
+.puzzle-robot { position: absolute; left: 0; top: 0; width: var(--cell); height: var(--cell);
+                display: flex; align-items: center; justify-content: center; font-size: 34px;
+                transform: translate(calc(var(--c, 0) * var(--cell)), calc(var(--r, 0) * var(--cell)));
+                transition: transform .28s ease; pointer-events: none; }
+.puzzle-robot.is-bump { animation: puzzle-bump .3s; }
+@keyframes puzzle-bump { 25% { margin-left: -5px; } 75% { margin-left: 5px; } }
+@media (prefers-reduced-motion: reduce) { .puzzle-robot { transition: none; } .puzzle-robot.is-bump { animation: none; } }
+.puzzle-side { flex: 1 1 280px; min-width: 0; }
+.puzzle-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.puzzle-answer { font: inherit; width: 9em; padding: 1px 6px; margin-left: 2px; border: 2px solid var(--accent);
+                 border-radius: 6px; background: var(--bg); color: var(--text); }
+.puzzle-answer:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.puzzle-say { margin: 8px 0 0; font-weight: 600; min-height: 1.2em; }
+/* Tinted boxes, the text in the theme's own colour: a green or red text
+   colour read on some slide themes' light backgrounds and not on others. */
+.puzzle-say.is-solved, .puzzle-say.is-not, .puzzle-done { padding: 6px 10px; border-radius: 8px; color: var(--text); }
+.puzzle-say.is-solved, .puzzle-done { background: color-mix(in srgb, #2da44e 22%, transparent); }
+.puzzle-say.is-not { background: color-mix(in srgb, #d33 18%, transparent); }
+.puzzle-done { flex-basis: 100%; margin: 0; font-weight: 700; }
+.puzzle-done:empty { display: none; }
+.puzzle-broken { color: var(--red, #d33); }
+body.notes-wide .notes-body .puzzle-code, body.notes-wide .notes-body .puzzle-screen { font-size: 19px; }
 .hint-title { font-size: 28px; font-weight: 700; line-height: 1.25; }
 .hint-panel.is-pass .hint-title { color: var(--green); }
 .hint-why { font-size: 21px; line-height: 1.45; margin-top: 10px; }

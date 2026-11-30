@@ -1,0 +1,141 @@
+// Driven by tools/test_puzzle.py: a ```puzzle on a locked slide in a
+// student's own editor, in Chrome, its program run by the real Python in
+// the snippet worker, answered question by question.
+import { createRequire } from "node:module";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const require = createRequire(import.meta.url);
+const WebSocket = require("ws");
+const cfg = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const chromePath = process.argv[3];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const port = 9600 + Math.floor(Math.random() * 300);
+const prof = fs.mkdtempSync(path.join(os.tmpdir(), "puzzle-"));
+const chrome = spawn(chromePath, ["--headless=new", "--remote-debugging-port=" + port,
+  "--user-data-dir=" + prof, "--no-first-run"], { stdio: "ignore" });
+const out = {};
+try {
+  let url;
+  for (let k = 0; k < 75 && !url; k++) {
+    await sleep(200);
+    try { url = (await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl; } catch (e) { /* not up yet */ }
+  }
+  const ws = new WebSocket(url);
+  await new Promise((r) => ws.on("open", r));
+  let id = 0; const waiting = {};
+  ws.on("message", (m) => { const d = JSON.parse(m); if (d.id && waiting[d.id]) { waiting[d.id](d); delete waiting[d.id]; } });
+  const send = (method, params = {}, sessionId) => new Promise((r) => {
+    const i = ++id; waiting[i] = (d) => r(d.result || {}); ws.send(JSON.stringify({ id: i, method, params, sessionId }));
+  });
+  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+  const { sessionId: S } = await send("Target.attachToTarget", { targetId, flatten: true });
+  await send("Network.enable", {}, S);
+  await send("Network.setCookie", { name: "session", value: cfg.student, url: cfg.base }, S);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 900, deviceScaleFactor: 1, mobile: false }, S);
+  await send("Page.enable", {}, S);
+  const ev = async (e) => (await send("Runtime.evaluate", { expression: e, returnByValue: true, awaitPromise: true }, S)).result?.value;
+  const until = async (expr, ms) => { for (let k = 0; k < (ms || 8000) / 100; k++) { if (await ev(expr)) return true; await sleep(100); } return false; };
+  const shot = async (name) => {
+    if (!process.env.PUZZLE_SHOT) return;
+    const r = await send("Page.captureScreenshot", { format: "png" }, S);
+    fs.writeFileSync(path.join(process.env.PUZZLE_SHOT, name + ".png"), Buffer.from(r.data, "base64"));
+  };
+  async function open() {
+    await send("Page.navigate", { url: cfg.base + cfg.page }, S);
+    await sleep(500);
+    await until("!!document.querySelector('.puzzle')", 15000);
+  }
+
+  const HELD = "document.querySelector('.slide-nav .slide-btn:last-child').disabled";
+  const ROBOT = "(function(){ var r=document.querySelector('.puzzle-robot'); return {r: r.style.getPropertyValue('--r'), c: r.style.getPropertyValue('--c')}; })()";
+  const SAY = "document.querySelector('.puzzle-say').textContent";
+  const OPEN_ASK = "document.querySelector('.puzzle-answer:not([disabled])')";
+  const ENDED = "(function(){ var s=document.querySelector('.puzzle-say'); return !document.querySelector('.puzzle-answer:not([disabled])') && /is-(solved|not)/.test(s.className); })()";
+  const write = (code) => ev(`(function(){ var a=document.querySelector('.puzzle-code'); a.value=${JSON.stringify(code)}; a.dispatchEvent(new Event('input')); return true; })()`);
+  const runIt = () => ev("document.querySelector('.puzzle-run').click(); true");
+  // Answers the open question; resolves what the robot said at once (a bump
+  // is said before the run goes on, and the verdict replaces it after).
+  const answer = (a) => ev(`(function(){ var i=${OPEN_ASK}; i.value=${JSON.stringify(a)};
+    i.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+    return document.querySelector('.puzzle-say').textContent; })()`);
+  const ask = async () => { if (!(await until(OPEN_ASK, 30000))) throw new Error("no question came: " + await ev("document.querySelector('.puzzle-screen').textContent")); };
+
+  await open();
+  out.board = await ev("({cells: document.querySelectorAll('.puzzle-cell').length, walls: document.querySelectorAll('.puzzle-cell.is-wall').length, gems: document.querySelectorAll('.puzzle-gem').length, robots: document.querySelectorAll('.puzzle-robot').length, box: !!document.querySelector('.puzzle textarea')})");
+  out.heldBefore = await ev(HELD);
+  out.pasteRefused = await ev("(function(){ var a=document.querySelector('.puzzle-code'); var e=new Event('paste',{bubbles:true,cancelable:true}); a.dispatchEvent(e); return e.defaultPrevented; })()");
+
+  // Two questions: one answered, then the second, then it ends short.
+  await write('print("Robot ready!")\ninput("Which way? ")\ninput("Which way? ")\n');
+  await runIt();
+  await ask();
+  out.firstAsk = await ev("(function(){ var s=document.querySelector('.puzzle-screen'), q=s.querySelector('.puzzle-ask'); return {text: s.textContent.replace('Output:\\n','').replace(q.textContent,'').trim(), prompt: q.textContent}; })()");
+  await shot("1-asking");
+  await answer("down");
+  await sleep(200);
+  await ask();
+  out.afterDown = Object.assign(await ev(ROBOT), await ev("({asks: document.querySelectorAll('.puzzle-ask').length, echo: document.querySelector('.puzzle-screen').textContent.indexOf('Which way? down') >= 0})"));
+  await answer("right");
+  await until(ENDED, 30000);
+  out.short = { solved: await ev("document.querySelector('.puzzle').hasAttribute('data-solved')"), say: await ev(SAY) };
+  out.heldShort = await ev(HELD);
+  await shot("2-short");
+
+  // A wall.
+  await write('input("Which way? ")\n');
+  await runIt();
+  await ask();
+  const bumpSay = await answer("right");
+  out.bump = Object.assign(await ev(ROBOT), { say: /wall/i.test(bumpSay) });
+  await until(ENDED, 30000);
+
+  // A question the robot doesn't listen to.
+  await write('input("Where to? ")\n');
+  await runIt();
+  await ask();
+  const deafSay = await answer("down");
+  out.deaf = Object.assign(await ev(ROBOT), { say: deafSay.indexOf("Which way?") >= 0 });
+  await until(ENDED, 30000);
+
+  // No space after the question.
+  await write('input("Which way?")\n');
+  await runIt();
+  await ask();
+  await answer("down");
+  await until(ENDED, 30000);
+  out.squash = /squashed/.test(await ev(SAY));
+
+  // An error after the last question.
+  await write('input("Which way? ")\nprint(x)\n');
+  await runIt();
+  await ask();
+  await answer("down");
+  await until(ENDED, 30000);
+  out.error1 = { err: await ev("!!document.querySelector('.puzzle-screen .try-out-err')"), solved: await ev("document.querySelector('.puzzle').hasAttribute('data-solved')") };
+
+  // Solved: down, right, right, up.
+  await write('print("Robot ready!")\ninput("Which way? ")\ninput("Which way? ")\ninput("Which way? ")\ninput("Which way? ")\nprint("Got it!")\n');
+  await runIt();
+  for (const a of ["down", "right", "right", "up"]) { await ask(); await answer(a); await sleep(100); }
+  await until(ENDED, 30000);
+  out.solved = await ev("document.querySelector('.puzzle').hasAttribute('data-solved')");
+  await sleep(200);
+  out.heldAfter = await ev(HELD);
+  await shot("3-solved");
+
+  await open();
+  out.kept = { code: await ev("document.querySelector('.puzzle-code').value.indexOf('Got it!') >= 0"),
+               solved: await ev("document.querySelector('.puzzle').hasAttribute('data-solved')"),
+               held: await ev(HELD) };
+} catch (e) {
+  out.error = String(e && e.stack || e);
+} finally {
+  chrome.kill();
+  try { fs.rmSync(prof, { recursive: true, force: true }); } catch (e) { /* in use */ }
+}
+console.log(JSON.stringify(out));
+process.exit(0);

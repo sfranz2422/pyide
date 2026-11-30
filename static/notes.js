@@ -561,6 +561,8 @@ window.PyIDENotes = (function () {
     // An ```html predict holds only with choices (a pick), but taking any as holding errs safe.
     var PREDICT_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*(py(thon)?|html|sql|php)[ \t]+predict[ \t]*$/im;
     var CARDS_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*cards[ \t]*$/im;
+    // A ```puzzle (puzzle.js) holds until it's solved.
+    var PUZZLE_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*puzzle[ \t]*$/im;
     var HOLDS = ".tests-card[data-checks]:not([data-passed])";
     // ...but never a bonus check (```tests bonus, v11): it's optional.
     function heldCard() {
@@ -577,9 +579,12 @@ window.PyIDENotes = (function () {
        (data-seen, set by enhanceCards). Students skipped Words to Know
        without reading a card; the teacher wanted them turned first. */
     var UNFLIPPED = ".flip-card:not([data-seen])";
+    /* And a ```puzzle (puzzle.js), until the robot has the gem: the
+       puzzle is the slide's practice, as a prediction is. */
+    var UNSOLVED = ".puzzle[data-puzzle]:not([data-solved])";
     function waiting() {
       return !!(heldCard() || body.querySelector(UNPREDICTED) || body.querySelector(UNFLIPPED)
-);
+        || body.querySelector(UNSOLVED));
     }
     /* Why the way on is held, in the three places it's said: the arrow's
        title, Play's title, and the line beside Play. */
@@ -588,6 +593,8 @@ window.PyIDENotes = (function () {
         "Get the prediction above right first", "Get the prediction above right to go on"];
       if (body.querySelector(UNFLIPPED)) return ["Turn over every card first",
         "Turn over every card above first", "Turn over every card to go on"];
+      if (body.querySelector(UNSOLVED)) return ["Solve the puzzle first",
+        "Solve the puzzle above first", "Get the robot to the gem to go on"];
       // A step's card hidden because the bubble says it (editorTip): point
       // at the editor, not at a check the slide doesn't show.
       var open1 = heldCard();
@@ -1020,7 +1027,7 @@ window.PyIDENotes = (function () {
         // Held only by a slide on the way that has checks, a prediction or cards
         // and isn't passed: one with neither holds nothing, as its own arrow doesn't.
         for (var j = Math.max(at, unlocked); lockOn && j < i; j++)
-          if (TESTS_FENCE.test(cut[j]) || PREDICT_FENCE.test(cut[j]) || CARDS_FENCE.test(cut[j])) return false;
+          if (TESTS_FENCE.test(cut[j]) || PREDICT_FENCE.test(cut[j]) || CARDS_FENCE.test(cut[j]) || PUZZLE_FENCE.test(cut[j])) return false;
         go(i);
         if (moved) moved(at);
         return true;
@@ -1790,6 +1797,11 @@ window.PyIDENotes = (function () {
     // live page); elsewhere they stay code to read.
     if (window.IDESnippets) {
       try { window.IDESnippets.renderBlocks(root); } catch (e) { /* left as code */ }
+    }
+    // ```puzzle blocks (puzzle.js), where it's loaded beside snippets.js,
+    // whose worker runs them; elsewhere they stay the board as text.
+    if (window.IDEPuzzle && window.IDESnippets) {
+      try { window.IDEPuzzle.renderBlocks(root); } catch (e) { /* left as code */ }
     }
     var codes = root.querySelectorAll("pre > code.language-quiz");
     /* One at a time, each on its own: a question that cannot be built stays

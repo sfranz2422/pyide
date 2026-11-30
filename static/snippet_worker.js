@@ -38,6 +38,28 @@ var GIVEN = [
   "    return answer",
 ].join("\n");
 
+/* A puzzle on the slide (puzzle.js): input() takes the answers typed so far,
+   and the first question past them ENDS the run, its prompt kept in
+   _asking — the page shows it, waits for the student's answer, and runs the
+   program again with one more answer. Raised as BaseException, not an
+   Exception, so a student's `except:` can't swallow it... a bare `except:`
+   still can, which only means that run ends as if it had finished.
+   The waiting prompt is NOT printed here: stdout is sent a line at a time,
+   and a line with no end yet would come out at the start of the next run. */
+var ASKING = [
+  "class _PyIDEAsk(BaseException):",
+  "    pass",
+  "_asking = None",
+  "def input(prompt=''):",
+  "    global _asking",
+  "    if not _given:",
+  "        _asking = str(prompt)",
+  "        raise _PyIDEAsk()",
+  "    answer = _given.pop(0)",
+  "    print(str(prompt) + answer)",
+  "    return answer",
+].join("\n");
+
 /* What a beginner needs from a traceback: the line in their snippet and
    what went wrong — "Line 3: NameError: name 'x' is not defined" — not
    Pyodide's own frames above it. */
@@ -71,7 +93,10 @@ onmessage = function (e) {
         }
         // Answers given (a Try It box runs with its test's inputs): input()
         // takes them in turn and shows each after its prompt, as typed.
-        if (job.inputs && job.inputs.length) {
+        if (job.ask) {
+          ns.set("_given", py.toPy((job.inputs || []).map(String)));
+          py.runPython(ASKING, { globals: ns, filename: "<setup>" });
+        } else if (job.inputs && job.inputs.length) {
           ns.set("_given", py.toPy(job.inputs.map(String)));
           py.runPython(GIVEN, { globals: ns, filename: "<setup>" });
         }
@@ -80,6 +105,15 @@ onmessage = function (e) {
       .then(function () {
         postMessage({ type: "done", id: job.id });
       }, function (err) {
+        // A puzzle's program stopped at a question (ASKING): not an error.
+        var asking = null;
+        if (job.ask) {
+          try { asking = ns.get("_asking"); } catch (e) { asking = null; }
+          if (asking !== null && asking !== undefined && /_PyIDEAsk/.test(String(err && err.message || err))) {
+            postMessage({ type: "done", id: job.id, asking: String(asking) });
+            return;
+          }
+        }
         postMessage({ type: "done", id: job.id, error: tidy(err && err.message || err) });
       })
       .finally(function () { ns.destroy(); });

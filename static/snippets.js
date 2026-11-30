@@ -76,7 +76,7 @@ window.IDESnippets = (function () {
         else if (d.type === "done") {
           clearTimeout(job.timer);
           delete waiting[d.id];
-          job.done(d.error || "");
+          job.done(d.error || "", d.asking);
         }
       };
       worker.onerror = function () { reject(new Error("Python couldn't start.")); };
@@ -95,7 +95,7 @@ window.IDESnippets = (function () {
     });
   }
 
-  function runPython(code, write, done, inputs, files) {
+  function runPython(code, write, done, inputs, files, ask) {
     if (!worker) startWorker();
     var id = nextId++;
     ready.then(function () {
@@ -107,7 +107,7 @@ window.IDESnippets = (function () {
           done("Stopped: it was still running after " + TIME_LIMIT / 1000 + " seconds. Is there a loop that never ends?");
         }, TIME_LIMIT)
       };
-      worker.postMessage({ id: id, code: code, inputs: inputs || null, files: files || null });
+      worker.postMessage({ id: id, code: code, inputs: inputs || null, files: files || null, ask: !!ask });
     }, function (e) {
       done("Python couldn't load here (" + e.message + "). Check the internet connection and try again.");
     });
@@ -910,6 +910,21 @@ window.IDESnippets = (function () {
     });
   }
 
+  /* A puzzle's run (puzzle.js): input() takes `answers` in turn, and the
+     first question past them ends the run — resolved with `asking`, its
+     prompt, so the page can wait for the student's answer and run it again
+     with one more. `asking` is null when the program ran to its end. */
+  function ask(code, answers) {
+    return new Promise(function (resolve) {
+      var text = "";
+      runPython(code, function (chunk) {
+        if (text.length < OUTPUT_MAX) text += chunk;
+      }, function (error, asking) {
+        resolve({ text: text, error: error || "", asking: typeof asking === "string" ? asking : null });
+      }, answers || [], null, true);
+    });
+  }
+
   /* The page says who's reading (teacher: a Show the output link) and how
      a first-try prediction is paid (claim). */
   function configure(o) {
@@ -936,7 +951,7 @@ window.IDESnippets = (function () {
       .catch(function () {});
   }
 
-  return { renderBlocks: renderBlocks, run: run, runJs: runJs, configure: configure, _splitPick: splitPick,
+  return { renderBlocks: renderBlocks, run: run, ask: ask, runJs: runJs, configure: configure, _splitPick: splitPick,
            TIME_LIMIT: TIME_LIMIT, _same: same, _splitHints: splitHints, _outLines: outLines,
            _splitSetup: splitSetup, _sqlProgram: sqlProgram, _pageLines: pageLines };
 })();
