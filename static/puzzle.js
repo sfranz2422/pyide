@@ -180,9 +180,10 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     function fit() { area.rows = Math.max(3, Math.min(14, area.value.split("\n").length + 1)); }
     fit();
     area.addEventListener("input", function () { keep(key, area.value); fit(); });
-    // Typing it is the exercise, as in a Try It box.
-    area.addEventListener("paste", function (e) { e.preventDefault(); });
-    area.addEventListener("drop", function (e) { e.preventDefault(); });
+    /* Paste and drop are ALLOWED here, unlike a Try It box (the teacher,
+       Nov 2026: "lets allow copy and paste in the puzzle input boxes"): the
+       puzzle is working out how many questions to ask, not typing a line,
+       and copying a finished input() line down is how anyone would do it. */
     area.addEventListener("keydown", function (e) {
       if (e.key === "Tab" && !e.shiftKey) {
         e.preventDefault();

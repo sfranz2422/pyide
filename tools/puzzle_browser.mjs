@@ -68,6 +68,7 @@ try {
   out.board = await ev("({cells: document.querySelectorAll('.puzzle-cell').length, walls: document.querySelectorAll('.puzzle-cell.is-wall').length, gems: document.querySelectorAll('.puzzle-gem').length, robots: document.querySelectorAll('.puzzle-robot').length, box: !!document.querySelector('.puzzle textarea')})");
   out.heldBefore = await ev(HELD);
   out.pasteRefused = await ev("(function(){ var a=document.querySelector('.puzzle-code'); var e=new Event('paste',{bubbles:true,cancelable:true}); a.dispatchEvent(e); return e.defaultPrevented; })()");
+  out.dropRefused = await ev("(function(){ var a=document.querySelector('.puzzle-code'); var e=new Event('drop',{bubbles:true,cancelable:true}); a.dispatchEvent(e); return e.defaultPrevented; })()");
 
   // Two questions: one answered, then the second, then it ends short.
   await write('print("Robot ready!")\ninput("Which way? ")\ninput("Which way? ")\n');

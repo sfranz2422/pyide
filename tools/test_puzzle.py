@@ -169,7 +169,9 @@ check("the browser run finished", not r.get("error"), r.get("error", ""))
 check("the block is a board (6 squares, a wall, the gem, the robot) and a box to type in",
       r.get("board") == {"cells": 6, "walls": 1, "gems": 1, "robots": 1, "box": True}, r.get("board"))
 check("an unsolved puzzle holds a locked slide", r.get("heldBefore") is True, r.get("heldBefore"))
-check("  paste into the box is refused", r.get("pasteRefused") is True)
+# The teacher (Nov 2026): "lets allow copy and paste in the puzzle input boxes".
+check("  paste and drop into the box are allowed (not a Try It box)", r.get("pasteRefused") is False and r.get("dropRefused") is False,
+      (r.get("pasteRefused"), r.get("dropRefused")))
 check("the run stops at the first question: what was printed, then the question and a box to answer",
       r.get("firstAsk") == {"text": "Robot ready!", "prompt": "Which way? "}, r.get("firstAsk"))
 check("  an answer moves the robot, and the program goes on to the next question",
