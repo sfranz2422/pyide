@@ -218,13 +218,37 @@
      each student's level in the IDE's gradebook; students never choose or
      see it, so there's no choice slide. The examples are real, so the tests
      can pass. */
+  /* Insert's level blocks, written as v16 lessons are (~/markdownNotes
+     CLAUDE.md §3): each level its own values and tests; an Easy or Medium
+     box says "copy this" (it has Copy to editor) with its numbered "What
+     goes in the blanks" ABOVE the code; Master is the job in words. The
+     warm-up is levelled too (v15): ```tests exercise <level>, as the
+     exercise's are. */
   var LEVEL_SNIPPETS = {
+    "level-warmup": [
+      "## ✏ Warm-Up", "", "One line on what the warm-up practises.", "",
+      ":::level easy", ":::pop", "✏ **Your turn:** copy this into `main.py` and fill in every `_____`.", ":::", "", "^", "",
+      "What goes in the blanks:", "", "1. the words `Good morning!`", "",
+      "```python", "print(\"_____\")", "```", "",
+      "**Expected output:**", "", "```text", "Good morning!", "```", "",
+      "```tests exercise easy", "prints Good morning!", "hint: The blank is the words to print, inside the quotes.", "hint: Type Good morning! between the quotes.", "code: print(\"Good morning!\")", "```", ":::end", "",
+      ":::level medium", ":::pop", "✏ **Your turn:** copy this into `main.py` and fill in every `_____`.", ":::", "", "^", "",
+      "What goes in the blanks:", "", "1. the string `See you soon!`", "",
+      "```python", "print(_____)", "```", "",
+      "**Expected output:**", "", "```text", "See you soon!", "```", "",
+      "```tests exercise medium", "prints See you soon!", "hint: The blank is a string: words in quotes.", "hint: \"See you soon!\" goes inside print( ).", "code: print(\"See you soon!\")", "```", ":::end", "",
+      ":::level master", ":::pop", "✏ **Your turn:** write this yourself in `main.py`.", ":::", "", "^", "",
+      "Print `Have a great day!`", "",
+      "**Expected output:**", "", "```text", "Have a great day!", "```", "",
+      "```tests exercise master", "prints Have a great day!", "hint: One print( ) with the words in quotes.", "hint: print(\"Have a great day!\")", "code: print(\"Have a great day!\")", "```", ":::end"].join("\n"),
     "level-exercise": [
-      ":::level easy", ":::pop", "✏ **Your turn:** type this into `main.py` and fill in every `_____`.", ":::", "",
-      "```python", "name = input(\"Name? \")", "print(f\"Hello, _____!\")", "```", "",
+      ":::level easy", ":::pop", "✏ **Your turn:** copy this into `main.py` and fill in every `_____`.", ":::", "", "^", "",
+      "What goes in the blanks:", "", "1. the name, in the f-string's curly brackets: `name`", "",
+      "```python", "name = input(\"Name? \")", "print(f\"Hello, {_____}!\")", "```", "",
       "**Expected output** (type `Ava`):", "", "```text", "Name? Ava", "Hello, Ava!", "```", "",
       "```tests exercise easy", "input Ava -> prints Hello, Ava!", "```", ":::end",
-      ":::level medium", ":::pop", "✏ **Your turn:** type this into `main.py` and fill in every `_____`.", ":::", "",
+      ":::level medium", ":::pop", "✏ **Your turn:** copy this into `main.py` and fill in every `_____`.", ":::", "", "^", "",
+      "What goes in the blanks:", "", "1. a whole line that asks `Pet? ` and keeps the answer in `pet`", "2. an f-string: `Good dog, ` then the pet, then `!`", "",
       "```python", "pet = _____", "print(_____)", "```", "",
       "**Expected output** (type `Rex`):", "", "```text", "Pet? Rex", "Good dog, Rex!", "```", "",
       "```tests exercise medium", "input Rex -> prints Good dog, Rex!", "```", ":::end",
@@ -235,13 +259,60 @@
     "level-challenge": [
       "## ★ Challenge", "",
       "A bonus: pass it for a bonus point and XP. Nothing is lost if you skip it.", "",
-      ":::level challenge easy", "```python", "print(\"Go _____!\")", "```", "",
+      ":::level challenge easy", ":::pop", "★ **Challenge:** at the end of `main.py`, copy this and fill in every `_____`.", ":::", "",
+      "What goes in the blanks:", "", "1. the word `team`", "",
+      "```python", "print(\"Go _____!\")", "```", "",
       "```tests bonus easy", "prints Go team!", "```", ":::end",
-      ":::level challenge medium", "```python", "print(_____)", "```", "",
-      "Print `Go Mohawk!`", "", "```tests bonus medium", "prints Go Mohawk!", "```", ":::end",
+      ":::level challenge medium", ":::pop", "★ **Challenge:** at the end of `main.py`, copy this and fill in every `_____`.", ":::", "",
+      "What goes in the blanks:", "", "1. the string `Go Mohawk!`", "",
+      "```python", "print(_____)", "```", "",
+      "```tests bonus medium", "prints Go Mohawk!", "```", ":::end",
       ":::level challenge master", "Print `Go Warriors!` three times, on one line, with spaces between.", "",
       "```tests bonus master", "prints Go Warriors! Go Warriors! Go Warriors!", "```", ":::end"].join("\n")
   };
+
+  /* Insert's puzzles (PyIDE's puzzle.js; v16 lessons have at least two):
+     each a whole slide, as a v16 lesson writes one — a heading, one line,
+     the popped "Your turn", the block, then the popped line on what it
+     showed. Offered by the tutorial's IDE (PUZZLE_KINDS). */
+  function puzzleSlide(title, intro, turn, block, after) {
+    return ["## " + title, "", intro, "", "...", "", ":::pop", turn, ":::", "", "^", "", block, "", "...", "", ":::pop", after, ":::"].join("\n");
+  }
+  var PUZZLE_SNIPPETS = {
+    "puzzle-robot": puzzleSlide("🤖 Puzzle — A Long Walk", "The robot does what the program tells it: `robot.right()`, `robot.down(2)`.",
+      "✏ **Your turn:** get the robot to the 💎 in **2 lines** or fewer. Press **▶ Run**.",
+      "```puzzle\nmax lines: 2\nR . . . . . G\n```", "✓ A loop did the same line again and again."),
+    "puzzle-ask": puzzleSlide("🤖 Puzzle — Steer the Robot", "Your program asks `Which way? `, and you answer: `right`, `left`, `up` or `down`.",
+      "✏ **Your turn:** ask `Which way? ` once for every step to the 💎. Press **▶ Run** and answer each question.",
+      "```puzzle\nask: Which way?\nR . G\n```", "✓ One `input()` is one question, and one step."),
+    "puzzle-chart": puzzleSlide("📊 Puzzle — Match the Bars", "Make your chart match the target.",
+      "📊 **Your turn:** fill in the `_____`s from the target, then press **▶ Run**.",
+      "```puzzle\nchart: bar\ntarget: Mon 3, Tue 5, Wed 2\ncode: import pandas as pd\ncode: import matplotlib.pyplot as plt\n" +
+      "code: df = pd.DataFrame({\"day\": [\"Mon\", \"Tue\", \"Wed\"], \"shows\": [_____, _____, _____]})\ncode: plt.bar(df[\"day\"], df[\"shows\"])\ncode: plt.show()\n```",
+      "✓ One bar for each row: the first column named the bars, the second set how tall."),
+    "puzzle-js": puzzleSlide("🤖 Puzzle — Only `<script>` Runs", "The robot reads the page's JavaScript: only what's inside `<script>`.",
+      "✏ **Your turn:** add a `<script>` with `robot.right(3);` in it. Press **▶ Run**.",
+      "```puzzle\nlang: js\ncode: <h1>Robot Run</h1>\nR . . G\n```", "✓ Only what's inside `<script>` ran."),
+    "puzzle-page": puzzleSlide("🖼️ Puzzle — Match the Page", "Make your page look like the target.",
+      "✏ **Your turn:** write the HTML and CSS, then press **▶ Run**. It says what's still different.",
+      "```puzzle\nmatch: page\ncode: <h1>Menu</h1>\ntarget:\n<h1 style=\"color: firebrick\">Menu</h1>\n<ul><li>Tea</li><li>Cake</li></ul>\n```",
+      "✓ Same elements, same words, same styles."),
+    "puzzle-sql": puzzleSlide("🗃️ Puzzle — Match the Result", "Write the query whose result matches the target.",
+      "✏ **Your turn:** look at the tables, write your query, then press **▶ Run**.",
+      "```puzzle\nmatch: sql\nsetup:\nCREATE TABLE snacks (name TEXT, price INTEGER);\nINSERT INTO snacks VALUES ('Popcorn', 3), ('Nachos', 5), ('Pretzel', 2);\ntarget:\nname | price\nNachos | 5\nPopcorn | 3\n```",
+      "✓ The rows and their order are the target's."),
+    "puzzle-php": puzzleSlide("🖼️ Puzzle — Match the PHP Page", "Your PHP makes a page. Make it match the target.",
+      "✏ **Your turn:** write the page with PHP in it, then press **▶ Run**.",
+      "```puzzle\nmatch: php\ncode: <h1><?php echo \"Menu\"; ?></h1>\ntarget:\n<h1>Menu</h1>\n<p>3 items</p>\n```",
+      "✓ The page your PHP printed is the target.")
+  };
+  // Which puzzles fit which IDE's tutorials (bridge.js PM_SERVER.ide); the Mac app has them all.
+  var PUZZLE_KINDS = {
+    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart"],
+    webide: ["puzzle-js", "puzzle-page"],
+    flaskide: ["puzzle-sql", "puzzle-php", "puzzle-page"]
+  };
+
   // ------------------------------------------------------------- slides
   /* Which slide line `at` (from 0) is on, counted exactly as notes.js's
      slides() counts: the header lines come off the top, each `---` outside
@@ -654,7 +725,7 @@
   var api = {
     fences: fences, blockAt: blockAt, strip: strip,
     themeOf: themeOf, setTheme: setTheme, header: header, animateOf: animateOf, setAnimate: setAnimate,
-    lockedOf: lockedOf, setLocked: setLocked, quizOf: quizOf, setQuiz: setQuiz, LEVEL_SNIPPETS: LEVEL_SNIPPETS,
+    lockedOf: lockedOf, setLocked: setLocked, quizOf: quizOf, setQuiz: setQuiz, LEVEL_SNIPPETS: LEVEL_SNIPPETS, PUZZLE_SNIPPETS: PUZZLE_SNIPPETS, PUZZLE_KINDS: PUZZLE_KINDS,
     bugLines: bugLines,
     slideAt: slideAt, slideStart: slideStart,
     quizBlock: quizBlock, quizForm: quizForm,

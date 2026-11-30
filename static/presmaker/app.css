@@ -31,6 +31,8 @@ body {
   border-radius: 6px; font: inherit; cursor: pointer;
 }
 .pm-menu-list button:hover { background: var(--hover-bg); }
+/* An item the tutorial's IDE can't use (Insert's puzzles, app.js): display: block above would show it anyway. */
+.pm-menu-list button[hidden] { display: none; }
 
 /* ------------------------------------------------------------- layout */
 .pm-main {

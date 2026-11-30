@@ -905,7 +905,8 @@
         case "present": return DE.present();
         case "themes": return D.themes({ theme: function () { return window.PMDeckFile.themeOf(DE._state().d); }, use: DE.useTheme });
         case "question": case "tests": case "part": case "pause": case "pop": case "editor-pop": case "cards": case "checklist":
-        case "level-exercise": case "level-challenge":
+        case "level-exercise": case "level-challenge": case "level-warmup":
+        case "puzzle-robot": case "puzzle-ask": case "puzzle-chart": case "puzzle-js": case "puzzle-page": case "puzzle-sql": case "puzzle-php":
         case "run-code": case "predict-code": case "export": case "export-pdf": case "follow":
           return say("That's for markdown lessons. In teacher slides, use + Slide, click the words, or the HTML panel.");
       }
@@ -944,10 +945,24 @@
       case "pop": return insertPop();
       case "editor-pop": return insertEditorPop();
       case "cards": case "checklist": case "run-code": case "predict-code": return putBlock(SNIPPETS[name]);
-      case "level-exercise": case "level-challenge": return putBlock(C.LEVEL_SNIPPETS[name]);
+      case "level-exercise": case "level-challenge": case "level-warmup": return putBlock(C.LEVEL_SNIPPETS[name]);
+      case "puzzle-robot": case "puzzle-ask": case "puzzle-chart": case "puzzle-js": case "puzzle-page": case "puzzle-sql": case "puzzle-php":
+        return putBlock(C.PUZZLE_SNIPPETS[name]);
     }
   }
 
+  /* Insert's puzzles: only the kinds the tutorial's IDE can run (PUZZLE_KINDS,
+     by bridge.js PM_SERVER.ide) — a SQL puzzle in a Python tutorial would
+     sit there unsolvable. The Mac app (no server) has them all; GameIDE's
+     tutorials, none. */
+  (function () {
+    var s = window.PM_SERVER;
+    if (!s) return;
+    var ok = C.PUZZLE_KINDS[s.ide] || [];
+    Array.prototype.forEach.call(document.querySelectorAll('[data-cmd^="puzzle-"]'), function (b) {
+      b.hidden = ok.indexOf(b.dataset.cmd) < 0;
+    });
+  })();
   Array.prototype.forEach.call(document.querySelectorAll("[data-cmd]"), function (b) {
     b.addEventListener("click", function () {
       var menu = b.closest(".pm-menu-list");

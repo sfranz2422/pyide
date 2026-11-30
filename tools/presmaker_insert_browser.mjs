@@ -86,9 +86,16 @@ try {
     for (let k = 0; k < 200 && !(await ev("/is-(solved|not)/.test((document.querySelector('#stage .puzzle-say')||{}).className||'')")); k++) await sleep(300);
     out.puzzleSolved = await ev("(document.querySelector('#stage .puzzle-say')||{}).textContent || ''");
   }
+  // Insert's puzzles: only the kinds a Python tutorial can run; one inserted is drawn in the preview.
+  const PUZZLES = "[...document.querySelectorAll('[data-cmd^=\"puzzle-\"]')].filter(b => !b.hidden && getComputedStyle(b).display !== 'none').map(b => b.dataset.cmd)";
+  out.puzzleMenu = await ev(PUZZLES);
+  await ev(`${cm}.setValue('# Notes\\n\\n'); ${cm}.setCursor({line: 2, ch: 0}); document.querySelector('[data-cmd="puzzle-robot"]').click(); true`);
+  for (let k = 0; k < 50 && !(await ev("!!document.querySelector('#stage .puzzle')")); k++) await sleep(200);
+  out.puzzleInserted = { text: await ev(`${cm}.getValue()`), drawn: await ev("!!document.querySelector('#stage .puzzle .puzzle-board')") };
   // A web tutorial: the step in its own form, and its preview checks a box as a page.
   const web = await open(cfg.web);
   out.web = await inserts(web);
+  out.webPuzzleMenu = await web(PUZZLES);
   await web(`${cm}.setValue('# Web\\n\\n:::pop\\nType it.\\n:::\\n\\n\x60\x60\x60tests try\\nhas h1\\n\x60\x60\x60\\n')`);
   for (let k = 0; k < 50 && !(await web("!!document.querySelector('#stage .try-step .tests-run')")); k++) await sleep(200);
   await sleep(1500);
