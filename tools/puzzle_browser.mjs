@@ -135,7 +135,7 @@ try {
   // ---------------------------------------------------------- COMMANDS
   await send("Page.navigate", { url: cfg.base + cfg.robot }, S);
   await sleep(500);
-  await until("document.querySelectorAll('.puzzle').length === 2", 15000);
+  await until("document.querySelectorAll('.puzzle').length === 5", 15000);
   const rb = out.robot = {};
   const PZ = (n) => `document.querySelectorAll('.puzzle')[${n}]`;
   const runRobot = async (n, code) => {
@@ -163,6 +163,45 @@ try {
   const t0 = Date.now();
   const fv = await drive("while True:\n    robot.left()", g1);
   rb.forever = { error: fv.error, ms: Date.now() - t0 };
+  // Objects: follow, and commands: follow.
+  const only = (code, grid) => ev(`IDESnippets.drive(${JSON.stringify(code)}, {grid: ${JSON.stringify(grid)}, at: [0, 0], only: ["follow"]})`);
+  const ORDER = "class Order:\n    def __init__(self, way, steps):\n        self.way = way\n        self.steps = steps\n";
+  const fok = await only(ORDER + 'trip = Order("right", 3)\nrobot.follow(trip)', [["R", ".", ".", "G"]]);
+  rb.follow = { ok: { left: fok.trace && fok.trace.left, error: fok.error },
+                refused: (await only("robot.right()", [["R", "G"]])).error,
+                noAttr: (await only("robot.follow(3)", [["R", "G"]])).error };
+  // JavaScript (lang: js): the third puzzle.
+  const runJs = async (code) => {
+    const r = await runRobot(2, code);
+    return Object.assign(r, { screen: await ev(`${PZ(2)}.querySelector('.puzzle-screen').textContent`) });
+  };
+  rb.js = {};
+  rb.js.noScript = await runJs("let steps = 4;\nrobot.right(steps);\n");
+  rb.js.ask = await runJs('<script>\nconsole.log(robot.isWall("up"), robot.seesGem("left"), robot.gemsLeft());\nalert("Hi");\n</script>');
+  rb.js.forever = await runJs("<script>while (true) {}</script>");
+  rb.js.typo = await runJs("<script>robot.right(4;</script>");
+  rb.js.solved = await runJs('<h1>Robot run</h1>\n<p>Go!</p>\n<script>\n    let steps = 4;\n    robot.right(steps);\n    console.log("got it");\n</script>');
+  await shot("6-robot-js");
+  // Charts: the fourth (bars) and fifth (a line) puzzles, real pandas and matplotlib.
+  const runChart = async (n, code) => {
+    const r = await runRobot(n, code);
+    return Object.assign(r, { screen: await ev(`${PZ(n)}.querySelector('.puzzle-screen').hidden ? '' : ${PZ(n)}.querySelector('.puzzle-screen').textContent`),
+                              img: await ev(`!${PZ(n)}.querySelector('.puzzle-mine').hidden && ${PZ(n)}.querySelector('.puzzle-mine-img').src.startsWith('data:image/png')`) });
+  };
+  const PD = 'import pandas as pd\nimport matplotlib.pyplot as plt\n';
+  rb.chart = {};
+  rb.chart.barOff = await runChart(3, PD + 'df = pd.DataFrame({"snack": ["Popcorn", "Nachos", "Pretzels"], "sold": [12, 8, 9]})\nplt.bar(df["snack"], df["sold"])\nplt.show()\n');
+  rb.chart.bar = await runChart(3, PD + 'df = pd.DataFrame({"snack": ["Popcorn", "Nachos", "Pretzels"], "sold": [12, 7, 9]})\nplt.bar(df["snack"], df["sold"])\nplt.show()\n');
+  await ev(`${PZ(3)}.scrollIntoView(); true`);
+  await sleep(300);
+  await shot("7-chart-bar");
+  rb.chart.none = await runChart(3, 'print("no chart")\n');
+  rb.chart.dfPlot = await runChart(3, PD + 'df = pd.DataFrame({"sold": [12, 7, 9]}, index=["Popcorn", "Nachos", "Pretzels"])\ndf["sold"].plot(kind="bar")\nplt.show()\n');
+  rb.chart.swapped = await runChart(4, PD + 'df = pd.DataFrame({"year": [2011, 2012, 2013], "minutes": [103, 101, 99]})\nplt.plot(df["minutes"], df["year"])\nplt.show()\n');
+  rb.chart.line = await runChart(4, PD + 'df = pd.DataFrame({"year": [2011, 2012, 2013], "minutes": [103, 101, 99]})\nplt.plot(df["year"], df["minutes"])\nplt.show()\n');
+  await ev(`${PZ(4)}.scrollIntoView(); true`);
+  await sleep(300);
+  await shot("8-chart-line");
   // Two boards, one program.
   rb.memorised = await runRobot(1, "robot.right()\n");
   rb.ifSolved = (await runRobot(1, 'if robot.sees_gem("right"):\n    robot.right()\nelse:\n    robot.down()\n')).solved;

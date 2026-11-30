@@ -10634,6 +10634,18 @@ NOTES_EXTRAS = [
      "input() with that question, the student types right, left, up or down. One board, one "
      "gem, solved when the program ends on it — so the number of input() lines is the puzzle.",
      "```puzzle\nask: Which way?\nR . . G\n```"),
+    ("puzzle-js", "A puzzle in JavaScript",
+     "With lang: js the box is a web page, and only the JavaScript inside its <script> tags runs: "
+     "robot.right(3); and the rest, with robot.isWall(\"right\"), robot.seesGem(\"up\") and "
+     "robot.gemsLeft(). console.log shows under the box.",
+     "```puzzle\nlang: js\ncode: <h1>Robot Run</h1>\nR . . G\n```"),
+    ("puzzle-chart", "A chart to match",
+     "chart: bar (or line) and a target: line draw a chart on the slide with its numbers on it. "
+     "Students write pandas and matplotlib until their chart matches, bar for bar. code: lines "
+     "give them a start, blanks and all.",
+     "```puzzle\nchart: bar\ntarget: Mon 3, Tue 5, Wed 2\ncode: import pandas as pd\ncode: import matplotlib.pyplot as plt\n"
+     "code: df = pd.DataFrame({\"day\": [\"Mon\", \"Tue\", \"Wed\"], \"shows\": [_____, _____, _____]})\n"
+     "code: plt.bar(df[\"day\"], df[\"shows\"])\ncode: plt.show()\n```"),
 ]
 
 

@@ -1950,6 +1950,19 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .puzzle-cap { font-size: 13px; font-weight: 600; text-align: center; margin-top: 4px; color: var(--muted, inherit); }
 .puzzle-gem.is-got { visibility: hidden; }
 .puzzle-limit { margin: 0 0 6px; font-weight: 600; }
+/* A chart puzzle's target (puzzle.js drawTarget) and the student's chart beside it. */
+.puzzle-target { border: 2px solid var(--line); border-radius: 10px; background: var(--bg-panel); padding: 10px 12px 6px; }
+.puzzle-target-bar { display: flex; align-items: flex-end; gap: 14px; min-height: 170px; }
+.puzzle-bar-col { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 44px; }
+.puzzle-bar-fill { width: 34px; background: var(--accent); border-radius: 4px 4px 0 0; }
+.puzzle-bar-val { font-weight: 700; font-size: 14px; }
+.puzzle-bar-label { font-size: 13px; max-width: 80px; text-align: center; overflow-wrap: anywhere; }
+.puzzle-line-svg { display: block; width: 260px; max-width: 100%; height: auto; }
+.puzzle-line { fill: none; stroke: var(--accent); stroke-width: 3; }
+.puzzle-dot { fill: var(--accent); }
+.puzzle-pt-val { font-size: 12px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+.puzzle-pt-x { font-size: 11px; text-anchor: middle; fill: var(--muted, var(--text)); }
+.puzzle-mine-img { display: block; max-width: 300px; width: 100%; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
 .puzzle-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .puzzle-answer { font: inherit; width: 9em; padding: 1px 6px; margin-left: 2px; border: 2px solid var(--accent);
                  border-radius: 6px; background: var(--bg); color: var(--text); }

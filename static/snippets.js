@@ -42,6 +42,7 @@ window.IDESnippets = (function () {
   "use strict";
 
   var TIME_LIMIT = 10000;        // ms a Python snippet may run before it's stopped
+  var LOAD_LIMIT = 60000;        // ms its imports (pandas, matplotlib…) may take to fetch first
   var OUTPUT_MAX = 20000;        // characters of output shown
   var here = document.currentScript && document.currentScript.src;
   var WORKER = here ? here.replace(/snippets\.js(\?.*)?$/, "snippet_worker.js") : "/static/snippet_worker.js";
@@ -72,11 +73,12 @@ window.IDESnippets = (function () {
         if (d.type === "failed") return reject(new Error(d.message));
         var job = waiting[d.id];
         if (!job) return;
-        if (d.type === "out") job.write(d.text, d.err);
+        if (d.type === "started") arm(d.id, TIME_LIMIT, "Stopped: it was still running after " + TIME_LIMIT / 1000 + " seconds. Is there a loop that never ends?");
+        else if (d.type === "out") job.write(d.text, d.err);
         else if (d.type === "done") {
           clearTimeout(job.timer);
           delete waiting[d.id];
-          job.done(d.error || "", d.asking, d.trace);
+          job.done(d.error || "", d.asking, d.trace, d.chart);
         }
       };
       worker.onerror = function () { reject(new Error("Python couldn't start.")); };
@@ -95,19 +97,29 @@ window.IDESnippets = (function () {
     });
   }
 
-  function runPython(code, write, done, inputs, files, ask, robot) {
+  // A job's time limit, set again when it moves from fetching packages to running.
+  function arm(id, ms, said) {
+    var job = waiting[id];
+    if (!job) return;
+    clearTimeout(job.timer);
+    job.timer = setTimeout(function () {
+      stopWorker();
+      job.done(said);
+    }, ms);
+  }
+
+  function runPython(code, write, done, inputs, files, ask, robot, chart) {
     if (!worker) startWorker();
     var id = nextId++;
     ready.then(function () {
-      waiting[id] = {
-        write: write,
-        done: done,
-        timer: setTimeout(function () {
-          stopWorker();
-          done("Stopped: it was still running after " + TIME_LIMIT / 1000 + " seconds. Is there a loop that never ends?");
-        }, TIME_LIMIT)
-      };
-      worker.postMessage({ id: id, code: code, inputs: inputs || null, files: files || null, ask: !!ask, robot: robot || null });
+      waiting[id] = { write: write, done: done, timer: null };
+      /* The clock starts again when the worker says the code itself has
+         started ("started", after its imports are fetched): pandas and
+         matplotlib take seconds to fetch on a school Chromebook the first
+         time, and that counted as the program "still running". LOAD_LIMIT
+         covers the fetch, so a fetch that never ends still ends the run. */
+      arm(id, LOAD_LIMIT, "Stopped: Python's packages were still loading after " + LOAD_LIMIT / 1000 + " seconds. Check the internet connection and try again.");
+      worker.postMessage({ id: id, code: code, inputs: inputs || null, files: files || null, ask: !!ask, robot: robot || null, chart: !!chart });
     }, function (e) {
       done("Python couldn't load here (" + e.message + "). Check the internet connection and try again.");
     });
@@ -940,6 +952,20 @@ window.IDESnippets = (function () {
     });
   }
 
+  /* A chart puzzle's run (puzzle.js): what it printed, any error, and
+     `chart` — the last figure's {bars: [{label, height}], lines: [{x, y}],
+     png} — or null when it drew nothing. */
+  function chart(code) {
+    return new Promise(function (resolve) {
+      var text = "";
+      runPython(code, function (chunk) {
+        if (text.length < OUTPUT_MAX) text += chunk;
+      }, function (error, asking, trace, figure) {
+        resolve({ text: text, error: error || "", chart: figure || null });
+      }, null, null, false, null, true);
+    });
+  }
+
   /* The page says who's reading (teacher: a Show the output link) and how
      a first-try prediction is paid (claim). */
   function configure(o) {
@@ -966,7 +992,7 @@ window.IDESnippets = (function () {
       .catch(function () {});
   }
 
-  return { renderBlocks: renderBlocks, run: run, ask: ask, drive: drive, runJs: runJs, configure: configure, _splitPick: splitPick,
+  return { renderBlocks: renderBlocks, run: run, ask: ask, drive: drive, chart: chart, runJs: runJs, configure: configure, _splitPick: splitPick,
            TIME_LIMIT: TIME_LIMIT, _same: same, _splitHints: splitHints, _outLines: outLines,
            _splitSetup: splitSetup, _sqlProgram: sqlProgram, _pageLines: pageLines };
 })();

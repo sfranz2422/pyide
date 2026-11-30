@@ -83,6 +83,10 @@ var ROBOT = [
   "        self._at = (at[0], at[1])",
   "        self._gems = set((r, c) for r, row in enumerate(grid) for c, k in enumerate(row) if k == 'G')",
   "        self._events = []",
+  "        self._only = None",
+  "    def _allow(self, name):",
+  "        if self._only is not None and name not in self._only:",
+  "            raise RuntimeError('in this puzzle the robot only does ' + ', '.join('robot.' + n + '()' for n in self._only))",
   "    def __repr__(self):",
   "        return '<the robot>'",
   "    def _way(self, way):",
@@ -113,19 +117,31 @@ var ROBOT = [
   "            self._gems.discard((r, c))",
   "            self._events.append({'at': [r, c], 'gem': got})",
   "    def right(self, steps=1):",
+  "        self._allow('right')",
   "        self._walk((0, 1), steps)",
   "    def left(self, steps=1):",
+  "        self._allow('left')",
   "        self._walk((0, -1), steps)",
   "    def up(self, steps=1):",
+  "        self._allow('up')",
   "        self._walk((-1, 0), steps)",
   "    def down(self, steps=1):",
+  "        self._allow('down')",
   "        self._walk((1, 0), steps)",
   "    def move(self, way, steps=1):",
+  "        self._allow('move')",
   "        self._walk(self._way(way), steps)",
+  "    def follow(self, order):",
+  "        self._allow('follow')",
+  "        if not hasattr(order, 'way') or not hasattr(order, 'steps'):",
+  "            raise AttributeError('robot.follow() needs an object with a .way and a .steps attribute, not ' + repr(order))",
+  "        self._walk(self._way(order.way), order.steps)",
   "    def is_wall(self, way):",
+  "        self._allow('is_wall')",
   "        d = self._way(way)",
   "        return self._free(self._at[0] + d[0], self._at[1] + d[1]) != ''",
   "    def sees_gem(self, way):",
+  "        self._allow('sees_gem')",
   "        d = self._way(way)",
   "        r, c = self._at[0] + d[0], self._at[1] + d[1]",
   "        while not self._free(r, c):",
@@ -134,10 +150,67 @@ var ROBOT = [
   "            r, c = r + d[0], c + d[1]",
   "        return False",
   "    def gems_left(self):",
+  "        self._allow('gems_left')",
   "        return len(self._gems)",
   "def _pyide_trace():",
   "    import json",
   "    return json.dumps({'events': _pyide_robot._events, 'left': len(_pyide_robot._gems)})",
+].join("\n");
+
+/* A chart puzzle (puzzle.js, `chart: bar|line`): the program draws with
+   matplotlib (or pandas' .plot), and the puzzle compares what it drew with
+   the target. So matplotlib draws into memory here (Agg: a worker has no
+   page to draw on, and Pyodide's own backend wants one), every figure from
+   an earlier run is closed first — matplotlib outlives a run's namespace in
+   this worker — and Agg's "FigureCanvasAgg is non-interactive, and thus
+   cannot be shown" warning on plt.show() is hushed, or every chart would
+   print it (once per worker: Python shows a warning once per line, which
+   is how a test that looked at the second chart run missed it). Afterwards
+   CHART_READ reads the last figure: a PNG of it,
+   its bars (each bar's height and the label under it), its lines
+   (x and y as the program gave them, words staying words). The page shows
+   the PNG beside the target. */
+var CHART_SETUP = [
+  "import os, sys, warnings",
+  "os.environ['MPLBACKEND'] = 'Agg'",
+  "warnings.filterwarnings('ignore', message='.*non-interactive.*')",
+  "if 'matplotlib.pyplot' in sys.modules:",
+  "    import matplotlib.pyplot as _plt",
+  "    _plt.switch_backend('Agg')",
+  "    _plt.close('all')",
+  "    del _plt",
+].join("\n");
+var CHART_READ = [
+  "def _pyide_chart():",
+  "    import sys, json",
+  "    if 'matplotlib.pyplot' not in sys.modules:",
+  "        return json.dumps(None)",
+  "    import matplotlib.pyplot as plt, io, base64",
+  "    from matplotlib.patches import Rectangle",
+  "    nums = plt.get_fignums()",
+  "    if not nums:",
+  "        return json.dumps(None)",
+  "    fig = plt.figure(nums[-1])",
+  "    buf = io.BytesIO()",
+  "    fig.savefig(buf, format='png', dpi=60)",
+  "    out = {'bars': [], 'lines': [], 'png': base64.b64encode(buf.getvalue()).decode()}",
+  "    def val(v):",
+  "        try:",
+  "            return float(v)",
+  "        except (TypeError, ValueError):",
+  "            return str(v)",
+  "    for ax in fig.axes[:1]:",
+  "        ticks = [(float(t), l.get_text()) for t, l in zip(ax.get_xticks(), ax.get_xticklabels())]",
+  "        for p in ax.patches:",
+  "            if not isinstance(p, Rectangle):",
+  "                continue",
+  "            mid = p.get_x() + p.get_width() / 2",
+  "            near = [l for t, l in ticks if abs(t - mid) < 1e-6]",
+  "            out['bars'].append({'label': near[0] if near else '', 'height': float(p.get_height())})",
+  "        for line in ax.get_lines():",
+  "            out['lines'].append({'x': [val(v) for v in line.get_xdata()], 'y': [val(v) for v in line.get_ydata()]})",
+  "    plt.close('all')",
+  "    return json.dumps(out)",
 ].join("\n");
 
 /* What a beginner needs from a traceback: the line in their snippet and
@@ -158,6 +231,12 @@ onmessage = function (e) {
     current = job.id;
     var ns = py.globals.get("dict")();
     // A robot puzzle's steps, as far as the program got (ROBOT): null otherwise.
+    // A chart puzzle's figure, as CHART_READ reads it: null otherwise, or when nothing was drawn.
+    function chart() {
+      if (!job.chart) return null;
+      try { py.runPython(CHART_READ, { globals: ns }); return JSON.parse(py.runPython("_pyide_chart()", { globals: ns })); }
+      catch (e) { return null; }
+    }
     function trace() {
       if (!job.robot) return null;
       try { return JSON.parse(py.runPython("_pyide_trace()", { globals: ns })); } catch (e) { return null; }
@@ -178,11 +257,17 @@ onmessage = function (e) {
         }
         // Answers given (a Try It box runs with its test's inputs): input()
         // takes them in turn and shows each after its prompt, as typed.
+        if (job.chart) py.runPython(CHART_SETUP, { globals: ns, filename: "<setup>" });
         if (job.robot) {
           py.runPython(ROBOT, { globals: ns, filename: "<setup>" });
           ns.set("_board", py.toPy(job.robot.grid));
           ns.set("_start", py.toPy(job.robot.at));
           py.runPython("_pyide_robot = robot = _PyIDERobot(_board, _start)\ndel _board, _start", { globals: ns, filename: "<setup>" });
+          // `commands:` in the block: the only commands this puzzle allows (robot.follow(), for objects).
+          if (job.robot.only && job.robot.only.length) {
+            ns.set("_only", py.toPy(job.robot.only));
+            py.runPython("_pyide_robot._only = list(_only)\ndel _only", { globals: ns, filename: "<setup>" });
+          }
         }
         if (job.ask) {
           ns.set("_given", py.toPy((job.inputs || []).map(String)));
@@ -191,10 +276,12 @@ onmessage = function (e) {
           ns.set("_given", py.toPy(job.inputs.map(String)));
           py.runPython(GIVEN, { globals: ns, filename: "<setup>" });
         }
+        // Packages are in: from here the page's TIME_LIMIT is the program's own (snippets.js arm).
+        postMessage({ type: "started", id: job.id });
         return py.runPythonAsync(job.code, { globals: ns, filename: "<exec>" });
       })
       .then(function () {
-        postMessage({ type: "done", id: job.id, trace: trace() });
+        postMessage({ type: "done", id: job.id, trace: trace(), chart: chart() });
       }, function (err) {
         // A puzzle's program stopped at a question (ASKING): not an error.
         var asking = null;
@@ -205,7 +292,7 @@ onmessage = function (e) {
             return;
           }
         }
-        postMessage({ type: "done", id: job.id, error: tidy(err && err.message || err), trace: trace() });
+        postMessage({ type: "done", id: job.id, error: tidy(err && err.message || err), trace: trace(), chart: chart() });
       })
       .finally(function () { ns.destroy(); });
   });

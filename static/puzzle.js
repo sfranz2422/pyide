@@ -67,6 +67,211 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     up: [-1, 0], u: [-1, 0], down: [1, 0], d: [1, 0]
   };
   var MAX_ANSWERS = 40;   // a program that asks forever (a loop) stops here
+  // What a command puzzle's `commands:` line may name (snippet_worker.js ROBOT).
+  var COMMANDS = ["right", "left", "up", "down", "move", "follow", "is_wall", "sees_gem", "gems_left"];
+  // JavaScript's names for the same (`lang: js`): robot.isWall("right").
+  var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft" };
+  var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
+
+  /* THE ROBOT IN JAVASCRIPT (`lang: js`, a web lesson): the same robot as
+     snippet_worker.js's ROBOT, step for step, run in a Worker made for each
+     run — the student's script never touches the page, and one that never
+     ends is ended (JS_LIMIT_MS) by terminating the worker, which a loop
+     inside the page itself could never be. Written as a function so it can
+     be read here; it is turned into the worker's source by toString(). */
+  function jsRobotWorker() {
+    onmessage = function (e) {
+      var d = e.data, logs = [], events = [], grid = d.grid, at = d.at.slice(), gems = {}, MAX = 500;
+      grid.forEach(function (row, r) { row.forEach(function (k, c) { if (k === "G") gems[r + "," + c] = true; }); });
+      var WAYS = { right: [0, 1], r: [0, 1], left: [0, -1], l: [0, -1], up: [-1, 0], u: [-1, 0], down: [1, 0], d: [1, 0] };
+      function left() { return Object.keys(gems).length; }
+      function way(w) {
+        var k = typeof w === "string" ? w.trim().toLowerCase() : "";
+        if (WAYS[k]) return WAYS[k];
+        throw new Error('the robot knows "right", "left", "up" and "down", not ' + JSON.stringify(w));
+      }
+      function count(n) {
+        if (n === undefined) return 1;
+        if (typeof n !== "number" || n !== Math.floor(n)) throw new TypeError("the number of steps must be a whole number, like 3, not " + JSON.stringify(n));
+        if (n < 0) throw new RangeError("the robot can't take " + n + " steps");
+        return n;
+      }
+      function free(r, c) {
+        if (r < 0 || c < 0 || r >= grid.length || c >= grid[0].length) return "edge";
+        return grid[r][c] === "#" ? "wall" : "";
+      }
+      function walk(dd, n) {
+        n = count(n);
+        for (var i = 0; i < n; i++) {
+          if (events.length >= MAX) throw new Error("the robot has taken " + MAX + " steps. Is a loop running forever?");
+          var r = at[0] + dd[0], c = at[1] + dd[1], bump = free(r, c);
+          if (bump) { events.push({ at: at.slice(), bump: bump }); continue; }
+          at = [r, c];
+          var got = !!gems[r + "," + c];
+          delete gems[r + "," + c];
+          events.push({ at: [r, c], gem: got });
+        }
+      }
+      function allow(name) {
+        if (d.only && d.only.length && d.only.indexOf(name) < 0)
+          throw new Error("in this puzzle the robot only does " + d.only.map(function (c) { return "robot." + c + "()"; }).join(", "));
+      }
+      var robot = {
+        right: function (n) { allow("right"); walk([0, 1], n); },
+        left: function (n) { allow("left"); walk([0, -1], n); },
+        up: function (n) { allow("up"); walk([-1, 0], n); },
+        down: function (n) { allow("down"); walk([1, 0], n); },
+        move: function (w, n) { allow("move"); walk(way(w), n); },
+        follow: function (o) {
+          allow("follow");
+          if (!o || typeof o !== "object" || !("way" in o) || !("steps" in o)) throw new Error("robot.follow() needs an object with a .way and a .steps");
+          walk(way(o.way), o.steps);
+        },
+        isWall: function (w) { allow("isWall"); var dd = way(w); return free(at[0] + dd[0], at[1] + dd[1]) !== ""; },
+        seesGem: function (w) {
+          allow("seesGem");
+          var dd = way(w), r = at[0] + dd[0], c = at[1] + dd[1];
+          while (!free(r, c)) { if (gems[r + "," + c]) return true; r += dd[0]; c += dd[1]; }
+          return false;
+        },
+        gemsLeft: function () { allow("gemsLeft"); return left(); }
+      };
+      var con = { log: function () { logs.push(Array.prototype.map.call(arguments, String).join(" ")); } };
+      con.error = con.warn = con.info = con.log;
+      function alertBox(m) { logs.push("🔔 " + String(m)); }
+      var error = "";
+      try { new Function("robot", "console", "alert", d.code)(robot, con, alertBox); }
+      catch (err) { error = (err && err.name ? err.name + ": " : "") + (err && err.message || String(err)); }
+      postMessage({ text: logs.join("\n") + (logs.length ? "\n" : ""), error: error, trace: { events: events, left: left() } });
+    };
+  }
+  var jsWorkerUrl = null;
+  /* One run of a page's scripts on one board: as snippets.js drive answers. */
+  function driveJs(code, board) {
+    return new Promise(function (resolve) {
+      var w;
+      try {
+        if (!jsWorkerUrl) jsWorkerUrl = URL.createObjectURL(new Blob(["(" + jsRobotWorker.toString() + ")()"], { type: "text/javascript" }));
+        w = new Worker(jsWorkerUrl);
+      } catch (e) { return resolve({ text: "", error: "JavaScript can't run here: " + (e && e.message || e), trace: null }); }
+      var timer = setTimeout(function () {
+        w.terminate();
+        resolve({ text: "", error: "Stopped: it was still running after " + JS_LIMIT_MS / 1000 + " seconds. Is there a loop that never ends?", trace: null });
+      }, JS_LIMIT_MS);
+      w.onmessage = function (e) { clearTimeout(timer); w.terminate(); resolve(e.data); };
+      w.onerror = function (e) { clearTimeout(timer); w.terminate(); resolve({ text: "", error: String(e && e.message || "The script couldn't run."), trace: null }); e.preventDefault && e.preventDefault(); };
+      w.postMessage({ code: code, grid: board.grid, at: board.at, only: board.only });
+    });
+  }
+  /* A page's JavaScript: what's inside its <script> tags, in order — what a
+     browser would run. Text outside them is the page, never run. */
+  function scriptsOf(page) {
+    var out = [], re = /<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi, m;
+    while ((m = re.exec(String(page || "")))) out.push(m[1]);
+    return out;
+  }
+
+  /* A chart puzzle's `target:` — bars "Popcorn 12, Nachos 7" (a label, then
+     its height), or a line "2011 103, 2012 101" (across, then up). */
+  function parseTarget(kind, text) {
+    var items = String(text).split(",").map(function (t) { return t.trim(); }).filter(Boolean);
+    if (items.length < 2) throw new Error("target: needs at least two " + (kind === "bar" ? "bars" : "points") + ", separated by commas.");
+    return items.map(function (t) {
+      var m = /^(.*\S)\s+(-?\d+(?:\.\d+)?)$/.exec(t);
+      if (!m) throw new Error("“" + t + "” in target: needs " + (kind === "bar" ? "a label, then a number" : "an across value, then an up number") + ".");
+      if (kind === "bar") return { label: m[1], height: +m[2] };
+      var x = m[1];
+      if (/\s/.test(x)) throw new Error("“" + t + "” in target: is one across value, then one number.");
+      return { x: /^-?\d+(\.\d+)?$/.test(x) ? +x : x, y: +m[2] };
+    });
+  }
+  function sameVal(a, b) {
+    if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(b));
+    return String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+  }
+  function shown(v) { return typeof v === "number" && v === Math.floor(v) ? String(v) : String(v); }
+
+  /* CHARTS: what the program drew, against the target. `got` is snippets.js
+     chart's figure ({bars, lines}), or null when nothing was drawn. */
+  function judgeChart(p, got, error) {
+    var no = function (say) { return { solved: false, say: say }; };
+    if (error) return no("Your program stopped with an error before the chart was finished. Fix the line it names.");
+    var want = p.chart === "bar" ? "plt.bar( )" : "plt.plot( )";
+    if (!got || (!got.bars.length && !got.lines.length)) return no("Your program didn't draw a chart. Draw it with " + want + ".");
+    if (p.chart === "bar") {
+      if (!got.bars.length) return no("That's a line chart. This one is bars: draw it with plt.bar( ).");
+      var bars = got.bars, t = p.target;
+      if (bars.length !== t.length) return no("Your chart has " + bars.length + " bar" + (bars.length === 1 ? "" : "s") + ". The target has " + t.length + ".");
+      for (var i = 0; i < t.length; i++) {
+        if (!sameVal(bars[i].label, t[i].label)) return no("Bar " + (i + 1) + " is labeled “" + bars[i].label + "”. In the target it's “" + t[i].label + "”.");
+        if (!sameVal(bars[i].height, t[i].height)) return no("The " + t[i].label + " bar is " + shown(bars[i].height) + " tall. In the target it's " + shown(t[i].height) + ".");
+      }
+      return { solved: true, say: "📊 Solved! Your chart matches the target, bar for bar." };
+    }
+    if (!got.lines.length) return no("That's a bar chart. This one is a line: draw it with plt.plot( ).");
+    var line = got.lines[0], pts = p.target;
+    var xs = pts.map(function (q) { return q.x; }), ys = pts.map(function (q) { return q.y; });
+    var all = function (a, b) { return a.length === b.length && a.every(function (v, k) { return sameVal(v, b[k]); }); };
+    if (all(line.x, ys) && all(line.y, xs))
+      return no("Your chart is on its side: across and up are swapped. In plt.plot(across, up), the FIRST thing goes across the bottom.");
+    if (line.x.length !== pts.length) return no("Your line has " + line.x.length + " points. The target has " + pts.length + ".");
+    for (var k = 0; k < pts.length; k++) {
+      if (!sameVal(line.x[k], pts[k].x)) return no("Point " + (k + 1) + " is at " + shown(line.x[k]) + " across. In the target it's at " + shown(pts[k].x) + ".");
+      if (!sameVal(line.y[k], pts[k].y)) return no("At " + shown(pts[k].x) + ", your line is at " + shown(line.y[k]) + ". In the target it's at " + shown(pts[k].y) + ".");
+    }
+    return { solved: true, say: "📈 Solved! Your line matches the target, point for point." };
+  }
+
+  /* The target, drawn on the slide with its numbers on it: the student reads
+     the values off it, as off any chart. Plain elements and an SVG line,
+     coloured by the theme. */
+  function drawTarget(p) {
+    var box = el("div", "puzzle-target puzzle-target-" + p.chart);
+    var t = p.target, nums = t.map(function (q) { return p.chart === "bar" ? q.height : q.y; });
+    var top = Math.max.apply(null, nums.concat([0])), low = Math.min.apply(null, nums.concat([0]));
+    if (p.chart === "bar") {
+      t.forEach(function (q) {
+        var col = el("div", "puzzle-bar-col");
+        col.appendChild(el("span", "puzzle-bar-val", shown(q.height)));
+        var bar = el("div", "puzzle-bar-fill");
+        bar.style.height = Math.max(2, Math.round(120 * (q.height - low) / ((top - low) || 1))) + "px";
+        col.appendChild(bar);
+        col.appendChild(el("span", "puzzle-bar-label", q.label));
+        box.appendChild(col);
+      });
+      return box;
+    }
+    // A line: its own scale, so a small change (103, 101, 99) can be seen.
+    var lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums), W = 260, H = 150, pad = 30;
+    var NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("class", "puzzle-line-svg");
+    svg.setAttribute("role", "img");
+    var xy = t.map(function (q, i) {
+      return [pad + i * (W - 2 * pad) / Math.max(1, t.length - 1), H - pad - (q.y - lo) * (H - 2 * pad - 10) / ((hi - lo) || 1)];
+    });
+    var poly = document.createElementNS(NS, "polyline");
+    poly.setAttribute("points", xy.map(function (a) { return a.join(","); }).join(" "));
+    poly.setAttribute("class", "puzzle-line");
+    svg.appendChild(poly);
+    t.forEach(function (q, i) {
+      var dot = document.createElementNS(NS, "circle");
+      dot.setAttribute("cx", xy[i][0]); dot.setAttribute("cy", xy[i][1]); dot.setAttribute("r", 4);
+      dot.setAttribute("class", "puzzle-dot");
+      svg.appendChild(dot);
+      var v = document.createElementNS(NS, "text");
+      v.setAttribute("x", xy[i][0]); v.setAttribute("y", xy[i][1] - 8); v.setAttribute("class", "puzzle-pt-val");
+      v.textContent = shown(q.y);
+      svg.appendChild(v);
+      var x = document.createElementNS(NS, "text");
+      x.setAttribute("x", xy[i][0]); x.setAttribute("y", H - 8); x.setAttribute("class", "puzzle-pt-x");
+      x.textContent = shown(q.x);
+      svg.appendChild(x);
+    });
+    svg.setAttribute("aria-label", "Target: " + t.map(function (q) { return shown(q.x) + " → " + shown(q.y); }).join(", "));
+    box.appendChild(svg);
+    return box;
+  }
 
   /* One board's rows -> the board, or throws saying what's wrong with it. */
   function board(rows, n, many) {
@@ -91,11 +296,33 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
   /* The block's text -> the puzzle, or throws saying what's wrong with it. */
   function parse(text) {
-    var p = { ask: null, start: [], boards: [], maxLines: 0 }, rows = [], groups = [];
+    var p = { ask: null, start: [], boards: [], maxLines: 0, only: null, lang: "python", chart: null, target: null }, rows = [], groups = [], targetText = null;
     String(text || "").split("\n").forEach(function (line) {
       var m;
       if ((m = /^\s*ask:\s?(.*)$/i.exec(line))) { p.ask = m[1].trim(); return; }
       if ((m = /^\s*max\s+lines:\s*(\d+)\s*$/i.exec(line))) { p.maxLines = +m[1]; return; }
+      // chart: bar|line, target: … — a CHART puzzle (pandas lessons): no board, a chart to match.
+      if ((m = /^\s*chart:\s*(\S+)\s*$/i.exec(line))) {
+        p.chart = m[1].toLowerCase();
+        if (p.chart !== "bar" && p.chart !== "line") throw new Error("chart: is bar or line, not “" + m[1] + "”.");
+        return;
+      }
+      if ((m = /^\s*target:\s*(.*)$/i.exec(line))) { targetText = m[1]; return; }
+      // lang: js — a web lesson's: the box is a page, its <script>s drive the robot.
+      if ((m = /^\s*lang:\s*(\S+)\s*$/i.exec(line))) {
+        var lg = m[1].toLowerCase();
+        if (lg === "js" || lg === "javascript") p.lang = "js";
+        else if (lg === "python" || lg === "py") p.lang = "python";
+        else throw new Error("lang: is js or python, not “" + m[1] + "”.");
+        return;
+      }
+      /* commands: follow — the only commands the robot takes here, so the
+         lesson's idea is the only way: robot.follow(order) reads an
+         object's .way and .steps, and a plain robot.right() is refused. */
+      if ((m = /^\s*commands:\s*(.*)$/i.exec(line))) {
+        p.only = m[1].split(/[\s,]+/).filter(Boolean).map(function (c) { return c.replace(/^robot\./, "").replace(/\(\)$/, ""); });
+        return;
+      }
       // code: keeps its indentation after "code: ", as a tests block's does.
       if ((m = /^\s*code:\s?(.*)$/i.exec(line))) { p.start.push(m[1].replace(/\s+$/, "")); return; }
       // A blank line ends a board: the next rows are another.
@@ -103,15 +330,30 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       rows.push(line.trim().split(/\s+/));
     });
     if (rows.length) groups.push(rows);
+    if (p.chart) {
+      if (groups.length) throw new Error("A chart puzzle has a target: line, not a board.");
+      if (targetText === null) throw new Error("A chart puzzle needs a target: line, like target: Popcorn 12, Nachos 7.");
+      p.target = parseTarget(p.chart, targetText);
+      return p;
+    }
+    if (targetText !== null) throw new Error("target: is for a chart puzzle: add chart: bar or chart: line.");
+    // commands:, in the puzzle's own language's names (is_wall / isWall).
+    if (p.only) {
+      var names = p.lang === "js" ? COMMANDS.map(function (c) { return JS_NAMES[c] || c; }) : COMMANDS;
+      p.only.forEach(function (c) { if (names.indexOf(c) < 0) throw new Error("“" + c + "” isn't a robot command: use " + names.join(", ") + "."); });
+    }
     if (!groups.length) throw new Error("A puzzle needs a board: rows of R, G, # and .");
     groups.forEach(function (g, i) { p.boards.push(board(g, i + 1, groups.length > 1)); });
     if (p.ask !== null) {
       if (!p.ask) throw new Error("ask: needs the question the robot answers to.");
       if (p.boards.length > 1) throw new Error("A puzzle with ask: has one board.");
       if (p.boards[0].gems.length > 1) throw new Error("A puzzle with ask: has one gem.");
+      if (p.only || p.maxLines) throw new Error("A puzzle with ask: is steered by its answers: commands: and max lines: are for a robot the program drives.");
+      if (p.lang === "js") throw new Error("A puzzle with ask: is a Python one: input() answers it.");
     }
     // The first board's, for the answers kind (one board) and the node tests.
     var b = p.boards[0];
+    if (!b) return p;
     p.grid = b.grid; p.rows = b.rows; p.cols = b.cols; p.robot = b.robot; p.gem = b.gems[0];
     return p;
   }
@@ -171,7 +413,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
      snippets.js drive resolved: {error, trace: {events, left}}. */
   function judge(p, code, runs) {
     var many = p.boards.length > 1, says = [], solved = true;
-    var n = codeLines(code);
+    // A page's lines are its scripts' lines: the HTML round them is never counted.
+    var n = codeLines(p.lang === "js" ? scriptsOf(code).join("\n") : code);
     if (p.maxLines && n > p.maxLines) {
       solved = false;
       says.push("Your program is " + n + " lines, and this puzzle allows " + p.maxLines +
@@ -180,11 +423,14 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     runs.forEach(function (run, i) {
       var on = many ? "Board " + (i + 1) + ": " : "";
       var t = run && run.trace, left = t ? t.left : p.boards[i].gems.length;
-      if (run && run.error) { solved = false; says.push(on + "your program stopped with an error, so the robot stopped too. Fix the line it names."); }
+      if (run && run.noScript) { solved = false; says.push(on + "nothing ran: a page runs only the JavaScript inside <script> and </script>."); }
+      else if (run && run.error) { solved = false; says.push(on + "your program stopped with an error, so the robot stopped too. Fix the line it names."); }
       else if (!t || !t.events.length) { solved = false; says.push(on + "the robot didn't move. Tell it where to go, like robot.right()."); }
       else if (left > 0) { solved = false; says.push(on + "the program ended with " + left + " gem" + (left === 1 ? "" : "s") + " still to get."); }
     });
     var cleared = function (r) { return r && !r.error && r.trace && r.trace.events.length && r.trace.left === 0; };
+    // One board: no "Board 1: " in front, so the sentence starts with a capital.
+    says = says.map(function (t) { return t.charAt(0).toUpperCase() + t.slice(1); });
     if (solved) says = [many ? "💎 Solved! The same program got every gem on every board." : "💎 Solved! The robot got every gem."];
     // Right on one board, wrong on another: a path learned by heart. Say what's wanted.
     else if (many && runs.some(cleared) && !runs.every(cleared))
@@ -246,13 +492,28 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
   function build(p, source) {
     var key = "pyide-puzzle:" + location.pathname + ":" + hash(String(source).trim());
-    var robotKind = p.ask === null;
-    var wrap = el("div", "puzzle" + (robotKind ? " puzzle-commands" : ""));
+    var chartKind = !!p.chart, robotKind = p.ask === null && !chartKind;
+    var wrap = el("div", "puzzle" + (robotKind ? " puzzle-commands" : "") + (chartKind ? " puzzle-chart" : ""));
     wrap.setAttribute("data-puzzle", "");
     if (load(key + ":solved")) wrap.setAttribute("data-solved", "");
 
     var boardsEl = el("div", "puzzle-boards");
     var many = p.boards.length > 1;
+    // A chart puzzle: the target, and the student's chart beside it once it's run.
+    var mineFig = null, mineImg = null;
+    if (chartKind) {
+      var tfig = el("figure", "puzzle-fig");
+      tfig.appendChild(drawTarget(p));
+      tfig.appendChild(el("figcaption", "puzzle-cap", "Target"));
+      boardsEl.appendChild(tfig);
+      mineFig = el("figure", "puzzle-fig puzzle-mine");
+      mineImg = el("img", "puzzle-mine-img");
+      mineImg.alt = "Your chart";
+      mineFig.appendChild(mineImg);
+      mineFig.appendChild(el("figcaption", "puzzle-cap", "Your chart"));
+      mineFig.hidden = true;
+      boardsEl.appendChild(mineFig);
+    }
     var views = p.boards.map(function (b, i) {
       var v = drawBoard(b, many ? "Board " + (i + 1) : "");
       if (many) {
@@ -267,12 +528,14 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     // The program and its run.
     var side = el("div", "puzzle-side");
     if (robotKind && p.maxLines) side.appendChild(el("p", "puzzle-limit", "At most " + p.maxLines + " line" + (p.maxLines === 1 ? "" : "s") + " of code."));
+    if (robotKind && p.only) side.appendChild(el("p", "puzzle-limit", "The robot only does " + p.only.map(function (c) { return "robot." + c + "()"; }).join(", ") + "."));
+    var isJs = p.lang === "js";
     var area = el("textarea", "try-code puzzle-code");
     area.spellcheck = false;
     area.setAttribute("autocapitalize", "off");
     area.setAttribute("autocomplete", "off");
     area.setAttribute("aria-label", "Your program");
-    area.placeholder = robotKind ? "robot.right()" : "Write your program here";
+    area.placeholder = chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
     var saved = load(key);
     area.value = saved !== null ? saved : (p.start.length ? p.start.join("\n") + "\n" : "");
     function fit() { area.rows = Math.max(3, Math.min(14, area.value.split("\n").length + 1)); }
@@ -329,7 +592,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     }
     function output(text, error) {
       screen.textContent = "";
-      screen.appendChild(el("span", "try-out-head", "Output:\n"));
+      screen.appendChild(el("span", "try-out-head", isJs ? "Console:\n" : "Output:\n"));
       screen.appendChild(document.createTextNode(text || ""));
       if (error) screen.appendChild(el("span", "try-out-err", (text && !/\n$/.test(text) ? "\n" : "") + error));
     }
@@ -346,10 +609,26 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       done.textContent = "";              // "Solved" from an earlier visit: this run says for itself
       screen.hidden = false;
       var S = window.IDESnippets;
-      if (!S || !(robotKind ? S.drive : S.ask)) { screen.textContent = "Python can't run on this page."; return; }
-      screen.textContent = "Starting Python… the first time takes a few seconds.";
-      if (robotKind) drive(run);
+      if (mineFig) mineFig.hidden = true;
+      if (!isJs && (!S || !(chartKind ? S.chart : robotKind ? S.drive : S.ask))) { screen.textContent = "Python can't run on this page."; return; }
+      screen.textContent = isJs ? "Running…" : "Starting Python… the first time takes a few seconds.";
+      if (chartKind) draw(run);
+      else if (robotKind) drive(run);
       else { answers = []; prompts = []; notes = []; at = p.robot; next(run); }
+    }
+
+    // ------------------------------------------------ CHARTS
+    function draw(mine) {
+      window.IDESnippets.chart(code).then(function (r) {
+        if (mine !== run) return;
+        output(r.text, r.error);
+        screen.hidden = !r.text && !r.error;
+        if (r.chart && r.chart.png) { mineImg.src = "data:image/png;base64," + r.chart.png; mineFig.hidden = false; }
+        var v = judgeChart(p, r.chart, r.error);
+        said.textContent = v.say;
+        said.className = "puzzle-say" + (v.solved ? " is-solved" : " is-not");
+        if (v.solved) solvedNow();
+      });
     }
 
     // ------------------------------------------------ COMMANDS
@@ -362,7 +641,13 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       p.boards.forEach(function (b) {
         chain = chain.then(function () {
           if (mine !== run) return null;
-          return window.IDESnippets.drive(code, { grid: b.grid, at: b.robot }).then(function (r) { runs.push(r); });
+          var board = { grid: b.grid, at: b.robot, only: p.only };
+          if (isJs) {
+            var js = scriptsOf(code);
+            if (!js.length) { runs.push({ text: "", error: "", trace: { events: [], left: b.gems.length }, noScript: true }); return null; }
+            return driveJs(js.join("\n"), board).then(function (r) { runs.push(r); });
+          }
+          return window.IDESnippets.drive(code, board).then(function (r) { runs.push(r); });
         });
       });
       chain.then(function () {
@@ -451,7 +736,9 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     }
 
     go.addEventListener("click", start);
+    if (chartKind) reset.textContent = "↺ Clear";
     reset.addEventListener("click", function () {
+      if (mineFig) mineFig.hidden = true;
       run++;
       at = p.robot;
       views.forEach(function (v) { v.reset(); });
@@ -477,6 +764,6 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     });
   }
 
-  return { renderBlocks: renderBlocks, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
+  return { renderBlocks: renderBlocks, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
            _judge: judge, _codeLines: codeLines };
 })();

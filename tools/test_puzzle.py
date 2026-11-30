@@ -80,6 +80,32 @@ out.judgeLong = P._judge(q, "a\nb\nc", [ok, ok]);
 out.judgeOneBoard = P._judge(q, "a", [ok, { error: "", trace: { events: [{ at: [0, 1] }], left: 1 } }]);
 out.judgeStill = P._judge(q, "a", [ok, { error: "", trace: { events: [], left: 1 } }]);
 out.judgeError = P._judge(q, "a", [ok, { error: "Line 1: NameError", trace: { events: [{ at: [0, 1] }], left: 0 } }]);
+try { out.only = P._parse("commands: robot.follow(), gems_left\nR G").only; } catch (e) { out.only = e.message; }
+out.badOnly = []; for (const t of ["commands: jump\nR G", "ask: Which way?\ncommands: follow\nR G"]) {
+  try { P._parse(t); out.badOnly.push(null); } catch (e) { out.badOnly.push(e.message); }
+}
+out.js = (() => { try { const j = P._parse("lang: js\ncommands: isWall, right\nR G"); return { lang: j.lang, only: j.only }; } catch (e) { return e.message; } })();
+out.jsBad = []; for (const t of ["lang: js\ncommands: is_wall\nR G", "lang: ruby\nR G", "lang: js\nask: Which way?\nR G"]) {
+  try { P._parse(t); out.jsBad.push(null); } catch (e) { out.jsBad.push(e.message); }
+}
+out.scripts = P._scriptsOf('<h1>x</h1>\n<script>let a = 1;</script>\n<p>robot.right()</p>\n<SCRIPT type="text/javascript">\nrobot.right(a);\n</SCRIPT>');
+out.chart = (() => { try { const c = P._parse("chart: bar\ntarget: Ice cream 12, Nachos 7\ncode: import pandas as pd"); return { chart: c.chart, target: c.target, start: c.start }; } catch (e) { return e.message; } })();
+out.chartBad = []; for (const t of ["chart: pie\ntarget: a 1, b 2", "chart: bar\nR G", "chart: bar", "chart: bar\ntarget: Popcorn", "target: a 1, b 2\nR G", "chart: line\ntarget: Jan 1 2, Feb 3"]) {
+  try { P._parse(t); out.chartBad.push(null); } catch (e) { out.chartBad.push(e.message); }
+}
+const L = P._parse("chart: line\ntarget: 2011 103, 2012 101, 2013 99"), B = P._parse("chart: bar\ntarget: Popcorn 12, Nachos 7");
+out.jc = {
+  lineOk: P._judgeChart(L, { bars: [], lines: [{ x: [2011, 2012, 2013], y: [103, 101, 99] }] }, ""),
+  swapped: P._judgeChart(L, { bars: [], lines: [{ x: [103, 101, 99], y: [2011, 2012, 2013] }] }, ""),
+  lineOff: P._judgeChart(L, { bars: [], lines: [{ x: [2011, 2012, 2013], y: [103, 100, 99] }] }, ""),
+  barsAsLine: P._judgeChart(B, { bars: [], lines: [{ x: ["Popcorn", "Nachos"], y: [12, 7] }] }, ""),
+  barOk: P._judgeChart(B, { bars: [{ label: "popcorn ", height: 12 }, { label: "Nachos", height: 7.0 }], lines: [] }, ""),
+  barOff: P._judgeChart(B, { bars: [{ label: "Popcorn", height: 12 }, { label: "Nachos", height: 8 }], lines: [] }, ""),
+  barLabel: P._judgeChart(B, { bars: [{ label: "Nachos", height: 7 }, { label: "Popcorn", height: 12 }], lines: [] }, ""),
+  barCount: P._judgeChart(B, { bars: [{ label: "Popcorn", height: 12 }], lines: [] }, ""),
+  none: P._judgeChart(B, null, ""),
+  error: P._judgeChart(B, { bars: [{ label: "Popcorn", height: 12 }, { label: "Nachos", height: 7 }], lines: [] }, "Line 3: NameError")
+};
 out.askLimits = [];
 for (const t of ["ask: Which way?\nR G G", "ask: Which way?\nR G\n\nR G", "ask:\nR G"]) {
   try { P._parse(t); out.askLimits.push(null); } catch (e) { out.askLimits.push(e.message); }
@@ -129,6 +155,32 @@ check("  right on one board, not the other: which board, and that one program mu
 check("  a robot that never moved is told how to move it", "robot.right()" in (n.get("judgeStill") or {}).get("say", ""), n.get("judgeStill"))
 check("  an error is never solved", (n.get("judgeError") or {}).get("solved") is False, n.get("judgeError"))
 check("an ask: puzzle keeps to one gem, one board, and a question", n.get("askLimits") and all(n["askLimits"]), n.get("askLimits"))
+check("lang: js — a web lesson's puzzle, its commands in JavaScript's names (isWall)",
+      n.get("js") == {"lang": "js", "only": ["isWall", "right"]}, n.get("js"))
+check("  Python's names on a js puzzle, a language it doesn't know, and ask: on js, are refused",
+      n.get("jsBad") and all(n["jsBad"]), n.get("jsBad"))
+check("  the page's JavaScript is what's inside its <script> tags, in order, any case; never the page's text",
+      n.get("scripts") == ["let a = 1;", "\nrobot.right(a);\n"], n.get("scripts"))
+c = n.get("chart") or {}
+check("chart: bar with target: — no board; a label may have spaces; code: starts the box",
+      c == {"chart": "bar", "target": [{"label": "Ice cream", "height": 12}, {"label": "Nachos", "height": 7}], "start": ["import pandas as pd"]}, c)
+check("  a chart that's not bar or line, a board, no target, a target without numbers, target: without chart:, a two-word across value: each refused",
+      n.get("chartBad") and all(n["chartBad"]), n.get("chartBad"))
+jc = n.get("jc") or {}
+say = lambda k: (jc.get(k) or {}).get("say", "")
+check("the chart is judged: a matching line is solved", (jc.get("lineOk") or {}).get("solved") is True, jc.get("lineOk"))
+check("  across and up swapped: told the first thing goes across", "FIRST thing goes across" in say("swapped"), say("swapped"))
+check("  one point off: which, and where the target has it", "At 2012, your line is at 100" in say("lineOff"), say("lineOff"))
+check("  a line where bars are wanted: told to use plt.bar( )", "plt.bar( )" in say("barsAsLine"), say("barsAsLine"))
+check("  matching bars (labels any case, 7.0 for 7) solved", (jc.get("barOk") or {}).get("solved") is True, jc.get("barOk"))
+check("  a bar off: which and how tall the target's is", "Nachos bar is 8 tall" in say("barOff"), say("barOff"))
+check("  bars in the wrong order: which label", "Bar 1 is labeled “Nachos”" in say("barLabel"), say("barLabel"))
+check("  too few bars, nothing drawn, an error: none solved, each saying why",
+      "1 bar" in say("barCount") and "didn't draw" in say("none") and "error" in say("error")
+      and not any((jc.get(k) or {}).get("solved") for k in ("barCount", "none", "error")), (say("barCount"), say("none"), say("error")))
+check("commands: names the only commands allowed (robot. and () optional)", n.get("only") == ["follow", "gems_left"], n.get("only"))
+check("  a command that doesn't exist, or commands: on an ask: puzzle, is refused saying why",
+      n.get("badOnly") and all(n["badOnly"]) and "jump" in n["badOnly"][0], n.get("badOnly"))
 
 # ---------------------------------------------------------------- Chrome
 import app as P                                              # noqa: E402
@@ -148,7 +200,7 @@ try:
     help_bad = json.loads(hr.stdout.strip())
 except ValueError:
     help_bad = [hr.stderr[-300:]]
-check("the help page's puzzle examples (three) can all be drawn", len(HELP) == 3 and not any(help_bad), (len(HELP), help_bad))
+check("the help page's puzzle examples (five) can all be drawn", len(HELP) == 5 and not any(help_bad), (len(HELP), help_bad))
 
 
 def find_chrome():
@@ -201,6 +253,22 @@ R G
 
 R
 G
+```
+
+```puzzle
+lang: js
+max lines: 3
+R . . . G
+```
+
+```puzzle
+chart: bar
+target: Popcorn 12, Nachos 7, Pretzels 9
+```
+
+```puzzle
+chart: line
+target: 2011 103, 2012 101, 2013 99
 ```
 """
 db.add(accounts.Assignment(slug="robot", app="pyide", teacher_id=t.id, title="Robot", code="",
@@ -269,6 +337,37 @@ check("a way it doesn't know is an error that says which ways it knows", "'right
 f = rb.get("forever") or {}
 check("a loop that never ends is stopped at 500 steps, saying so, well inside the time limit",
       "500 steps" in f.get("error", "") and f.get("ms", 99999) < 4000, f)
+fo = rb.get("follow") or {}
+check("robot.follow(order) walks an object's .way and .steps", fo.get("ok") == {"left": 0, "error": ""}, fo.get("ok"))
+check("  with commands: follow, a plain robot.right() is refused, saying what's allowed",
+      "only does robot.follow()" in fo.get("refused", ""), fo.get("refused"))
+check("  an object without .way and .steps is an error that says what follow needs",
+      ".way and a .steps" in fo.get("noAttr", ""), fo.get("noAttr"))
+j = rb.get("js") or {}
+check("JavaScript: a page whose <script> drives the robot solves it; the page's HTML lines don't count against the limit",
+      (j.get("solved") or {}).get("solved") is True, j.get("solved"))
+check("  console.log goes under the box as the console", "Console:" in (j.get("solved") or {}).get("screen", "") and "got it" in (j.get("solved") or {}).get("screen", ""), j.get("solved"))
+check("  the same code with no <script>: nothing ran, and why", (j.get("noScript") or {}).get("solved") is False
+      and "inside <script>" in (j.get("noScript") or {}).get("say", ""), j.get("noScript"))
+check("  the robot answers in JavaScript (isWall, seesGem, gemsLeft), and alert() shows as 🔔",
+      "true false 1" in (j.get("ask") or {}).get("screen", "") and "🔔 Hi" in (j.get("ask") or {}).get("screen", ""), j.get("ask"))
+check("  a loop that never ends is stopped, saying so", "still running" in (j.get("forever") or {}).get("screen", "")
+      and (j.get("forever") or {}).get("solved") is False, j.get("forever"))
+check("  a typo is an error shown under the box, not solved", "SyntaxError" in (j.get("typo") or {}).get("screen", "")
+      and (j.get("typo") or {}).get("solved") is False, j.get("typo"))
+ch = rb.get("chart") or {}
+check("a chart puzzle: pandas and plt.bar matching the target: solved, its chart shown beside the target",
+      (ch.get("bar") or {}).get("solved") is True and (ch.get("bar") or {}).get("img") is True, ch.get("bar"))
+# The FIRST chart run in the worker: Python shows a warning once per line, so a later run would hide it.
+check("  plt.show() says nothing about being non-interactive (the first chart run)",
+      "screen" in (ch.get("barOff") or {}) and "interactive" not in ch["barOff"]["screen"],
+      ch.get("barOff"))
+check("  a wrong height: not solved, saying which", "Nachos bar is 8 tall" in (ch.get("barOff") or {}).get("say", ""), ch.get("barOff"))
+check("  a run that draws nothing isn't given the last run's chart", "didn't draw" in (ch.get("none") or {}).get("say", ""), ch.get("none"))
+check("  pandas' own .plot(kind=\"bar\") is read the same as plt.bar", (ch.get("dfPlot") or {}).get("solved") is True, ch.get("dfPlot"))
+check("a line puzzle: plt.plot(years, minutes) solved; swapped is told so",
+      (ch.get("line") or {}).get("solved") is True and "FIRST thing goes across" in (ch.get("swapped") or {}).get("say", ""),
+      (ch.get("line"), ch.get("swapped")))
 check("two boards, one program with an if: solved", rb.get("ifSolved") is True, rb.get("ifSolved"))
 m = rb.get("memorised") or {}
 check("  a path learned by heart: board 2 fails, and one program must work on every board",
