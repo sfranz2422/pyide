@@ -870,7 +870,8 @@ check("the help page shows the extras: code that runs, checklists, flip cards",
       all(t in stranger.get("/help/questions").get_data(as_text=True)
           for t in ("Code that runs", "Checklists", "Flip cards", "Put in order", "Find the bug", "Sort into groups",
                     "Predict the output", "Robot puzzles", "A puzzle with more than one board",
-                    "A puzzle answered with input()", "A puzzle in JavaScript", "A chart to match", "A page to match", "A query result to match", "Objects to match", "Data to match", "Output to match", "A table of cases", "Put the lines in order", "Paint the grid", "Trace it")))
+                    "A puzzle answered with input()", "A puzzle in JavaScript", "A chart to match", "A page to match", "A query result to match", "Objects to match", "Data to match", "Output to match", "A table of cases", "Put the lines in order", "Paint the grid", "Trace it", "Lamps, doors, the flag — and new moves",
+                      "Train cars (lists)", "A light show", "A sorting line", "Hit the target")))
 
 # ------------------------------------------------------- turned in for them
 print("\nTurned in for them")

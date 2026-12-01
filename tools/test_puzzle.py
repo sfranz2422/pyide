@@ -518,7 +518,7 @@ try:
     help_bad = json.loads(hr.stdout.strip())
 except ValueError:
     help_bad = [hr.stderr[-300:]]
-check("the help page's puzzle examples (fourteen) can all be drawn", len(HELP) == 14 and not any(help_bad), (len(HELP), help_bad))
+check("the help page's puzzle examples (nineteen) can all be drawn", len(HELP) == 19 and not any(help_bad), (len(HELP), help_bad))
 
 
 def find_chrome():
@@ -715,6 +715,37 @@ total = 0
 for n in [2, 5, 3]:
     total = total + n
 print(total)
+```
+
+```puzzle
+match: train
+start: red, blue
+target: red, green, blue, yellow
+```
+
+```puzzle
+match: lights
+target:
+Y . .
+
+. Y .
+
+. . Y
+```
+
+```puzzle
+match: conveyor
+fields: color, weight
+target:
+red, 3 -> left
+blue, 7 -> right
+red, 12 -> trash
+```
+
+```puzzle
+match: launch
+wall: 5, 4
+target: 12
 ```
 """ % (PAGE_T, SQL_SETUP, SQL_SETUP)
 db.add(accounts.Assignment(slug="match", app="pyide", teacher_id=t.id, title="Match", code="",
@@ -939,6 +970,28 @@ check("define: stair — moves written out, no function: told to teach the robot
 check("  the slide says the new move it wants before any run", mv.get("asked") is True, mv.get("asked"))
 check("  with def stair(): and a loop: solved", (mv.get("withDef") or {}).get("solved") is True, mv.get("withDef"))
 check("JavaScript: robot.onLamp() and robot.lightOn() in a loop light every lamp", (mv.get("js") or {}).get("solved") is True, mv.get("js"))
+tn = mt.get("train") or {}
+check("a train puzzle: the target's cars drawn with their indexes under them, the start train under it",
+      tn.get("drawn") == {"target": ["red0", "green1", "blue2", "yellow3"], "mine": ["red0", "blue1"]}, tn.get("drawn"))
+check("  only appended: train[1] said by its index, the wrong cars outlined; the last change shown as code",
+      'train[1] should be "green". Yours is "blue".' in (tn.get("short") or {}).get("say", "") and tn.get("diff", 0) >= 2
+      and tn.get("op") == "train.append('yellow')", (tn.get("short"), tn.get("diff"), tn.get("op")))
+check("  a new list (train = [...]) isn't the exercise: said; insert and append: solved",
+      "instead of making a new list" in (tn.get("replaced") or {}).get("say", "") and (tn.get("right") or {}).get("solved") is True, (tn.get("replaced"), tn.get("right")))
+check("  their train is on the screen after a run (a run hides every figure first)", tn.get("shownAfter") is True, tn.get("shownAfter"))
+lt = mt.get("lights") or {}
+check("a light show: the target plays on a loop (its frame changes by itself)", lt.get("looped") is True, lt.get("looped"))
+check("  lights left on (no clear()): frame 2 said, row and col", "Frame 2: row 0, col 0 should be off. Yours is yellow." in (lt.get("noClear") or {}).get("say", ""), lt.get("noClear"))
+check("  clear, light, show in a loop: solved, three frames", (lt.get("right") or {}).get("solved") is True and lt.get("frames") == "3", (lt.get("right"), lt.get("frames")))
+cv = mt.get("conveyor") or {}
+check("a conveyor: three crates on the belt, three bins", cv.get("drawn") == {"crates": 3, "bins": ["left", "right", "trash"]}, cv.get("drawn"))
+check("  no rule for heavy crates: the heavy red crate lands in left, marked ✗, and said (2 of 3)",
+      "went to left. It belongs in trash. (2 of 3 right.)" in (cv.get("wrong") or {}).get("say", "") and cv.get("marks") == ["ok", "ok", "no"], (cv.get("wrong"), cv.get("marks")))
+check("  if / elif / else: solved, each crate in its bin", (cv.get("right") or {}).get("solved") is True and cv.get("binned") == {"left": 1, "right": 1, "trash": 1}, (cv.get("right"), cv.get("binned")))
+ln = mt.get("launch") or {}
+check("a launch: the field drawn with its target pad and the wall", ln.get("drawn") == {"pads": 1, "walls": 1}, ln.get("drawn"))
+check("  too low: hits the wall, said; too short: how far short", "hit the wall" in (ln.get("wall") or {}).get("say", "") and "short" in (ln.get("short") or {}).get("say", ""), (ln.get("wall"), ln.get("short")))
+check("  the right angle and power: solved, its arc drawn landing on the target", (ln.get("right") or {}).get("solved") is True and abs(float(ln.get("land") or 0) - 12) <= 0.6, (ln.get("right"), ln.get("land")))
 check("a PHP puzzle where there's no PHP: says where it runs", "PHP lesson" in (mt.get("phpHere") or ""), mt.get("phpHere"))
 ph = r.get("php") or {}
 check("a PHP puzzle in a PHP lesson's editor: its PHP runs, and the page it makes is matched: solved",

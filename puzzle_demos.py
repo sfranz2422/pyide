@@ -68,12 +68,28 @@ DEMOS = [
          block="```puzzle\nmatch: trace\nwatch: n, total\nafter: 3\ntarget:\ntotal = 0\nfor n in [2, 5, 3]:\n"
                "    total = total + n\nprint(total)\n```",
          cells=[["2", "2"], ["5", "7"], ["3", "10"]]),
+    dict(id="conveyor", group="Decisions", title="A sorting line", icon="📦",
+         good="if / elif / else and and / or: every crate runs the program once, and send() drops it in a bin.",
+         block="```puzzle\nmatch: conveyor\nfields: color, weight\ntarget:\nred, 3 -> left\nblue, 7 -> right\nred, 12 -> trash\n```",
+         answer='if weight > 10:\n    send("trash")\nelif color == "red":\n    send("left")\nelse:\n    send("right")\n'),
+    dict(id="launch", group="Starting out", title="Hit the target", icon="🎯",
+         good="Variables and numbers, no formulas: change the angle and the power until the ball lands on the target (over the wall).",
+         block="```puzzle\nmatch: launch\nwall: 5, 4\ntarget: 12\ncode: angle = 45\ncode: power = 10\ncode: launch(angle, power)\n```",
+         answer="angle = 65\npower = 12.4\nlaunch(angle, power)\n"),
+    dict(id="lights", group="Loops", title="A light show", icon="✨",
+         good="Loops and nested loops: light squares, show() a frame, and match the animation frame by frame.",
+         block="```puzzle\nmatch: lights\ntarget:\nY . . .\n\n. Y . .\n\n. . Y .\n\n. . . Y\n```",
+         answer='for col in range(COLS):\n    clear()\n    light(0, col, "yellow")\n    show()\n'),
     # ------------------------------------------------- Lists, objects and data
     dict(id="data", group="Lists, objects and data", title="Data to match", icon="📋",
          good="Lists and dictionaries (and pandas tables): the variables the program leaves are drawn beside the target.",
          block='```puzzle\nmatch: data\ncode: scores = [3, 5]\ntarget:\nscores = [3, 5, 8]\nbest = 8\n'
                'ages = {"Ava": 15, "Ben": 16}\n```',
          answer='scores = [3, 5]\nscores.append(8)\nbest = max(scores)\nages = {"Ava": 15, "Ben": 16}\n'),
+    dict(id="train", group="Lists, objects and data", title="Train cars", icon="🚂",
+         good="Lists: append, insert, pop and remove played out car by car, each car's index under it.",
+         block="```puzzle\nmatch: train\nstart: red, blue, black\ntarget: red, green, blue, yellow\n```",
+         answer='train.insert(1, "green")\ntrain.pop()\ntrain.append("yellow")\n'),
     dict(id="objects", group="Lists, objects and data", title="Objects to match", icon="🐾",
          good="Classes and objects: each object is a card, its attributes a row, until they match the target's.",
          block='```puzzle\nmatch: objects\ncode: class Pet:\ncode:     def __init__(self, name):\n'

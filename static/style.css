@@ -2048,6 +2048,62 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .puzzle-trace-table .puzzle-table td { padding: 2px 4px; }
 .puzzle-trace-in { width: 4.5em; margin: 0; box-sizing: border-box; }
 .puzzle-trace-in.is-wrong { border-color: #d33; background: color-mix(in srgb, #d33 14%, var(--bg)); }
+/* A launch (puzzle.js drawField): the field, the target pads, the wall and each shot's arc. */
+.puzzle-field-fig { flex: 1 1 420px; max-width: 520px; }
+.puzzle-field { width: 100%; height: auto; display: block; border: 2px solid var(--line); border-radius: 10px;
+                background: linear-gradient(color-mix(in srgb, #5aa9e6 18%, var(--bg-panel)), var(--bg-panel)); }
+.puzzle-ground { stroke: color-mix(in srgb, #3fb950 70%, var(--text)); stroke-width: 3; }
+.puzzle-pad { fill: #e5484d; }
+.puzzle-flagmark { font-size: 16px; text-anchor: middle; }
+.puzzle-launcher { font-size: 18px; }
+.puzzle-launch-wall { fill: #8b5a2b; }
+.puzzle-arc { fill: none; stroke: #f5a623; stroke-width: 2.5; stroke-dasharray: 5 4; }
+.puzzle-ball { fill: #f5a623; stroke: #333; stroke-width: 1.5; }
+.puzzle-ball.is-hit { fill: #3fb950; }
+.puzzle-ball.is-miss { fill: #e5484d; }
+/* A conveyor (puzzle.js, match: conveyor): crates on a belt, dropped into bins. */
+.puzzle-yard { display: flex; flex-direction: column; gap: 6px; min-width: 260px; }
+.puzzle-yard .puzzle-cap { text-align: left; margin: 0; }
+.puzzle-belt { display: flex; flex-wrap: wrap; gap: 6px; min-height: 40px; padding: 6px 8px; border-radius: 8px;
+               background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--text) 18%, var(--bg-panel)) 0 14px, var(--bg-panel) 14px 28px); }
+.puzzle-crate { display: inline-flex; align-items: center; padding: 6px 9px; border-radius: 5px; border: 2px solid rgba(0, 0, 0, .35);
+                background: #b08350; color: #fff; font: 600 13px/1 var(--mono); white-space: nowrap; animation: puzzle-car-in .35s ease-out; }
+.puzzle-crate.is-light { color: #111; }
+.puzzle-crate.is-ok::after { content: " ✓"; }
+.puzzle-crate.is-no { outline: 3px solid #d33; outline-offset: 1px; }
+.puzzle-crate.is-no::after { content: " ✗"; }
+.puzzle-bins { display: flex; gap: 8px; flex-wrap: wrap; }
+.puzzle-bin { flex: 1 1 90px; min-height: 70px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px; padding: 22px 6px 6px;
+              position: relative; border: 3px solid color-mix(in srgb, var(--text) 40%, transparent); border-top: none; border-radius: 0 0 10px 10px; }
+.puzzle-bin-name { position: absolute; top: 2px; left: 0; right: 0; text-align: center; font-weight: 700; font-size: 13px; }
+.puzzle-bin.is-wrong { animation: puzzle-bin-flash .6s 2; }
+@keyframes puzzle-bin-flash { 50% { background: color-mix(in srgb, #d33 30%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .puzzle-crate { animation: none; } .puzzle-bin.is-wrong { animation: none; } }
+/* A light show (puzzle.js drawLights): a dark board, lit squares glowing in their colour. */
+.puzzle-lights .puzzle-grid-sq { border-radius: 50%; }
+.puzzle-lights .puzzle-grid-sq:not(.is-empty) { box-shadow: 0 0 10px 2px currentColor; }
+.puzzle-lights .puzzle-grid-sq.is-empty { background: #1d2024; border: 1px solid #2c3036; }
+/* A train puzzle (puzzle.js drawTrain): the engine, then a car per list item, its index under it. */
+.puzzle-trains { flex-direction: column; gap: 6px; }
+.puzzle-train { display: flex; align-items: flex-end; gap: 4px; flex-wrap: wrap; padding: 4px 0 2px;
+                border-bottom: 3px solid color-mix(in srgb, var(--text) 45%, transparent); }
+.puzzle-engine { font-size: 40px; line-height: 1; }
+.puzzle-car { position: relative; display: flex; align-items: center; justify-content: center; min-width: 58px; height: 38px;
+              padding: 0 6px; margin-bottom: 14px; border-radius: 7px; border: 2px solid rgba(0, 0, 0, .35); color: #fff;
+              font: 600 13px/1 var(--mono); box-sizing: border-box; }
+.puzzle-car.is-light { color: #111; }
+.puzzle-car::before, .puzzle-car::after { content: ""; position: absolute; bottom: -9px; width: 12px; height: 12px;
+              border-radius: 50%; background: #333; border: 2px solid #777; }
+.puzzle-car::before { left: 7px; } .puzzle-car::after { right: 7px; }
+.puzzle-car-i { position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--muted, inherit); }
+.puzzle-car.is-new { animation: puzzle-car-in .35s ease-out; }
+@keyframes puzzle-car-in { from { transform: translateX(40px); opacity: 0; } }
+.puzzle-car.is-diff { outline: 3px solid #d33; outline-offset: 2px; }
+.puzzle-train-fig .puzzle-cap { text-align: left; }
+.puzzle-train-fig .puzzle-train { padding-bottom: 18px; }
+.puzzle-train-op { margin: 4px 0 0; font-family: var(--mono); font-size: 14px; min-height: 1.3em; }
+.puzzle-car-none { margin: 0 0 14px 6px; color: var(--muted, inherit); }
+@media (prefers-reduced-motion: reduce) { .puzzle-car.is-new { animation: none; } }
 .puzzle-mine-img { display: block; max-width: 300px; width: 100%; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
 .puzzle-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .puzzle-answer { font: inherit; width: 9em; padding: 1px 6px; margin-left: 2px; border: 2px solid var(--accent);

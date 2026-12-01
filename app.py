@@ -10750,6 +10750,32 @@ NOTES_EXTRAS = [
      "Students fill in what the variables hold each time that line has run; Check marks wrong boxes "
      "without saying what goes in them.",
      "```puzzle\nmatch: trace\nwatch: n, total\nafter: 3\ntarget:\ntotal = 0\nfor n in [2, 5, 3]:\n    total = total + n\nprint(total)\n```"),
+    ("puzzle-moves", "Lamps, doors, the flag — and new moves",
+     "A board can have L lamps (robot.light_on() standing on one; robot.on_lamp() asks), D doors "
+     "(robot.open(\"right\") from beside it; robot.is_door(\"right\") asks) and F a flag to finish on. "
+     "robot.say(\"Hi!\") shows a speech bubble. define: stair asks for a function: it's solved only when "
+     "the program makes def stair(): and uses it — with max lines: and a path that repeats, that's the way through.",
+     "```puzzle\ndefine: stair\nmax lines: 6\nR . # # #\n# . . # #\n# # . . #\n# # # . G\n```"),
+    ("puzzle-train", "Train cars (lists)",
+     "match: train, start: the cars, target: the train to end with. The program changes train with list "
+     "methods — append, insert, pop, remove, sort — and every change is played back car by car, each car's "
+     "index under it. Making a new list (train = [...]) isn't the exercise, and it says so.",
+     "```puzzle\nmatch: train\nstart: red, blue\ntarget: red, green, blue, yellow\n```"),
+    ("puzzle-lights", "A light show",
+     "match: lights, then target: and frames, a blank line between them, each a grid in color letters. "
+     "light(row, col, \"yellow\"), off(row, col) and clear() change the lights; show() is one frame. "
+     "The target plays on a loop; theirs plays once, stopping on the first wrong frame.",
+     "```puzzle\nmatch: lights\ntarget:\nY . .\n\n. Y .\n\n. . Y\n```"),
+    ("puzzle-conveyor", "A sorting line",
+     "match: conveyor, fields: the variables a crate's values go into, then target: a crate a line — its "
+     "values, -> and its bin. The program runs once per crate and calls send(\"left\"); the crates are "
+     "played down the belt into the bins they were sent to.",
+     "```puzzle\nmatch: conveyor\nfields: color, weight\ntarget:\nred, 3 -> left\nblue, 7 -> right\nred, 12 -> trash\n```"),
+    ("puzzle-launch", "Hit the target",
+     "match: launch, target: how far away (several: target: 8, 14), optional wall: how far and how high. "
+     "The program sets an angle and a power and calls launch(angle, power); no formulas — each shot "
+     "says how far short or long it landed, and the numbers change until it hits.",
+     "```puzzle\nmatch: launch\nwall: 5, 4\ntarget: 12\ncode: angle = 45\ncode: power = 10\ncode: launch(angle, power)\n```"),
     ("puzzle-sql", "A query result to match",
      "match: sql, then setup: with the tables, then target: with the result, a row a line. Students "
      "see the tables and write the query whose result matches; order: any if the order doesn't matter.",

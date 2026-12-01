@@ -73,7 +73,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   // JavaScript's names for the same (`lang: js`): robot.isWall("right").
   var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft", light_on: "lightOn", is_door: "isDoor", on_lamp: "onLamp" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
-  var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order", "grid", "trace"];
+  var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order", "grid", "trace", "train", "lights", "conveyor", "launch"];
 
   /* OBJECTS (`match: objects`; Programming 1's OOP lessons, Nov 2026, the
      teacher: the robot "seems a little strange" for objects). The target is
@@ -540,7 +540,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   /* GRID (`match: grid`; loops, nested loops, 2D lists, Dec 2026): the
      target is a picture in letters, a row a line — R red, O orange, Y yellow,
      G green, B blue, P purple, K black, W white, N brown, I pink, . empty —
-     drawn as coloured squares. The program paints: paint(row, col, "blue"),
+     drawn as colored squares. The program paints: paint(row, col, "blue"),
      counting from 0 as range() does, ROWS and COLS given; or, for 2D lists,
      builds `grid` (a list of rows of colour names or letters). Its picture is
      drawn beside the target, the squares that differ outlined. */
@@ -550,7 +550,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     var rows = lines.filter(function (l) { return l.trim() && !/^\s*#/.test(l); }).map(function (l) {
       return l.trim().split(/\s+/).map(function (c) {
         var k = c.toUpperCase();
-        if (k !== "." && !GRID_COLORS[k]) throw new Error("“" + c + "” in the grid isn't a colour: use " + Object.keys(GRID_COLORS).join(" ") + " or . for empty.");
+        if (k !== "." && !GRID_COLORS[k]) throw new Error("“" + c + "” in the grid isn't a color: use " + Object.keys(GRID_COLORS).join(" ") + " or . for empty.");
         return k;
       });
     });
@@ -593,7 +593,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       "        return _NAMES[c.lower()]",
       "    if c.upper() in _NAMES.values() or c in ('.', ''):",
       "        return c.upper() or '.'",
-      "    raise ValueError('“%s” isn\\'t a colour: use ' % c + ', '.join(_NAMES))",
+      "    raise ValueError('“%s” isn\\'t a color: use ' % c + ', '.join(_NAMES))",
       "def paint(row, col, color):",
       "    if not (isinstance(row, int) and 0 <= row < ROWS):",
       "        raise ValueError('row %r is off the grid: rows go from 0 to %d' % (row, ROWS - 1))",
@@ -623,7 +623,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     try { var d = JSON.parse(m[1]); return { cells: d.cells, error: d.error, printed: printed }; }
     catch (e) { return { cells: null, error: "the program couldn't run", printed: printed }; }
   }
-  /* A picture: coloured squares, rows and cols numbered from 0; `want`
+  /* A picture: colored squares, rows and cols numbered from 0; `want`
      (the target) outlines the squares that differ from it. */
   function drawGrid(cells, want) {
     var rows = cells.length, cols = rows ? cells[0].length : 0;
@@ -709,6 +709,379 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     }
     if (blank) return no(blank + " box" + (blank === 1 ? " is" : "es are") + " still empty: fill in every row.");
     return { solved: true, say: "🔍 Solved! You traced it exactly, step by step." };
+  }
+
+  /* TRAIN (`match: train`; lists, Dec 2026, the teacher: puzzles with "the
+     same feel" as the robot — graphical, interactive). A list is a train:
+     `start:` its cars, `target:` the train to end with. The program changes
+     `train` with list methods, each one recorded as it happens (trainProgram's
+     _Train, a list that notes every change) and played back car by car, with
+     each car's index under it, so train[0] and pop() are something you see.
+     Building a new list instead (train = [...]) isn't the exercise: said so. */
+  var CAR_HEX = { red: "#e5484d", orange: "#f2994a", yellow: "#f5d547", green: "#3fb950", blue: "#3b82f6", purple: "#9b59b6",
+                  black: "#3a3f44", white: "#f4f4f4", brown: "#8b5a2b", pink: "#f472b6", gray: "#9aa0a6", grey: "#9aa0a6", gold: "#d4a017" };
+  function carsOf(text) {
+    return String(text || "").split(",").map(function (t) { return t.trim().replace(/^(["'])(.*)\1$/, "$2"); }).filter(Boolean);
+  }
+  function trainProgram(code, start) {
+    return [
+      "import json, traceback",
+      "_steps = []",
+      "class _Train(list):",
+      "    def _note(self, what):",
+      "        _steps.append({'op': what, 'cars': [str(x) for x in self]})",
+      "        if len(_steps) > 200:",
+      "            raise RuntimeError('the train has changed 200 times: is a loop running forever?')",
+      "def _wrap(name):",
+      "    real = getattr(list, name)",
+      "    def method(self, *args):",
+      "        out = real(self, *args)",
+      "        self._note('train.' + name + '(' + ', '.join(repr(a) for a in args) + ')' + ('  →  ' + repr(out) if out is not None else ''))",
+      "        return out",
+      "    return method",
+      "for _n in ('append', 'insert', 'pop', 'remove', 'extend', 'sort', 'reverse', 'clear'):",
+      "    setattr(_Train, _n, _wrap(_n))",
+      "def _setitem(self, i, v):",
+      "    list.__setitem__(self, i, v)",
+      "    self._note('train[' + repr(i) + '] = ' + repr(v))",
+      "def _delitem(self, i):",
+      "    list.__delitem__(self, i)",
+      "    self._note('del train[' + repr(i) + ']')",
+      "def _iadd(self, other):",
+      "    list.extend(self, other)",
+      "    self._note('train += ' + repr(other))",
+      "    return self",
+      "_Train.__setitem__, _Train.__delitem__, _Train.__iadd__ = _setitem, _delitem, _iadd",
+      "_first = _Train(json.loads(" + JSON.stringify(JSON.stringify(start)) + "))",
+      "_ns = {'__name__': '__main__', 'train': _first}",
+      "_err = ''",
+      "try:",
+      "    exec(compile(" + JSON.stringify(code) + ", '<exec>', 'exec'), _ns)",
+      "except SyntaxError as _e:",
+      "    _err = 'Line %s: SyntaxError: %s' % (_e.lineno, _e.msg)",
+      "except Exception as _e:",
+      "    _at = [f.lineno for f in traceback.extract_tb(_e.__traceback__) if f.filename == '<exec>']",
+      "    _err = ('Line %d: ' % _at[-1] if _at else '') + type(_e).__name__ + ': ' + str(_e)",
+      "_end = _ns.get('train')",
+      "print('@@PUZZLE-TRAIN@@' + json.dumps({'steps': _steps, 'error': _err, 'replaced': _end is not _first,",
+      "    'final': [str(x) for x in _end] if isinstance(_end, list) else None}))"
+    ].join("\n");
+  }
+  function trainAnswer(r) {
+    var text = (r && r.text) || "", m = /@@PUZZLE-TRAIN@@(.*)/.exec(text);
+    var printed = text.replace(/@@PUZZLE-TRAIN@@.*\n?/, "");
+    if (!m) return { steps: [], final: null, error: (r && r.error) || "the program couldn't run", printed: printed };
+    try { var d = JSON.parse(m[1]); d.printed = printed; return d; }
+    catch (e) { return { steps: [], final: null, error: "the program couldn't run", printed: printed }; }
+  }
+  function judgeTrain(p, got) {
+    var no = function (say) { return { solved: false, say: say }; };
+    if (got.error) return no("Your program stopped with an error: " + got.error);
+    if (got.replaced) return no("Change the train with list methods — append, insert, pop, remove — instead of making a new list with train = [ ].");
+    var mine = got.final || [], want = p.target;
+    for (var i = 0; i < Math.min(mine.length, want.length); i++)
+      if (mine[i] !== want[i]) return no("train[" + i + "] should be \"" + want[i] + "\". Yours is \"" + mine[i] + "\".");
+    if (mine.length < want.length) return no("Your train has " + mine.length + " car" + (mine.length === 1 ? "" : "s") + "; the target has " + want.length + ". train[" + mine.length + "] should be \"" + want[mine.length] + "\".");
+    if (mine.length > want.length) return no("Your train has " + mine.length + " cars; the target has " + want.length + ". Take off \"" + mine[want.length] + "\" (train[" + want.length + "]).");
+    if (!got.steps.length && !sameCars(p.trainStart, want)) return no("The train didn't change. Use list methods like train.append(\"green\").");
+    return { solved: true, say: "🚂 Solved! Your train matches, car for car." };
+  }
+  function sameCars(a, b) { return a.length === b.length && a.every(function (x, i) { return x === b[i]; }); }
+  /* A train: the engine, then a car per item, its index under it. `fresh`
+     marks the cars that arrived in this step, to roll them in. */
+  function drawTrain(cars, want, fresh) {
+    var t = el("div", "puzzle-train");
+    t.appendChild(el("span", "puzzle-engine", "🚂"));
+    cars.forEach(function (name, i) {
+      var car = el("span", "puzzle-car" + (fresh && fresh[i] ? " is-new" : "") + (want && want[i] !== name ? " is-diff" : ""));
+      var hex = CAR_HEX[String(name).toLowerCase()];
+      car.style.background = hex || "var(--bg-panel)";
+      if (!hex || String(name).toLowerCase() === "white" || String(name).toLowerCase() === "yellow") car.classList.add("is-light");
+      car.appendChild(el("span", "puzzle-car-name", name));
+      car.appendChild(el("span", "puzzle-car-i", String(i)));
+      car.title = "train[" + i + "] is \"" + name + "\"";
+      t.appendChild(car);
+    });
+    if (!cars.length) t.appendChild(el("span", "puzzle-car-none", "(no cars)"));
+    return t;
+  }
+
+  /* LIGHTS (`match: lights`; nested loops, lists of lists, Dec 2026): a
+     board of lights and a show to match, frame by frame. light(row, col,
+     colour) and off(row, col) change the lights, clear() turns them all off,
+     and show() is a frame — what the lights are at that moment. Lights stay
+     on between frames, as real ones do. The target plays on a loop beside it. */
+  function lightsProgram(code, rows, cols) {
+    var names = {};
+    Object.keys(GRID_COLORS).forEach(function (k) { names[GRID_COLORS[k]] = k; });
+    names.yellow = "Y"; names.on = "Y";
+    return [
+      "import json, traceback"].concat(liftImports(code)).concat([
+      "ROWS, COLS = " + rows + ", " + cols,
+      "_NAMES = json.loads(" + JSON.stringify(JSON.stringify(names)) + ")",
+      "_on = [['.'] * COLS for _ in range(ROWS)]",
+      "_frames = []",
+      "def _where(row, col):",
+      "    if not (isinstance(row, int) and 0 <= row < ROWS):",
+      "        raise ValueError('row %r is off the board: rows go from 0 to %d' % (row, ROWS - 1))",
+      "    if not (isinstance(col, int) and 0 <= col < COLS):",
+      "        raise ValueError('col %r is off the board: cols go from 0 to %d' % (col, COLS - 1))",
+      "def light(row, col, color='yellow'):",
+      "    _where(row, col)",
+      "    c = str(color).strip()",
+      "    if c.lower() in _NAMES:",
+      "        _on[row][col] = _NAMES[c.lower()]",
+      "    elif c.upper() in _NAMES.values():",
+      "        _on[row][col] = c.upper()",
+      "    else:",
+      "        raise ValueError('“%s” isn\\'t a color: use ' % c + ', '.join(k for k in _NAMES if k != 'on'))",
+      "def off(row, col):",
+      "    _where(row, col)",
+      "    _on[row][col] = '.'",
+      "def clear():",
+      "    for r in _on:",
+      "        r[:] = ['.'] * COLS",
+      "def show():",
+      "    _frames.append([r[:] for r in _on])",
+      "    if len(_frames) > 60:",
+      "        raise RuntimeError('that is 60 frames: is a loop running forever?')",
+      "_ns = {'__name__': '__main__', 'light': light, 'off': off, 'clear': clear, 'show': show, 'ROWS': ROWS, 'COLS': COLS}",
+      "_err = ''",
+      "try:",
+      "    exec(compile(" + JSON.stringify(code) + ", '<exec>', 'exec'), _ns)",
+      "except SyntaxError as _e:",
+      "    _err = 'Line %s: SyntaxError: %s' % (_e.lineno, _e.msg)",
+      "except Exception as _e:",
+      "    _at = [f.lineno for f in traceback.extract_tb(_e.__traceback__) if f.filename == '<exec>']",
+      "    _err = ('Line %d: ' % _at[-1] if _at else '') + type(_e).__name__ + ': ' + str(_e)",
+      "print('@@PUZZLE-LIGHTS@@' + json.dumps({'frames': _frames, 'error': _err}))"
+    ]).join("\n");
+  }
+  function lightsAnswer(r) {
+    var text = (r && r.text) || "", m = /@@PUZZLE-LIGHTS@@(.*)/.exec(text);
+    var printed = text.replace(/@@PUZZLE-LIGHTS@@.*\n?/, "");
+    if (!m) return { frames: [], error: (r && r.error) || "the program couldn't run", printed: printed };
+    try { var d = JSON.parse(m[1]); d.printed = printed; return d; }
+    catch (e) { return { frames: [], error: "the program couldn't run", printed: printed }; }
+  }
+  function judgeLights(p, got) {
+    var no = function (say, frame) { return { solved: false, say: say, frame: frame }; };
+    if (got.error) return no("Your program stopped with an error: " + got.error);
+    var mine = got.frames || [], want = p.frames;
+    if (!mine.length) return no("Nothing was shown: every show() is one frame of the show. Change the lights, then call show().");
+    for (var f = 0; f < Math.min(mine.length, want.length); f++) {
+      for (var r = 0; r < want[f].length; r++) for (var c = 0; c < want[f][0].length; c++) {
+        if (mine[f][r][c] !== want[f][r][c])
+          return no("Frame " + (f + 1) + ": row " + r + ", col " + c + " should be " + colorWord(want[f][r][c]).replace("empty", "off") +
+                    ". Yours is " + colorWord(mine[f][r][c]).replace("empty", "off") + ".", f);
+      }
+    }
+    if (mine.length < want.length) return no("Your show has " + mine.length + " frame" + (mine.length === 1 ? "" : "s") + "; the target has " + want.length + ". Each show() is one frame.", mine.length);
+    if (mine.length > want.length) return no("Your show has " + mine.length + " frames; the target has " + want.length + ". Each show() is one frame.", want.length);
+    return { solved: true, say: "✨ Solved! Your light show matches, frame for frame." };
+  }
+  /* A board of lights: lit squares glow in their colour, unlit ones are dark. */
+  function drawLights(cells, want) {
+    var g = drawGrid(cells, want);
+    g.classList.add("puzzle-lights");
+    // The glow is the light's own color (box-shadow's currentColor).
+    Array.prototype.forEach.call(g.querySelectorAll(".puzzle-grid-sq"), function (q) { q.style.color = q.style.background; });
+    return g;
+  }
+
+  /* CONVEYOR (`match: conveyor`; if / elif / else, and / or, Dec 2026): crates
+     come down a belt and the program sends each one to a bin. `fields:` names
+     the variables a crate's values go into (color, weight); the program is run
+     once per crate with them set, and send("left") says where it goes. The
+     crates are played down the belt into their bins, a wrong bin flashing. */
+  function conveyorProgram(code, fields, crates) {
+    return [
+      "import json, traceback, io, contextlib",
+      "_out = []",
+      "_code = compile(" + JSON.stringify(code) + ", '<exec>', 'exec')",
+      "for _vals in json.loads(" + JSON.stringify(JSON.stringify(crates.map(function (c) { return c.vals; }))) + "):",
+      "    _sent = []",
+      "    def send(bin):",
+      "        _sent.append(str(bin))",
+      "    _ns = dict(zip(" + JSON.stringify(fields) + ", _vals))",
+      "    _ns.update({'__name__': '__main__', 'send': send})",
+      "    _err = ''",
+      "    _buf = io.StringIO()",
+      "    try:",
+      "        with contextlib.redirect_stdout(_buf):",
+      "            exec(_code, _ns)",
+      "    except Exception as _e:",
+      "        _at = [f.lineno for f in traceback.extract_tb(_e.__traceback__) if f.filename == '<exec>']",
+      "        _err = ('Line %d: ' % _at[-1] if _at else '') + type(_e).__name__ + ': ' + str(_e)",
+      "    _out.append({'sent': _sent, 'error': _err, 'printed': _buf.getvalue()})",
+      "print('@@PUZZLE-BELT@@' + json.dumps(_out))"
+    ].join("\n");
+  }
+  function conveyorAnswer(r) {
+    var text = (r && r.text) || "", m = /@@PUZZLE-BELT@@(.*)/.exec(text);
+    if (!m) {
+      var e = (r && r.error) || "the program couldn't run";
+      return { error: /SyntaxError/.test(e) ? e : e, rows: null };
+    }
+    try { return { error: "", rows: JSON.parse(m[1]) }; } catch (x) { return { error: "the program couldn't run", rows: null }; }
+  }
+  function crateName(p, c) {
+    return p.fields.map(function (f, i) { return f + " " + (typeof c.vals[i] === "string" ? "\"" + c.vals[i] + "\"" : c.vals[i]); }).join(", ");
+  }
+  /* Each crate's result: "left" (sent there), "" (sent nowhere), or an error. */
+  function judgeConveyor(p, got) {
+    if (got.error) return { solved: false, say: "Your program can't run: " + got.error, marks: [] };
+    var marks = p.crates.map(function (c, i) {
+      var r = got.rows[i] || { sent: [], error: "" };
+      return r.error ? "error" : r.sent.length === 1 && r.sent[0] === c.bin ? "ok" : "no";
+    });
+    var bad = marks.indexOf("error") >= 0 ? marks.indexOf("error") : marks.indexOf("no");
+    if (bad < 0) return { solved: true, say: "📦 Solved! Every crate went to the right bin.", marks: marks };
+    var c = p.crates[bad], r = got.rows[bad], right = marks.filter(function (m) { return m === "ok"; }).length, say;
+    if (r.error) say = "The crate with " + crateName(p, c) + " made your program stop: " + r.error;
+    else if (!r.sent.length) say = "The crate with " + crateName(p, c) + " wasn't sent anywhere: every crate needs one send(…). It belongs in " + c.bin + ".";
+    else if (r.sent.length > 1) say = "The crate with " + crateName(p, c) + " was sent " + r.sent.length + " times (" + r.sent.join(", ") + "): send each crate once. Is an if missing an else?";
+    else if (p.bins.indexOf(r.sent[0]) < 0) say = "There's no bin called “" + r.sent[0] + "”. The bins are " + p.bins.join(", ") + ".";
+    else say = "The crate with " + crateName(p, c) + " went to " + r.sent[0] + ". It belongs in " + c.bin + ".";
+    return { solved: false, say: say + " (" + right + " of " + p.crates.length + " right.)", marks: marks };
+  }
+  function crateColor(p, c) {
+    for (var i = 0; i < c.vals.length; i++) { var h = CAR_HEX[String(c.vals[i]).toLowerCase()]; if (h) return h; }
+    return null;
+  }
+  function drawCrate(p, c) {
+    var b = el("span", "puzzle-crate");
+    var hex = crateColor(p, c);
+    if (hex) b.style.background = hex;
+    if (!hex || hex === CAR_HEX.white || hex === CAR_HEX.yellow) b.classList.add("is-light");
+    b.textContent = c.vals.join(" · ");
+    b.title = crateName(p, c);
+    return b;
+  }
+
+  /* LAUNCH (`match: launch`; variables and numbers, no formulas, Dec 2026):
+     the program sets an angle and a power and calls launch(angle, power);
+     the ball flies on a real arc (g = 9.8) and lands where it lands. Students
+     change the numbers until it lands on the target (within HIT_M) — told
+     how far short or long each shot was — and, with a wall: in the way,
+     high enough to clear it. Each target needs a shot of its own. */
+  var G = 9.8, HIT_M = 0.6;
+  function launchProgram(code) {
+    return [
+      "import json, traceback",
+      "_shots = []",
+      "def launch(angle, power):",
+      "    for name, v, lo, hi in (('angle', angle, 0, 90), ('power', power, 0, 40)):",
+      "        if isinstance(v, bool) or not isinstance(v, (int, float)):",
+      "            raise TypeError('the %s must be a number, like 45, not %r' % (name, v))",
+      "        if not lo <= v <= hi:",
+      "            raise ValueError('the %s has to be from %d to %d, not %r' % (name, lo, hi, v))",
+      "    _shots.append([float(angle), float(power)])",
+      "    if len(_shots) > 20:",
+      "        raise RuntimeError('that is 20 launches: is a loop running forever?')",
+      "_ns = {'__name__': '__main__', 'launch': launch}",
+      "_err = ''",
+      "try:",
+      "    exec(compile(" + JSON.stringify(code) + ", '<exec>', 'exec'), _ns)",
+      "except SyntaxError as _e:",
+      "    _err = 'Line %s: SyntaxError: %s' % (_e.lineno, _e.msg)",
+      "except Exception as _e:",
+      "    _at = [f.lineno for f in traceback.extract_tb(_e.__traceback__) if f.filename == '<exec>']",
+      "    _err = ('Line %d: ' % _at[-1] if _at else '') + type(_e).__name__ + ': ' + str(_e)",
+      "print('@@PUZZLE-LAUNCH@@' + json.dumps({'shots': _shots, 'error': _err}))"
+    ].join("\n");
+  }
+  function launchAnswer(r) {
+    var text = (r && r.text) || "", m = /@@PUZZLE-LAUNCH@@(.*)/.exec(text);
+    var printed = text.replace(/@@PUZZLE-LAUNCH@@.*\n?/, "");
+    if (!m) return { shots: [], error: (r && r.error) || "the program couldn't run", printed: printed };
+    try { var d = JSON.parse(m[1]); d.printed = printed; return d; }
+    catch (e) { return { shots: [], error: "the program couldn't run", printed: printed }; }
+  }
+  /* One shot's flight: where it lands, or where the wall stopped it. */
+  function flight(p, angle, power) {
+    var th = angle * Math.PI / 180, vx = power * Math.cos(th), vy = power * Math.sin(th);
+    var land = vx > 1e-9 ? 2 * vx * vy / G : 0;
+    if (p.wall && land > p.wall.x && vx > 1e-9) {
+      var t = p.wall.x / vx, y = vy * t - G * t * t / 2;
+      if (y < p.wall.h) return { land: p.wall.x, wall: true, y: Math.max(0, y), vx: vx, vy: vy };
+    }
+    return { land: land, wall: false, vx: vx, vy: vy };
+  }
+  function meters(x) { return (Math.round(x * 10) / 10).toFixed(1).replace(/\.0$/, "") + " m"; }
+  function judgeLaunch(p, got) {
+    var no = function (say) { return { solved: false, say: say }; };
+    if (got.error) return no("Your program stopped with an error: " + got.error);
+    if (!got.shots.length) return no("Nothing was launched: call launch(angle, power) with your numbers.");
+    var flights = got.shots.map(function (s) { return flight(p, s[0], s[1]); });
+    var missed = p.targets.filter(function (x) { return !flights.some(function (f) { return !f.wall && Math.abs(f.land - x) <= HIT_M; }); });
+    if (!missed.length) return { solved: true, say: "🎯 Solved! " + (p.targets.length > 1 ? "Every target hit." : "A direct hit.") };
+    var x = missed[0];
+    // The shot meant for it: the nearest one (or the only one).
+    var best = flights.reduce(function (a, f) { return !a || Math.abs(f.land - x) < Math.abs(a.land - x) ? f : a; }, null);
+    var which = p.targets.length > 1 ? "The target at " + meters(x) + " wasn't hit. Your closest shot " : "Your shot ";
+    if (best.wall) return no(which + "hit the wall " + meters(p.wall.x) + " away: it has to go higher. A bigger angle sends it higher.");
+    var off = best.land - x;
+    return no(which + "landed at " + meters(best.land) + ": " + meters(Math.abs(off)) + (off < 0 ? " short" : " too far") + ". The target is at " + meters(x) + "." +
+              (p.targets.length > 1 && got.shots.length < p.targets.length ? " Each target needs its own launch( )." : ""));
+  }
+  /* The field: the launcher at 0, the targets, the wall, and a shot's arc
+     drawn as it flies. Returns {el, fly(shots, done)}. */
+  function drawField(p) {
+    var NS = "http://www.w3.org/2000/svg", far = Math.max.apply(null, p.targets) + 4;
+    var W = 420, H = 190, sx = (W - 30) / far, base = H - 26;
+    var high = Math.max(far * 0.45, p.wall ? p.wall.h + 2 : 0), sy = Math.min(sx, (base - 10) / high);
+    var X = function (m) { return 16 + m * sx; }, Y = function (m) { return base - m * sy; };
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("class", "puzzle-field");
+    var mk = function (tag, attrs, text) {
+      var n = document.createElementNS(NS, tag);
+      Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+      if (text !== undefined) n.textContent = text;
+      svg.appendChild(n); return n;
+    };
+    mk("line", { x1: 0, y1: base, x2: W, y2: base, class: "puzzle-ground" });
+    for (var m = 0; m <= far; m += (far > 40 ? 10 : 5)) mk("text", { x: X(m), y: H - 8, class: "puzzle-pt-x" }, m + " m");
+    p.targets.forEach(function (x) {
+      mk("rect", { x: X(x - HIT_M), y: base - 5, width: 2 * HIT_M * sx, height: 8, class: "puzzle-pad" });
+      mk("text", { x: X(x), y: base - 10, class: "puzzle-flagmark" }, "🎯");
+    });
+    if (p.wall) mk("rect", { x: X(p.wall.x) - 4, y: Y(p.wall.h), width: 8, height: base - Y(p.wall.h), class: "puzzle-launch-wall" });
+    mk("text", { x: X(0) - 2, y: base - 4, class: "puzzle-launcher" }, "🛸");
+    var arcs = [];
+    return {
+      el: svg,
+      clear: function () { arcs.forEach(function (a) { a.remove(); }); arcs = []; },
+      fly: function (shots, done) {
+        var i = 0;
+        (function next() {
+          if (i >= shots.length) return done();
+          var f = flight(p, shots[i][0], shots[i][1]), pts = [], N = 40;
+          var tEnd = f.vx > 1e-9 ? f.land / f.vx : 0;
+          for (var k = 0; k <= N; k++) {
+            var t = tEnd * k / N;
+            pts.push(X(f.vx * t) + "," + Y(Math.max(0, f.vy * t - G * t * t / 2)));
+          }
+          var path = mk("polyline", { points: pts[0], class: "puzzle-arc" });
+          var ball = mk("circle", { r: 5, cx: X(0), cy: base, class: "puzzle-ball" });
+          arcs.push(path, ball);
+          var k2 = 0;
+          (function step() {
+            k2++;
+            path.setAttribute("points", pts.slice(0, k2 + 1).join(" "));
+            var xy = pts[Math.min(k2, N)].split(",");
+            ball.setAttribute("cx", xy[0]); ball.setAttribute("cy", xy[1]);
+            if (k2 < N) return setTimeout(step, 25);
+            var hit = !f.wall && p.targets.some(function (x) { return Math.abs(f.land - x) <= HIT_M; });
+            ball.setAttribute("class", "puzzle-ball " + (hit ? "is-hit" : "is-miss"));
+            path.setAttribute("data-land", f.land.toFixed(2));
+            i++;
+            setTimeout(next, 300);
+          })();
+        })();
+      }
+    };
   }
 
   function judgeData(p, got, error) {
@@ -1355,18 +1728,29 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       // match: page|php|sql — make the page (or the query's result) match the target.
       if ((m = /^\s*match:\s*(\S+)\s*$/i.exec(line))) {
         p.match = m[1].toLowerCase();
-        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects, data, output, cases, order, grid or trace, not “" + m[1] + "”.");
+        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects, data, output, cases, order, grid, trace, train, lights, conveyor or launch, not “" + m[1] + "”.");
         return;
       }
       if (p.match && (m = /^\s*(setup|target|extra):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
       // indent: yes — an order puzzle's lines come without their indents, to be set.
       if (p.match && /^\s*indent:\s*yes\s*$/i.test(line)) { p.indent = true; return; }
+      // A conveyor's: the variable each crate's values go into, in order.
+      // A launch's wall: how far along, how high (in meters).
+      if (p.match && (m = /^\s*wall:\s*(.+)$/i.exec(line))) {
+        var wv = m[1].split(",").map(function (x) { return +x.trim(); });
+        if (wv.length !== 2 || wv.some(isNaN) || wv[0] <= 0 || wv[1] <= 0) throw new Error("wall: is how far along and how high, in meters: wall: 6, 4");
+        p.wall = { x: wv[0], h: wv[1] };
+        return;
+      }
+      if (p.match && (m = /^\s*fields:\s*(.+)$/i.exec(line))) { p.fields = m[1].split(",").map(function (w) { return w.trim(); }).filter(Boolean); return; }
       // A trace puzzle's: which variables are columns, and after which line a row is taken.
       if (p.match && (m = /^\s*watch:\s*(.+)$/i.exec(line))) { p.watch = m[1].split(",").map(function (w) { return w.trim(); }).filter(Boolean); return; }
       if (p.match && (m = /^\s*after:\s*(\d+)\s*$/i.exec(line))) { p.after = +m[1]; return; }
       if (p.match && /^\s*order:\s*any\s*$/i.test(line)) { p.anyOrder = true; return; }
       // input: Ava, 3 — what an output puzzle's input() calls are answered, in turn.
       if (p.match && (m = /^\s*input:\s*(.*)$/i.exec(line))) { p.inputs = answersOf(m[1]); return; }
+      // A train puzzle's starting cars: start: red, blue.
+      if (p.match && (m = /^\s*start:\s*(.*)$/i.exec(line))) { p.trainStart = carsOf(m[1]); return; }
       if ((m = /^\s*ask:\s?(.*)$/i.exec(line))) { p.ask = m[1].trim(); return; }
       if ((m = /^\s*max\s+lines:\s*(\d+)\s*$/i.exec(line))) { p.maxLines = +m[1]; return; }
       /* define: stair — a function the program has to make and use: the
@@ -1406,6 +1790,25 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     });
     if (rows.length) groups.push(rows);
     if ((p.match || p.chart) && p.define) throw new Error("define: is for a robot puzzle: the robot's new move.");
+    if (p.match === "launch") {
+      if (groups.length) throw new Error("A launch puzzle has a target: line, not a board.");
+      if (targetText === null) throw new Error("A launch puzzle needs target: how far away, in meters: target: 12 (or several: target: 8, 14).");
+      p.targets = targetText.split(",").map(function (x) { return +x.trim(); });
+      if (p.targets.some(function (x) { return isNaN(x) || x < 2 || x > 80; })) throw new Error("target: is a distance from 2 to 80 meters, like target: 12.");
+      if (p.wall && p.targets.some(function (x) { return x <= p.wall.x; })) throw new Error("The wall has to be between the launcher and every target.");
+      return p;
+    }
+    if (p.wall) throw new Error("wall: is for a launch puzzle (match: launch).");
+    if (p.match === "train") {
+      if (groups.length) throw new Error("A train puzzle has start: and target: lines, not a board.");
+      if (targetText === null) throw new Error("A train puzzle needs a target: line, the cars in order: target: red, blue, green.");
+      if (sections.target || sections.setup || sections.extra) throw new Error("A train puzzle's target: is one line: target: red, blue, green.");
+      p.target = carsOf(targetText);
+      p.trainStart = p.trainStart || [];
+      if (!p.target.length) throw new Error("target: needs at least one car.");
+      return p;
+    }
+    if (p.trainStart) throw new Error("start: is for a train puzzle (match: train).");
     if (p.match) {
       if (groups.length) throw new Error("A match puzzle has a target:, not a board. Put setup:/target: after the code: lines.");
       if (!sections.target || !sections.target.join("").trim()) throw new Error("A match puzzle needs a target: section: target: alone on a line, then the target under it.");
@@ -1421,6 +1824,40 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         return p;
       }
       if (p.watch || p.after) throw new Error("watch: and after: are for a trace puzzle (match: trace).");
+      if (p.match === "conveyor") {
+        if (sections.setup || sections.extra) throw new Error("setup: and extra: aren't for a conveyor.");
+        if (!p.fields || !p.fields.length) throw new Error("A conveyor needs fields: the variable each crate's values go into, like fields: color, weight.");
+        p.fields.forEach(function (w) { if (!/^[A-Za-z_]\w*$/.test(w)) throw new Error("“" + w + "” in fields: isn't a variable name."); });
+        p.crates = sections.target.filter(function (l) { return l.trim() && !/^\s*#/.test(l); }).map(function (l) {
+          var m2 = /^(.*?)\s*->\s*(\S.*)$/.exec(l);
+          if (!m2) throw new Error("“" + l.trim() + "” needs the crate's values, then -> and its bin, like: red, 3 -> left");
+          var vals = answersOf(m2[1]).map(function (v) { return /^-?\d+(\.\d+)?$/.test(v) ? +v : v; });
+          if (vals.length !== p.fields.length) throw new Error("“" + l.trim() + "” has " + vals.length + " value" + (vals.length === 1 ? "" : "s") + ", and fields: names " + p.fields.length + ".");
+          return { vals: vals, bin: m2[2].trim().replace(/^(["'])(.*)\1$/, "$2") };
+        });
+        if (p.crates.length < 2) throw new Error("A conveyor's target: is at least two crates, one a line.");
+        p.bins = [];
+        p.crates.forEach(function (c) { if (p.bins.indexOf(c.bin) < 0) p.bins.push(c.bin); });
+        if (p.bins.length < 2) throw new Error("A conveyor needs at least two bins, or there's nothing to decide.");
+        return p;
+      }
+      if (p.fields) throw new Error("fields: is for a conveyor (match: conveyor).");
+      if (p.match === "lights") {
+        if (sections.setup || sections.extra) throw new Error("setup: and extra: aren't for a light show.");
+        // Frames, a blank line between them: each a grid in colour letters, the same size.
+        var frames = [], cur = [];
+        sections.target.concat([""]).forEach(function (l) {
+          if (!l.trim()) { if (cur.length) { frames.push(parseGrid(cur)); cur = []; } }
+          else cur.push(l);
+        });
+        if (frames.length < 2) throw new Error("A light show's target: is at least two frames, a blank line between them.");
+        frames.forEach(function (f, i) {
+          if (f.length !== frames[0].length || f[0].length !== frames[0][0].length)
+            throw new Error("Frame " + (i + 1) + " isn't the same size as frame 1.");
+        });
+        p.frames = frames;
+        return p;
+      }
       if (p.match === "grid") {
         if (sections.setup || sections.extra) throw new Error("setup: and extra: aren't for a grid puzzle.");
         p.target = parseGrid(sections.target);
@@ -1868,6 +2305,77 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         tableHost.appendChild(t);
       });
     }
+    // A launch: the field, its targets and wall; shots fly when run.
+    var field = null;
+    if (matchKind === "launch") {
+      field = drawField(p);
+      var ff = el("figure", "puzzle-fig puzzle-field-fig");
+      ff.appendChild(field.el);
+      ff.appendChild(el("figcaption", "puzzle-cap", "🎯 " + p.targets.map(meters).join(" and ") + " away" + (p.wall ? " · a wall " + meters(p.wall.h) + " high at " + meters(p.wall.x) : "")));
+      boardsEl.appendChild(ff);
+    }
+    // A conveyor: the crates on the belt, the bins at its end.
+    var beltEl = null, binEls = {}, crateEls = [];
+    if (matchKind === "conveyor") {
+      var yard = el("div", "puzzle-yard");
+      beltEl = el("div", "puzzle-belt");
+      p.crates.forEach(function (c) { var ce = drawCrate(p, c); crateEls.push(ce); beltEl.appendChild(ce); });
+      yard.appendChild(el("p", "puzzle-cap", "The belt"));
+      yard.appendChild(beltEl);
+      var binsRow = el("div", "puzzle-bins");
+      p.bins.forEach(function (bn) {
+        var bx = el("div", "puzzle-bin");
+        bx.appendChild(el("span", "puzzle-bin-name", bn));
+        bx.setAttribute("data-bin", bn);
+        binEls[bn] = bx;
+        binsRow.appendChild(bx);
+      });
+      yard.appendChild(binsRow);
+      boardsEl.appendChild(yard);
+    }
+    // A light show: the target on a loop, and theirs beside it, played once a run.
+    var mineLightsEl = null, lightsTimer = null, mineFrameCap = null;
+    if (matchKind === "lights") {
+      var ltf = el("figure", "puzzle-fig");
+      var tgtHost = el("div");
+      var tgtCap = el("figcaption", "puzzle-cap", "Target");
+      ltf.appendChild(tgtHost); ltf.appendChild(tgtCap);
+      boardsEl.appendChild(ltf);
+      var tf = 0;
+      var loopTarget = function () {
+        // Stopped once the puzzle leaves the page (a slide re-drawn): no timer left running.
+        if (tf > 0 && !wrap.isConnected) { clearInterval(lightsTimer); return; }
+        tgtHost.textContent = "";
+        tgtHost.appendChild(drawLights(p.frames[tf % p.frames.length], null));
+        tgtCap.textContent = "Target · frame " + (tf % p.frames.length + 1) + " of " + p.frames.length;
+        tf++;
+      };
+      loopTarget();
+      lightsTimer = setInterval(loopTarget, 700);
+      mineFig = el("figure", "puzzle-fig puzzle-mine");
+      mineLightsEl = el("div");
+      mineFrameCap = el("figcaption", "puzzle-cap", "Your show");
+      mineFig.appendChild(mineLightsEl); mineFig.appendChild(mineFrameCap);
+      mineFig.hidden = true;
+      boardsEl.appendChild(mineFig);
+    }
+    // A train puzzle: the target train, and theirs under it, played back a change at a time.
+    var mineTrainEl = null, trainOpEl = null;
+    if (matchKind === "train") {
+      var ttf = el("figure", "puzzle-fig puzzle-train-fig");
+      ttf.appendChild(el("figcaption", "puzzle-cap", "Target"));
+      ttf.appendChild(drawTrain(p.target, null, null));
+      boardsEl.appendChild(ttf);
+      mineFig = el("figure", "puzzle-fig puzzle-train-fig puzzle-mine");
+      mineFig.appendChild(el("figcaption", "puzzle-cap", "Your train"));
+      mineTrainEl = el("div");
+      mineTrainEl.appendChild(drawTrain(p.trainStart, null, null));
+      mineFig.appendChild(mineTrainEl);
+      trainOpEl = el("p", "puzzle-train-op", "");
+      mineFig.appendChild(trainOpEl);
+      boardsEl.appendChild(mineFig);
+      boardsEl.classList.add("puzzle-trains");
+    }
     // A grid puzzle: the target picture, and theirs beside it once run.
     var mineGridEl = null;
     if (matchKind === "grid") {
@@ -2040,7 +2548,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     area.setAttribute("autocapitalize", "off");
     area.setAttribute("autocomplete", "off");
     area.setAttribute("aria-label", "Your program");
-    area.placeholder = matchKind === "grid" ? "paint(0, 0, \"red\")" : matchKind === "cases" ? "def …" : matchKind === "output" ? "print(…)" : matchKind === "data" ? p.target[0].name + " = …" : matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
+    area.placeholder = matchKind === "launch" ? "angle = 45\npower = 10\nlaunch(angle, power)" : matchKind === "conveyor" ? "if " + p.fields[0] + " == …:\n    send(\"" + p.bins[0] + "\")" : matchKind === "lights" ? "light(0, 0, \"yellow\")\nshow()" : matchKind === "train" ? "train.append(\"green\")" : matchKind === "grid" ? "paint(0, 0, \"red\")" : matchKind === "cases" ? "def …" : matchKind === "output" ? "print(…)" : matchKind === "data" ? p.target[0].name + " = …" : matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
     var saved = load(key);
     area.value = saved !== null ? saved : (p.start.length ? p.start.join("\n") + "\n" : "");
     function fit() { area.rows = Math.max(3, Math.min(14, area.value.split("\n").length + 1)); }
@@ -2120,7 +2628,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       if (matchKind === "order") { screen.hidden = true; return matchOrder(run); }
       if (matchKind === "trace") { screen.hidden = true; return matchTrace(); }
       if (matchKind === "php" && !window.PhpRuntime) { screen.textContent = "PHP can't run on this page: it runs in a PHP lesson's own editor."; return; }
-      if ((matchKind === "sql" || matchKind === "objects" || matchKind === "data" || matchKind === "output" || matchKind === "cases" || matchKind === "grid") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
+      if ((matchKind === "sql" || matchKind === "objects" || matchKind === "data" || matchKind === "output" || matchKind === "cases" || matchKind === "grid" || matchKind === "train" || matchKind === "lights" || matchKind === "conveyor" || matchKind === "launch") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
       if (!isJs && !matchKind && (!S || !(chartKind ? S.chart : robotKind ? S.drive : S.ask))) { screen.textContent = "Python can't run on this page."; return; }
       screen.textContent = matchKind === "page" ? "Drawing your page…" : matchKind === "php" ? "Starting PHP… the first time takes a few seconds."
         : isJs ? "Running…" : "Starting Python… the first time takes a few seconds.";
@@ -2132,6 +2640,10 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       else if (matchKind === "output") matchOutput(run);
       else if (matchKind === "cases") matchCases(run);
       else if (matchKind === "grid") matchGrid(run);
+      else if (matchKind === "train") matchTrain(run);
+      else if (matchKind === "lights") matchLights(run);
+      else if (matchKind === "conveyor") matchConveyor(run);
+      else if (matchKind === "launch") matchLaunch(run);
       else if (chartKind) draw(run);
       else if (robotKind) drive(run);
       else { answers = []; prompts = []; notes = []; at = p.robot; next(run); }
@@ -2189,6 +2701,108 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         x.classList.toggle("is-wrong", !!x.value.trim() && !sameTyped(x.value, traceRows[r][c]));
       }); });
       verdictSay(judgeTrace(p, traceRows, typed));
+    }
+
+    // ------------------------------------------------ LAUNCH
+    function matchLaunch(mine) {
+      field.clear();
+      window.IDESnippets.run(launchProgram(code)).then(function (r) {
+        if (mine !== run) return;
+        var got = launchAnswer(r);
+        output(got.printed, got.error);
+        screen.hidden = !got.printed && !got.error;
+        var v = judgeLaunch(p, got);
+        if (got.error) return verdictSay(v);
+        field.fly(got.shots, function () { if (mine === run) verdictSay(v); });
+      });
+    }
+
+    // ------------------------------------------------ CONVEYOR
+    function matchConveyor(mine) {
+      // Every crate back on the belt.
+      crateEls.forEach(function (ce) { ce.classList.remove("is-ok", "is-no", "is-moving"); beltEl.appendChild(ce); });
+      Object.keys(binEls).forEach(function (k) { binEls[k].classList.remove("is-wrong"); });
+      window.IDESnippets.run(conveyorProgram(code, p.fields, p.crates)).then(function (r) {
+        if (mine !== run) return;
+        var got = conveyorAnswer(r);
+        var printed = (got.rows || []).map(function (x) { return x.printed; }).join("");
+        output(printed, got.error);
+        screen.hidden = !printed && !got.error;
+        var v = judgeConveyor(p, got), i = 0;
+        (function play() {
+          if (mine !== run) return;
+          if (got.error || i >= p.crates.length) { wrap.setAttribute("data-marks", JSON.stringify(v.marks)); verdictSay(v); return; }
+          var ce = crateEls[i], rr = got.rows[i], to = rr && rr.sent.length === 1 ? binEls[rr.sent[0]] : null;
+          ce.classList.add(v.marks[i] === "ok" ? "is-ok" : "is-no");
+          // Sent to a real bin: it drops in there; anywhere else, it stays on the belt marked ✗.
+          if (to) { to.appendChild(ce); if (v.marks[i] !== "ok") to.classList.add("is-wrong"); }
+          i++;
+          setTimeout(play, 450);
+        })();
+      });
+    }
+
+    // ------------------------------------------------ LIGHTS
+    function matchLights(mine) {
+      var R = p.frames[0].length, C = p.frames[0][0].length;
+      window.IDESnippets.run(lightsProgram(code, R, C)).then(function (r) {
+        if (mine !== run) return;
+        var got = lightsAnswer(r);
+        output(got.printed, got.error);
+        screen.hidden = !got.printed && !got.error;
+        var v = judgeLights(p, got), frames = got.frames || [], i = 0;
+        // Played up to the first wrong frame (or the end), that one outlined against the target.
+        var stopAt = v.solved ? frames.length - 1 : Math.min(frames.length - 1, v.frame === undefined ? frames.length - 1 : v.frame);
+        mineFig.hidden = !frames.length;
+        (function play() {
+          if (mine !== run) return;
+          if (i > stopAt) { mineFig.setAttribute("data-frames", String(frames.length)); verdictSay(v); return; }
+          var last = i === stopAt;
+          mineLightsEl.textContent = "";
+          mineLightsEl.appendChild(drawLights(frames[i], last && !v.solved ? p.frames[i] : null));
+          mineFrameCap.textContent = "Your show · frame " + (i + 1) + " of " + frames.length;
+          i++;
+          setTimeout(play, 700);
+        })();
+      });
+    }
+
+    // ------------------------------------------------ TRAIN
+    function matchTrain(mine) {
+      // Shown from the start (the train they begin with); a run hides every puzzle's figure first.
+      mineFig.hidden = false;
+      mineTrainEl.textContent = "";
+      mineTrainEl.appendChild(drawTrain(p.trainStart, null, null));
+      trainOpEl.textContent = "";
+      window.IDESnippets.run(trainProgram(code, p.trainStart)).then(function (r) {
+        if (mine !== run) return;
+        var got = trainAnswer(r);
+        output(got.printed, got.error);
+        screen.hidden = !got.printed && !got.error;
+        var steps = got.steps || [], i = 0, prev = p.trainStart;
+        var pace = Math.max(250, Math.min(700, Math.floor(6000 / Math.max(1, steps.length))));
+        (function play() {
+          if (mine !== run) return;
+          if (i >= steps.length) {
+            var last = got.replaced && got.final ? got.final : steps.length ? steps[steps.length - 1].cars : p.trainStart;
+            mineTrainEl.textContent = "";
+            mineTrainEl.appendChild(drawTrain(last, p.target, null));
+            mineFig.setAttribute("data-cars", JSON.stringify(last));
+            var v = judgeTrain(p, got);
+            verdictSay(v);
+            return;
+          }
+          var cars = steps[i].cars, fresh = {};
+          // New here: a car that wasn't at this place before.
+          cars.forEach(function (c, k) { if (prev[k] !== c) fresh[k] = true; });
+          mineTrainEl.textContent = "";
+          mineTrainEl.appendChild(drawTrain(cars, null, fresh));
+          trainOpEl.textContent = steps[i].op;
+          prev = cars;
+          i++;
+          setTimeout(play, pace);
+        })();
+      });
     }
 
     // ------------------------------------------------ GRID
@@ -2421,6 +3035,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     reset.addEventListener("click", function () {
       if (orderEl) orderEl._reset();
       if (mineFig) mineFig.hidden = true;
+      if (mineTrainEl) { mineFig.hidden = false; mineTrainEl.textContent = ""; mineTrainEl.appendChild(drawTrain(p.trainStart, null, null)); trainOpEl.textContent = ""; }
       run++;
       at = p.robot;
       views.forEach(function (v) { v.reset(); });
@@ -2450,7 +3065,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
            _judgeObjects: judgeObjects, _objectsProgram: objectsProgram, _pyText: pyText,
            _judgeData: judgeData, _dataProgram: dataProgram, _liftImports: liftImports, _judgeOutput: judgeOutput,
            _judgeCases: judgeCases, _casesProgram: casesProgram, _judgeOrder: judgeOrder, _seededShuffle: seededShuffle,
-           _judgeGrid: judgeGrid, _gridProgram: gridProgram, _judgeTrace: judgeTrace, _traceProgram: traceProgram, _sameTyped: sameTyped,
+           _judgeGrid: judgeGrid, _gridProgram: gridProgram, _judgeTrain: judgeTrain, _trainProgram: trainProgram, _judgeLights: judgeLights, _lightsProgram: lightsProgram, _judgeConveyor: judgeConveyor, _conveyorProgram: conveyorProgram, _judgeLaunch: judgeLaunch, _flight: flight, _judgeTrace: judgeTrace, _traceProgram: traceProgram, _sameTyped: sameTyped,
            _judgePage: judgePage, _sqlProgram: sqlProgram, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
            _judge: judge, _codeLines: codeLines };
 })();

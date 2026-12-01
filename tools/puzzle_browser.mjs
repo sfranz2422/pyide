@@ -212,7 +212,7 @@ try {
   // ---------------------------------------------------------- MATCH
   await send("Page.navigate", { url: cfg.base + cfg.match }, S);
   await sleep(500);
-  await until("document.querySelectorAll('.puzzle').length === 12", 15000);
+  await until("document.querySelectorAll('.puzzle').length === 16", 15000);
   const runMatch = async (n, code) => {
     await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[${n}]; w.removeAttribute('data-solved'); var a=w.querySelector('.puzzle-code'); a.value=${JSON.stringify(code)}; a.dispatchEvent(new Event('input')); w.querySelector('.puzzle-say').className='puzzle-say'; w.querySelector('.puzzle-run').click(); return true; })()`);
     await until(`/is-(solved|not)/.test(document.querySelectorAll('.puzzle')[${n}].querySelector('.puzzle-say').className)`, 60000);
@@ -305,7 +305,7 @@ try {
   await shot("16-order");
   await send("Page.reload", {}, S);
   await sleep(800);
-  await until("document.querySelectorAll('.puzzle').length === 12", 15000);
+  await until("document.querySelectorAll('.puzzle').length === 16", 15000);
   od.kept = await ev(`${O9}.querySelectorAll('.puzzle-order-row').length`);
   await ev(`${O9}.querySelector('.puzzle-reset').click(); true`);
   od.over = await ev(`({pool: ${O9}.querySelectorAll('.puzzle-order-line').length, built: ${O9}.querySelectorAll('.puzzle-order-row').length})`);
@@ -343,8 +343,51 @@ try {
   tc.fits = await ev(`(function(){ var n=document.querySelector('.notes-body'); return n.scrollWidth <= n.clientWidth + 1; })()`);
   await send("Page.reload", {}, S);
   await sleep(800);
-  await until(`document.querySelectorAll('.puzzle').length === 12 && ${T12}.querySelectorAll('.puzzle-trace-in').length === 6`, 60000);
+  await until(`document.querySelectorAll('.puzzle').length === 16 && ${T12}.querySelectorAll('.puzzle-trace-in').length === 6`, 60000);
   tc.kept = await ev(`[...${T12}.querySelectorAll('.puzzle-trace-in')].map(x => x.value)`);
+  // Train (13th), lights (14th), conveyor (15th), launch (16th).
+  {
+    const TN = "document.querySelectorAll('.puzzle')[12]";
+    const tn = mt.train = {};
+    const cars = (sel) => ev(`[...${sel}.querySelectorAll('.puzzle-car')].map(c => c.querySelector('.puzzle-car-name').textContent + c.querySelector('.puzzle-car-i').textContent)`);
+    tn.drawn = { target: await cars(`${TN}.querySelector('.puzzle-train-fig')`), mine: await cars(`${TN}.querySelector('.puzzle-mine')`) };
+    tn.short = await runMatch(12, 'train.append("yellow")\n');
+    tn.diff = await ev(`${TN}.querySelectorAll('.puzzle-mine .puzzle-car.is-diff').length`);
+    tn.op = await ev(`${TN}.querySelector('.puzzle-train-op').textContent`);
+    tn.replaced = await runMatch(12, 'train = ["red", "green", "blue", "yellow"]\n');
+    tn.right = await runMatch(12, 'train.insert(1, "green")\ntrain.append("yellow")\n');
+    tn.shownAfter = await ev(`!${TN}.querySelector('.puzzle-mine').hidden && ${TN}.querySelector('.puzzle-mine').getBoundingClientRect().height > 20`);
+    await ev(`${TN}.scrollIntoView(); true`);
+    await shot("20-train");
+    const LT = "document.querySelectorAll('.puzzle')[13]";
+    const lt = mt.lights = {};
+    const cap1 = await ev(`${LT}.querySelector('.puzzle-cap').textContent`);
+    await sleep(800);
+    lt.looped = cap1 !== await ev(`${LT}.querySelector('.puzzle-cap').textContent`);
+    lt.noClear = await runMatch(13, 'for c in range(COLS):\n    light(0, c, "yellow")\n    show()\n');
+    lt.right = await runMatch(13, 'for c in range(COLS):\n    clear()\n    light(0, c, "yellow")\n    show()\n');
+    lt.frames = await ev(`${LT}.querySelector('.puzzle-mine').getAttribute('data-frames')`);
+    await ev(`${LT}.scrollIntoView(); true`);
+    await shot("21-lights");
+    const CV = "document.querySelectorAll('.puzzle')[14]";
+    const cv = mt.conveyor = {};
+    cv.drawn = await ev(`({crates: ${CV}.querySelectorAll('.puzzle-belt .puzzle-crate').length, bins: [...${CV}.querySelectorAll('.puzzle-bin')].map(b => b.getAttribute('data-bin'))})`);
+    cv.wrong = await runMatch(14, 'if color == "red":\n    send("left")\nelse:\n    send("right")\n');
+    cv.marks = await ev(`JSON.parse(${CV}.getAttribute('data-marks'))`);
+    cv.right = await runMatch(14, 'if weight > 10:\n    send("trash")\nelif color == "red":\n    send("left")\nelse:\n    send("right")\n');
+    cv.binned = await ev(`Object.fromEntries([...${CV}.querySelectorAll('.puzzle-bin')].map(b => [b.getAttribute('data-bin'), b.querySelectorAll('.puzzle-crate').length]))`);
+    await ev(`${CV}.scrollIntoView(); true`);
+    await shot("22-conveyor");
+    const LN = "document.querySelectorAll('.puzzle')[15]";
+    const ln = mt.launch = {};
+    ln.drawn = await ev(`({pads: ${LN}.querySelectorAll('.puzzle-pad').length, walls: ${LN}.querySelectorAll('.puzzle-launch-wall').length})`);
+    ln.wall = await runMatch(15, 'angle = 20\npower = 13\nlaunch(angle, power)\n');
+    ln.short = await runMatch(15, 'angle = 60\npower = 11\nlaunch(angle, power)\n');
+    ln.right = await runMatch(15, 'angle = 65\npower = 12.4\nlaunch(angle, power)\n');
+    ln.land = await ev(`(${LN}.querySelector('.puzzle-arc')||{getAttribute(){return null}}).getAttribute('data-land')`);
+    await ev(`${LN}.scrollIntoView(); true`);
+    await shot("23-launch");
+  }
   await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[3]; var a=w.querySelector('.puzzle-code'); a.value='<h1>Menu</h1>'; w.querySelector('.puzzle-run').click(); return 1; })()`);
   await sleep(300);
   mt.phpHere = await ev("document.querySelectorAll('.puzzle')[3].querySelector('.puzzle-screen').textContent");
