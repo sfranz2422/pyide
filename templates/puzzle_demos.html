@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puzzle samples — Online IDE</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Sans+3:wght@400;600;700&family=Ubuntu:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='site_look.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='teacher_nav.css') }}">
+<script>
+  try {
+    var saved = {{ (user_theme or "")|tojson }} || localStorage.getItem("pyide-theme");
+    if (saved) {
+      document.documentElement.setAttribute("data-theme", saved);
+    }
+  } catch (e) {}
+</script>
+<style>
+  .pd-page { max-width: 980px; }
+  .pd-jump { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 18px; }
+  .pd-group { margin-top: 28px; }
+  .pd-card { border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); border-radius: 12px;
+             padding: 14px 18px 16px; margin: 14px 0; background: var(--bg); }
+  .pd-card h3 { margin: 0 0 2px; font-size: 20px; }
+  .pd-good { margin: 0 0 8px; }
+  .pd-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  .pd-src pre { white-space: pre-wrap; font-family: var(--mono); font-size: 13px; padding: 10px 12px;
+                border-radius: 8px; background: color-mix(in srgb, var(--text) 7%, transparent); margin: 8px 0 0; }
+  .pd-src summary { cursor: pointer; }
+</style>
+</head>
+<body class="class-page class-teacher">
+
+{% from "_teacher_nav.html" import teacher_nav with context %}
+{% call teacher_nav(site="puzzles", here="Puzzles") %}
+  <button class="btn" type="button" id="pd-reset" title="Forget what's typed and solved in every sample, in this browser">↺ Start every puzzle over</button>
+{% endcall %}
+
+{#  One sample of every ```puzzle kind (puzzle_demos.py), drawn by the same
+    notes.js and puzzle.js as a lesson. "Fill in an answer" puts the sample's
+    answer in and runs it, so a kind can be shown solved in front of a class;
+    test_puzzle_demos_browser.py runs every one of those answers. #}
+<main class="sheet pd-page">
+  <h1 class="att-title">🧩 Puzzle samples</h1>
+  <p class="dim">One of every kind of puzzle, working as it does on a slide. Try them, or press
+    <strong>✓ Fill in an answer</strong> to show one solved. <strong>The markdown</strong> under each is what
+    goes in a tutorial (PresMaker's Insert ▾ has them too). Puzzles are practice: nothing here is
+    saved or graded.</p>
+  <nav class="pd-jump" aria-label="Kinds">
+    {% for g, demos in groups %}<a href="#g-{{ loop.index }}">{{ g }}</a>{% endfor %}
+  </nav>
+
+  {% for g, demos in groups %}
+    <section class="pd-group" id="g-{{ loop.index }}">
+      <h2>{{ g }}</h2>
+      {% for d in demos %}
+        <article class="pd-card" id="p-{{ d.id }}" data-demo="{{ d.id }}">
+          <h3>{{ d.icon }} {{ d.title }}</h3>
+          <p class="pd-good dim"><strong>Good for:</strong> {{ d.good }}</p>
+          <div class="notes-body prose pd-look" data-md="{{ d.block }}"></div>
+          <div class="pd-tools">
+            <button class="btn btn-primary pd-fill" type="button">✓ Fill in an answer</button>
+            <span class="dim small pd-state" aria-live="polite"></span>
+          </div>
+          <details class="pd-src">
+            <summary>The markdown</summary>
+            <pre>{{ d.block }}</pre>
+            <button class="btn pd-copy" type="button">Copy</button>
+          </details>
+        </article>
+      {% endfor %}
+    </section>
+  {% endfor %}
+</main>
+
+<script src="{{ url_for('static', filename='notes.js') }}"></script>
+<script src="{{ url_for('static', filename='snippets.js') }}"></script>
+<script src="{{ url_for('static', filename='puzzle.js') }}"></script>
+{#  PHP for the php sample: the same runtime a PHP lesson's editor loads; it
+    fetches nothing until a PHP puzzle runs. #}
+<script src="{{ url_for('static', filename='flask/php.js') }}"></script>
+<script>IDESnippets.configure({ teacher: true });  /* a teacher's page: never held by a prediction */</script>
+<script>
+(function () {
+  var DEMOS = {};
+  {{ groups|map(attribute=1)|sum(start=[])|tojson }}.forEach(function (d) { DEMOS[d.id] = d; });
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  async function until(test, ms) {
+    for (var t = 0; t < ms; t += 100) { var v = test(); if (v) return v; await sleep(100); }
+    return null;
+  }
+
+  document.querySelectorAll(".pd-look[data-md]").forEach(function (el) {
+    window.PyIDENotes.render(el, el.dataset.md);
+  });
+
+  // Each kind is answered the way a student would: typed in the box and
+  // run, its lines clicked in order, its table filled in, its questions answered.
+  async function fill(card) {
+    var d = DEMOS[card.dataset.demo], pz = card.querySelector(".puzzle"), state = card.querySelector(".pd-state");
+    if (!pz) return;
+    state.textContent = "";
+    pz.removeAttribute("data-solved");
+    var run = pz.querySelector(".puzzle-run");
+    if (d.order) {
+      pz.querySelector(".puzzle-reset").click();
+      var want = window.IDEPuzzle._parse(d.block.replace(/^```puzzle\n|```\s*$/g, "")).target;
+      for (var i = 0; i < want.length; i++) {
+        var b = Array.prototype.find.call(pz.querySelectorAll(".puzzle-order-line"),
+          function (x) { return x.textContent.trim() === want[i].text; });
+        if (b) { b.click(); await sleep(250); }
+      }
+    } else if (d.cells) {
+      var ins = await until(function () { var x = pz.querySelectorAll(".puzzle-trace-in"); return x.length ? x : null; }, 30000);
+      if (!ins) { state.textContent = "The table isn't ready yet."; return; }
+      var flat = [].concat.apply([], d.cells);
+      Array.prototype.forEach.call(ins, function (x, n) { x.value = flat[n] || ""; x.dispatchEvent(new Event("input")); });
+    } else {
+      var box = pz.querySelector(".puzzle-code");
+      box.value = d.answer;
+      box.dispatchEvent(new Event("input"));
+    }
+    run.click();
+    // An input() puzzle: answer each question as it comes, slowly enough to watch the robot.
+    for (var k = 0; d.ask && k < d.ask.length; k++) {
+      var q = await until(function () { return pz.querySelector(".puzzle-answer:not([disabled])"); }, 30000);
+      if (!q) break;
+      await sleep(500);
+      q.value = d.ask[k];
+      q.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await sleep(300);
+    }
+  }
+  document.querySelectorAll(".pd-fill").forEach(function (b) {
+    b.addEventListener("click", function () {
+      b.disabled = true;
+      fill(b.closest(".pd-card")).finally(function () { b.disabled = false; });
+    });
+  });
+  document.querySelectorAll(".pd-copy").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var text = b.closest(".pd-src").querySelector("pre").textContent;
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(
+        function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); },
+        function () { b.textContent = "Select it and copy"; });
+    });
+  });
+  document.getElementById("pd-reset").addEventListener("click", function () {
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf("pyide-puzzle:" + location.pathname + ":") === 0) localStorage.removeItem(k);
+      });
+    } catch (e) { /* storage blocked: nothing was kept anyway */ }
+    location.reload();
+  });
+})();
+</script>
+</body>
+</html>

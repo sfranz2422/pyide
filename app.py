@@ -43,6 +43,7 @@ import autograde_flask
 import lab_checks
 import hints
 import quiz
+import puzzle_demos
 import library
 import xp
 
@@ -8242,6 +8243,24 @@ def teacher_shop():
                    token_every=xp.TOKEN_EVERY, max_cost=xp.SHOP_MAX_COST,
                    back=request.args.get("back", ""))
         return render_template("shop_teacher.html", **ctx)
+    finally:
+        db.close()
+
+
+@app.get("/teacher/puzzles")
+def teacher_puzzles():
+    """Every kind of ```puzzle, one sample each, to try and to show a class
+    (puzzle_demos.py; Dec 2026, the teacher's request). Teachers only: it is
+    a page of answers. It saves nothing; a puzzle keeps what's typed in
+    this browser as it does anywhere, and Start over on the page clears it."""
+    db = SessionLocal()
+    try:
+        user, bounce = _require_teacher(db)
+        if bounce:
+            return bounce
+        ctx = user_context(db)
+        ctx.update(groups=[(g, [d for d in puzzle_demos.DEMOS if d["group"] == g]) for g in puzzle_demos.GROUPS])
+        return render_template("puzzle_demos.html", **ctx)
     finally:
         db.close()
 
