@@ -1217,7 +1217,9 @@
     var list = row.querySelector(".tests-lines");
     if (list) {
       list.innerHTML = "";
-      lines.forEach(function (r) {
+      // Only the student's own level's lines: Check all ran every level's.
+      var others = out.others || [];
+      lines.filter(function (r) { return others.indexOf(r.label) < 0; }).forEach(function (r) {
         var li = document.createElement("li");
         li.className = r.ok ? "is-right" : "is-wrong";
         li.textContent = (r.ok ? "✓ " : "✗ ") + r.label + (r.ok || !r.detail ? "" : " — " + r.detail);

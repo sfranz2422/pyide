@@ -3048,7 +3048,8 @@ def tests_verify(slug):
         total = _total(sub.score, _earned(db, item.id).get(student_id))
         level = _student_level(db, item, student_id) if _level_keys(item) else ""
         return jsonify(ok=True, earned=row.earned, possible=row.possible, xp=gained,
-                       total=_score_text(total), synced=_is_synced(sub, total), level=level)
+                       total=_score_text(total), synced=_is_synced(sub, total), level=level,
+                       others=sorted(_other_levels(item, level)))
     finally:
         db.close()
 
@@ -3099,6 +3100,37 @@ def _level_keys(item):
         if t.get("level"):
             keys.add("challenge" if t.get("part") == "bonus" else "exercise")
     return keys
+
+
+def _one_level(tests):
+    """The tests one student is given: every test written once, and of those
+    written per level, one level's (the most points, if they differ) — for
+    the exercise and the bonus each. What an assignment is WORTH counts these:
+    adding up all three levels' made an Easy/Medium/Master lesson worth three
+    times what any student could earn (the teacher, Dec 2026: Out of 26 for a
+    lesson worth 10, every student's total far too low)."""
+    plain = [t for t in tests if not t.get("level")]
+    for part in ("exercise", "bonus"):
+        by = {}
+        for t in tests:
+            if t.get("level") and t.get("part") == part:
+                by.setdefault(t["level"], []).append(t)
+        if by:
+            plain += max(by.values(), key=lambda ts: sum(t["points"] for t in ts))
+    return plain
+
+
+def _other_levels(item, level):
+    """Labels of the notes' tests written for a level other than `level` —
+    a student is never given them, so the teacher's page doesn't list them
+    under that student. Check all runs every level's tests (the server keeps
+    the right ones, _scored), and listing the rest showed a Master student's
+    work failing every Easy and Medium line, as if it cost them."""
+    if not level:
+        return set()
+    tests = _grader(item).file_tests(item.file_map())[0]
+    mine = {t["label"] for t in tests if not t.get("level") or t.get("level") == level}
+    return {t["label"] for t in tests if t.get("level") and t.get("level") != level} - mine
 
 
 def _test_parts(item):
@@ -4594,6 +4626,9 @@ def teacher_assignment(slug):
         for r in db.query(accounts.TestResult).filter_by(assignment_id=item.id):
             results.setdefault(r.student_id, {})[r.kind] = r
         level_keys = _level_keys(item)
+        # Each student's lines from Check all, less other levels' (_other_levels).
+        hide_for = ({student.id: _other_levels(item, _student_level(db, item, student.id, student))
+                     for _sub, student in rows} if level_keys else {})
         handed_in = [{
             "name": student.display_name(),
             "email": student.email,
@@ -4629,8 +4664,9 @@ def teacher_assignment(slug):
             # v11: the level they chose for the exercise (it scales those
             # tests' points) and the challenge, so a score is never a mystery.
             "level": _student_level(db, item, student.id, student) if level_keys else "",
-            "test_lines": json.loads(results.get(student.id, {}).get("verified").details)
-                          if results.get(student.id, {}).get("verified") is not None else [],
+            "test_lines": [t for t in (json.loads(results.get(student.id, {}).get("verified").details)
+                                       if results.get(student.id, {}).get("verified") is not None else [])
+                           if t.get("label") not in hide_for.get(student.id, ())],
         } for sub, student in rows]
 
         # Anyone who opened the assignment but never pressed Turn in.
@@ -4678,15 +4714,17 @@ def teacher_assignment(slug):
         ctx.update(quiz_count=len(possible),
                    quiz_points=_score_text(sum(q["points"] for q in possible)))
         ctx.update(waiting=_ungraded(db, [item.id]).get(item.id, 0))
-        ctx.update(tests=tests, test_errors=test_errors,
-                   tests_points=_score_text(sum(t["points"] for t in tests if t.get("part") != "bonus")),
-                   bonus_points=_score_text(sum(t["points"] for t in tests if t.get("part") == "bonus")))
+        # One level's worth (_one_level): a student is given one level's tests.
+        given = _one_level(tests)
+        ctx.update(tests=given, test_errors=test_errors,
+                   tests_points=_score_text(sum(t["points"] for t in given if t.get("part") != "bonus")),
+                   bonus_points=_score_text(sum(t["points"] for t in given if t.get("part") == "bonus")))
         # What the questions and tests are worth together: Out of is filled
         # with it while it is empty, because both are added to the score the
         # teacher gives, so Out of has to count them — and adding them up by
         # hand was a step teachers missed. Rounded up: Out of is whole.
         ctx.update(points_auto=math.ceil(sum(q["points"] for q in possible)
-                                         + sum(t["points"] for t in tests if t.get("part") != "bonus")
+                                         + sum(t["points"] for t in given if t.get("part") != "bonus")
                                          + lab_points))
         ctx.update(assignment=item, handed_in=handed_in, not_yet=not_yet,
                    share_url=url_for("open_assignment", slug=item.slug,

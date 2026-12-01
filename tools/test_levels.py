@@ -20,6 +20,7 @@ set a level; the teacher's pages show it; and notes without levels are
 exactly as before.
 """
 import json
+import re
 import os
 import subprocess
 import sys
@@ -373,7 +374,18 @@ check("Check all runs every level; only theirs counts (Master: 6) and the level 
       v.get("earned") == 6.0 and v.get("possible") == 6.0 and v.get("level") == "master", v)
 page = teacher.get("/teacher/%s" % LS).get_data(as_text=True)
 check("the assignment page shows each student's level", "Level: Master" in page)
-check("  and counts the bonus apart: + 2 bonus", "+ 2 bonus" in page)
+check("  and counts the bonus apart, one level's challenge: + 1 bonus (not every level's, + 2)", "+ 1 bonus" in page and "+ 2 bonus" not in page)
+# The teacher (Dec 2026): Out of 26 for a lesson worth 10 — every level's
+# tests were added into what it's worth. One level's, as a student is given.
+check("what it's worth is ONE level's tests (1 + 5), not all three's (1 + 15): the Out of box and its line",
+      'id="out-of" class="field out-of" type="number" min="1" max="1000"\n             value="6"' in page
+      and "3 tests: 6 pts" in page, re.findall(r'value="\d+" placeholder|\d+ tests?: [\d.]+ pts?', page))
+check("  Check all's reply names the other levels' lines, which the page then doesn't list under them",
+      sorted(v.get("others") or []) == ["Prints Hi Ava", "Prints Hi Ben", "Prints Wow 1"], v.get("others"))
+row_html = page.split("Ana Ruiz", 1)[-1].split("</tr>", 2)[1] if "Ana Ruiz" in page else ""
+check("  the lines kept from Check all, on the page: theirs only (no Easy or Medium line under a Master student)",
+      "Hi Cal" in page and "Hi Ava" not in page.split('class="tests-lines')[1].split("</ul>")[0]
+      and "Hi Ben" not in page.split('class="tests-lines')[1].split("</ul>")[0], "")
 gb = teacher.get("/teacher/class/%d/gradebook" % CID).get_data(as_text=True)
 page = teacher.get("/teacher/class/%d/levels" % CID).get_data(as_text=True)
 check("the Levels page sets levels, Easy shown until set",
