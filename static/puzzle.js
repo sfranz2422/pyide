@@ -72,7 +72,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   // JavaScript's names for the same (`lang: js`): robot.isWall("right").
   var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
-  var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order"];
+  var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order", "grid"];
 
   /* OBJECTS (`match: objects`; Programming 1's OOP lessons, Nov 2026, the
      teacher: the robot "seems a little strange" for objects). The target is
@@ -534,6 +534,113 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   }
   function orderCode(built, p) {
     return built.map(function (b) { return new Array(b.indent + 1).join("    ") + b.text; }).join("\n") + "\n";
+  }
+
+  /* GRID (`match: grid`; loops, nested loops, 2D lists, Dec 2026): the
+     target is a picture in letters, a row a line — R red, O orange, Y yellow,
+     G green, B blue, P purple, K black, W white, N brown, I pink, . empty —
+     drawn as coloured squares. The program paints: paint(row, col, "blue"),
+     counting from 0 as range() does, ROWS and COLS given; or, for 2D lists,
+     builds `grid` (a list of rows of colour names or letters). Its picture is
+     drawn beside the target, the squares that differ outlined. */
+  var GRID_COLORS = { R: "red", O: "orange", Y: "yellow", G: "green", B: "blue", P: "purple", K: "black", W: "white", N: "brown", I: "pink" };
+  var GRID_HEX = { R: "#e5484d", O: "#f2994a", Y: "#f5d547", G: "#3fb950", B: "#3b82f6", P: "#9b59b6", K: "#1f2328", W: "#ffffff", N: "#8b5a2b", I: "#f472b6" };
+  function parseGrid(lines) {
+    var rows = lines.filter(function (l) { return l.trim() && !/^\s*#/.test(l); }).map(function (l) {
+      return l.trim().split(/\s+/).map(function (c) {
+        var k = c.toUpperCase();
+        if (k !== "." && !GRID_COLORS[k]) throw new Error("“" + c + "” in the grid isn't a colour: use " + Object.keys(GRID_COLORS).join(" ") + " or . for empty.");
+        return k;
+      });
+    });
+    if (!rows.length) throw new Error("A grid puzzle's target: is the picture, a row a line.");
+    rows.forEach(function (r, i) { if (r.length !== rows[0].length) throw new Error("Row " + i + " of the grid has " + r.length + " squares, not " + rows[0].length + "."); });
+    return rows;
+  }
+  function colorWord(k) { return k === "." ? "empty" : GRID_COLORS[k] || k; }
+  function judgeGrid(p, got, error) {
+    var no = function (say, cell) { return { solved: false, say: say, cell: cell }; };
+    if (error) return no("Your program stopped with an error: " + error);
+    // A grid list of another size (paint() always fills the target's): its size first.
+    var R = p.target.length, C = p.target[0].length;
+    if (got && (got.length !== R || got.some(function (row) { return row.length !== C; }))) {
+      var widths = got.map(function (row) { return row.length; }), even = widths.every(function (w) { return w === widths[0]; });
+      return no("Your grid is " + got.length + " row" + (got.length === 1 ? "" : "s") + (even && got.length ? " by " + widths[0] + " col" + (widths[0] === 1 ? "" : "s") : " with rows of different lengths") +
+                ". The target is " + R + " rows by " + C + " cols.");
+    }
+    var wrong = [];
+    p.target.forEach(function (row, r) { row.forEach(function (k, c) { if (!got || !got[r] || got[r][c] !== k) wrong.push([r, c]); }); });
+    if (!wrong.length) return { solved: true, say: "🎨 Solved! Your picture matches, square for square." };
+    var f = wrong[0], r0 = f[0], c0 = f[1];
+    var mine = got && got[r0] ? got[r0][c0] : ".";
+    return no("Row " + r0 + ", col " + c0 + " should be " + colorWord(p.target[r0][c0]) + ". Yours is " + colorWord(mine) + "." +
+              (wrong.length > 1 ? " (" + wrong.length + " squares are different.)" : ""), f);
+  }
+  /* The program run with paint() and a blank grid; its picture back as letters. */
+  function gridProgram(code, rows, cols) {
+    var names = {};
+    Object.keys(GRID_COLORS).forEach(function (k) { names[GRID_COLORS[k]] = k; });
+    return [
+      "import json, traceback"].concat(liftImports(code)).concat([
+      "ROWS, COLS = " + rows + ", " + cols,
+      "_NAMES = json.loads(" + JSON.stringify(JSON.stringify(names)) + ")",
+      "_cells = [['.'] * COLS for _ in range(ROWS)]",
+      "_painted = [False]",
+      "def _letter(color):",
+      "    c = str(color).strip()",
+      "    if c.lower() in _NAMES:",
+      "        return _NAMES[c.lower()]",
+      "    if c.upper() in _NAMES.values() or c in ('.', ''):",
+      "        return c.upper() or '.'",
+      "    raise ValueError('“%s” isn\\'t a colour: use ' % c + ', '.join(_NAMES))",
+      "def paint(row, col, color):",
+      "    if not (isinstance(row, int) and 0 <= row < ROWS):",
+      "        raise ValueError('row %r is off the grid: rows go from 0 to %d' % (row, ROWS - 1))",
+      "    if not (isinstance(col, int) and 0 <= col < COLS):",
+      "        raise ValueError('col %r is off the grid: cols go from 0 to %d' % (col, COLS - 1))",
+      "    _cells[row][col] = _letter(color)",
+      "    _painted[0] = True",
+      "_ns = {'__name__': '__main__', 'paint': paint, 'ROWS': ROWS, 'COLS': COLS}",
+      "_err = ''",
+      "try:",
+      "    exec(compile(" + JSON.stringify(code) + ", '<exec>', 'exec'), _ns)",
+      "    _g = _ns.get('grid')",
+      "    if not _painted[0] and isinstance(_g, list) and _g and all(isinstance(r, list) for r in _g):",
+      "        _cells = [[_letter(x) if str(x).strip() else '.' for x in r] for r in _g]",
+      "except SyntaxError as _e:",
+      "    _err = 'Line %s: SyntaxError: %s' % (_e.lineno, _e.msg)",
+      "except Exception as _e:",
+      "    _at = [f.lineno for f in traceback.extract_tb(_e.__traceback__) if f.filename == '<exec>']",
+      "    _err = ('Line %d: ' % _at[-1] if _at else '') + type(_e).__name__ + ': ' + str(_e)",
+      "print('@@PUZZLE-GRID@@' + json.dumps({'cells': _cells, 'error': _err}))"
+    ]).join("\n");
+  }
+  function gridAnswer(r) {
+    var text = (r && r.text) || "", m = /@@PUZZLE-GRID@@(.*)/.exec(text);
+    var printed = text.replace(/@@PUZZLE-GRID@@.*\n?/, "");
+    if (!m) return { cells: null, error: (r && r.error) || "the program couldn't run", printed: printed };
+    try { var d = JSON.parse(m[1]); return { cells: d.cells, error: d.error, printed: printed }; }
+    catch (e) { return { cells: null, error: "the program couldn't run", printed: printed }; }
+  }
+  /* A picture: coloured squares, rows and cols numbered from 0; `want`
+     (the target) outlines the squares that differ from it. */
+  function drawGrid(cells, want) {
+    var rows = cells.length, cols = rows ? cells[0].length : 0;
+    var g = el("div", "puzzle-grid");
+    g.style.setProperty("--grid-cols", cols + 1);
+    g.appendChild(el("span", "puzzle-grid-n", ""));
+    for (var c = 0; c < cols; c++) g.appendChild(el("span", "puzzle-grid-n", String(c)));
+    cells.forEach(function (row, r) {
+      g.appendChild(el("span", "puzzle-grid-n", String(r)));
+      row.forEach(function (k, c) {
+        var sq = el("span", "puzzle-grid-sq" + (k === "." ? " is-empty" : ""));
+        if (k !== ".") sq.style.background = GRID_HEX[k] || "#888";
+        sq.title = "row " + r + ", col " + c + ": " + colorWord(k);
+        if (want && (!want[r] || want[r][c] !== k)) sq.classList.add("is-diff");
+        g.appendChild(sq);
+      });
+    });
+    return g;
   }
 
   function judgeData(p, got, error) {
@@ -1151,7 +1258,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       // match: page|php|sql — make the page (or the query's result) match the target.
       if ((m = /^\s*match:\s*(\S+)\s*$/i.exec(line))) {
         p.match = m[1].toLowerCase();
-        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects, data, output, cases or order, not “" + m[1] + "”.");
+        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects, data, output, cases, order or grid, not “" + m[1] + "”.");
         return;
       }
       if (p.match && (m = /^\s*(setup|target|extra):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
@@ -1194,6 +1301,11 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (p.match) {
       if (groups.length) throw new Error("A match puzzle has a target:, not a board. Put setup:/target: after the code: lines.");
       if (!sections.target || !sections.target.join("").trim()) throw new Error("A match puzzle needs a target: section: target: alone on a line, then the target under it.");
+      if (p.match === "grid") {
+        if (sections.setup || sections.extra) throw new Error("setup: and extra: aren't for a grid puzzle.");
+        p.target = parseGrid(sections.target);
+        return p;
+      }
       if (p.match === "order") {
         if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
         p.target = orderLines(sections.target);
@@ -1523,6 +1635,20 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     // A SQL puzzle: the tables it runs on, the target result, and theirs.
     // An objects puzzle: the target's objects as cards, and theirs beside them once run.
     var mineObjsEl = null;
+    // A grid puzzle: the target picture, and theirs beside it once run.
+    var mineGridEl = null;
+    if (matchKind === "grid") {
+      var tgf = el("figure", "puzzle-fig");
+      tgf.appendChild(drawGrid(p.target, null));
+      tgf.appendChild(el("figcaption", "puzzle-cap", "Target"));
+      boardsEl.appendChild(tgf);
+      mineFig = el("figure", "puzzle-fig puzzle-mine");
+      mineGridEl = el("div");
+      mineFig.appendChild(mineGridEl);
+      mineFig.appendChild(el("figcaption", "puzzle-cap", "Your picture"));
+      mineFig.hidden = true;
+      boardsEl.appendChild(mineFig);
+    }
     // An order puzzle: the lines to use, and the program being built.
     var orderEl = null, orderState = null;
     if (matchKind === "order") {
@@ -1677,7 +1803,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     area.setAttribute("autocapitalize", "off");
     area.setAttribute("autocomplete", "off");
     area.setAttribute("aria-label", "Your program");
-    area.placeholder = matchKind === "cases" ? "def …" : matchKind === "output" ? "print(…)" : matchKind === "data" ? p.target[0].name + " = …" : matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
+    area.placeholder = matchKind === "grid" ? "paint(0, 0, \"red\")" : matchKind === "cases" ? "def …" : matchKind === "output" ? "print(…)" : matchKind === "data" ? p.target[0].name + " = …" : matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
     var saved = load(key);
     area.value = saved !== null ? saved : (p.start.length ? p.start.join("\n") + "\n" : "");
     function fit() { area.rows = Math.max(3, Math.min(14, area.value.split("\n").length + 1)); }
@@ -1755,7 +1881,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       if (mineFig) mineFig.hidden = true;
       if (matchKind === "order") { screen.hidden = true; return matchOrder(run); }
       if (matchKind === "php" && !window.PhpRuntime) { screen.textContent = "PHP can't run on this page: it runs in a PHP lesson's own editor."; return; }
-      if ((matchKind === "sql" || matchKind === "objects" || matchKind === "data" || matchKind === "output" || matchKind === "cases") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
+      if ((matchKind === "sql" || matchKind === "objects" || matchKind === "data" || matchKind === "output" || matchKind === "cases" || matchKind === "grid") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
       if (!isJs && !matchKind && (!S || !(chartKind ? S.chart : robotKind ? S.drive : S.ask))) { screen.textContent = "Python can't run on this page."; return; }
       screen.textContent = matchKind === "page" ? "Drawing your page…" : matchKind === "php" ? "Starting PHP… the first time takes a few seconds."
         : isJs ? "Running…" : "Starting Python… the first time takes a few seconds.";
@@ -1766,6 +1892,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       else if (matchKind === "data") matchData(run);
       else if (matchKind === "output") matchOutput(run);
       else if (matchKind === "cases") matchCases(run);
+      else if (matchKind === "grid") matchGrid(run);
       else if (chartKind) draw(run);
       else if (robotKind) drive(run);
       else { answers = []; prompts = []; notes = []; at = p.robot; next(run); }
@@ -1812,6 +1939,19 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         if (got.result) mineTableEl.appendChild(drawTable(got.result.cols, got.result.rows));
         mineFig.hidden = !got.result;
         verdictSay(judgeTable(p, got.result, got.error));
+      });
+    }
+
+    // ------------------------------------------------ GRID
+    function matchGrid(mine) {
+      window.IDESnippets.run(gridProgram(code, p.target.length, p.target[0].length)).then(function (r) {
+        if (mine !== run) return;
+        var got = gridAnswer(r);
+        output(got.printed, got.error);
+        screen.hidden = !got.printed && !got.error;
+        mineGridEl.textContent = "";
+        if (got.cells) { mineGridEl.appendChild(drawGrid(got.cells, p.target)); mineFig.hidden = false; }
+        verdictSay(judgeGrid(p, got.cells, got.error));
       });
     }
 
@@ -2054,6 +2194,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
            _judgeObjects: judgeObjects, _objectsProgram: objectsProgram, _pyText: pyText,
            _judgeData: judgeData, _dataProgram: dataProgram, _liftImports: liftImports, _judgeOutput: judgeOutput,
            _judgeCases: judgeCases, _casesProgram: casesProgram, _judgeOrder: judgeOrder, _seededShuffle: seededShuffle,
+           _judgeGrid: judgeGrid, _gridProgram: gridProgram,
            _judgePage: judgePage, _sqlProgram: sqlProgram, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
            _judge: judge, _codeLines: codeLines };
 })();

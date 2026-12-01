@@ -2019,6 +2019,13 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .puzzle-order-code { flex: 1 1 auto; white-space: pre; background: none; }
 .puzzle-order-tools { display: flex; gap: 2px; flex: none; }
 .puzzle-order-btn { padding: 0 6px; font-size: 12px; line-height: 1.6; }
+/* A grid puzzle's pictures (puzzle.js drawGrid): squares, rows and cols numbered from 0. */
+.puzzle-grid { display: grid; grid-template-columns: 1.6em repeat(calc(var(--grid-cols) - 1), 30px); grid-auto-rows: 30px; gap: 3px; align-items: center; font-family: var(--mono); font-size: 12px; }
+.puzzle-grid-n { text-align: center; color: var(--muted, inherit); }
+.puzzle-grid-sq { width: 30px; height: 30px; border-radius: 5px; border: 1px solid color-mix(in srgb, var(--text) 25%, transparent); box-sizing: border-box; }
+/* Empty, not black: on a dark theme a filled empty square looked like K. */
+.puzzle-grid-sq.is-empty { background: transparent; border: 1px dashed color-mix(in srgb, var(--text) 35%, transparent); }
+.puzzle-grid-sq.is-diff { outline: 3px solid #d33; outline-offset: 1px; }
 .puzzle-mine-img { display: block; max-width: 300px; width: 100%; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
 .puzzle-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .puzzle-answer { font: inherit; width: 9em; padding: 1px 6px; margin-left: 2px; border: 2px solid var(--accent);

@@ -212,7 +212,7 @@ try {
   // ---------------------------------------------------------- MATCH
   await send("Page.navigate", { url: cfg.base + cfg.match }, S);
   await sleep(500);
-  await until("document.querySelectorAll('.puzzle').length === 10", 15000);
+  await until("document.querySelectorAll('.puzzle').length === 11", 15000);
   const runMatch = async (n, code) => {
     await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[${n}]; w.removeAttribute('data-solved'); var a=w.querySelector('.puzzle-code'); a.value=${JSON.stringify(code)}; a.dispatchEvent(new Event('input')); w.querySelector('.puzzle-say').className='puzzle-say'; w.querySelector('.puzzle-run').click(); return true; })()`);
     await until(`/is-(solved|not)/.test(document.querySelectorAll('.puzzle')[${n}].querySelector('.puzzle-say').className)`, 60000);
@@ -305,7 +305,7 @@ try {
   await shot("16-order");
   await send("Page.reload", {}, S);
   await sleep(800);
-  await until("document.querySelectorAll('.puzzle').length === 10", 15000);
+  await until("document.querySelectorAll('.puzzle').length === 11", 15000);
   od.kept = await ev(`${O9}.querySelectorAll('.puzzle-order-row').length`);
   await ev(`${O9}.querySelector('.puzzle-reset').click(); true`);
   od.over = await ev(`({pool: ${O9}.querySelectorAll('.puzzle-order-line').length, built: ${O9}.querySelectorAll('.puzzle-order-row').length})`);
@@ -314,6 +314,17 @@ try {
   for (const t of ["for i in range(2):", 'print("Hi")', 'print("Bye")']) await add(O10, t);
   await ev(`${O10}.querySelectorAll('.puzzle-order-row')[1].querySelector('[aria-label="More indent"]').click(); true`);
   od.indent.solved = (await check(O10)).solved;
+  // Grid: the eleventh.
+  const gr = mt.grid = {};
+  const G11 = "document.querySelectorAll('.puzzle')[10]";
+  gr.target = await ev(`({squares: ${G11}.querySelectorAll('.puzzle-fig:first-child .puzzle-grid-sq').length, coloured: ${G11}.querySelectorAll('.puzzle-fig:first-child .puzzle-grid-sq:not(.is-empty)').length})`);
+  gr.top = await runMatch(10, 'for col in range(COLS):\n    paint(0, col, "red")\n');
+  gr.topDiff = await ev(`${G11}.querySelectorAll('.puzzle-mine .puzzle-grid-sq.is-diff').length`);
+  gr.off = await runMatch(10, 'paint(2, 0, "red")\n');
+  gr.list = await runMatch(10, 'grid = [["red", "red", "red", "red"], [".", "blue", ".", "blue"]]\n');
+  gr.loops = await runMatch(10, 'for col in range(COLS):\n    paint(0, col, "red")\nfor col in range(1, COLS, 2):\n    paint(1, col, "blue")\n');
+  await ev(`${G11}.scrollIntoView(); true`);
+  await shot("17-grid");
   await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[3]; var a=w.querySelector('.puzzle-code'); a.value='<h1>Menu</h1>'; w.querySelector('.puzzle-run').click(); return 1; })()`);
   await sleep(300);
   mt.phpHere = await ev("document.querySelectorAll('.puzzle')[3].querySelector('.puzzle-screen').textContent");

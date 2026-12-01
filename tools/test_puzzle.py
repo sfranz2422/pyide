@@ -243,6 +243,21 @@ try {
 out.orderBad = []; for (const t of ["match: order\ntarget:\nx = 1", "match: cases\ntarget:\nf() -> 1\nextra:\ny"]) {
   try { P._parse(t); out.orderBad.push(null); } catch (e) { out.orderBad.push(e.message); }
 }
+// GRID: the picture and the judging.
+try {
+  const G = P._parse("match: grid\ntarget:\nR r R\n# a comment\n. B .");
+  out.gridTarget = G.target;
+  out.jg = {
+    ok: P._judgeGrid(G, [["R", "R", "R"], [".", "B", "."]], ""),
+    one: P._judgeGrid(G, [["R", "R", "R"], [".", ".", "."]], ""),
+    many: P._judgeGrid(G, [["R", "G", "R"], [".", "B", "Y"]], ""),
+    small: P._judgeGrid(G, [["R", "R", "R"]], ""),
+    error: P._judgeGrid(G, null, "Line 1: ValueError: row 2 is off the grid")
+  };
+} catch (e) { out.gridTarget = e.message; }
+out.gridBad = []; for (const t of ["match: grid\ntarget:\nR X", "match: grid\ntarget:\nR R\nR", "match: grid\ntarget:\n"]) {
+  try { P._parse(t); out.gridBad.push(null); } catch (e) { out.gridBad.push(e.message); }
+}
 out.askLimits = [];
 for (const t of ["ask: Which way?\nR G G", "ask: Which way?\nR G\n\nR G", "ask:\nR G"]) {
   try { P._parse(t); out.askLimits.push(null); } catch (e) { out.askLimits.push(e.message); }
@@ -408,6 +423,14 @@ check("  nothing yet, a line out of place, the same words at the wrong depth, an
       and "Line 3" in so2("sameWords") and "wrong place" in so2("sameWords") and "isn't part of this program" in so2("extra")
       and "needs 2 more lines" in so2("short") and "Line 2 needs more indent" in so2("more") and "Line 1 needs less indent" in so2("less"),
       [so2(k) for k in ("empty", "place", "sameWords", "extra", "short", "more", "less")])
+check("grid: the picture in letters, any case, a # comment skipped", n.get("gridTarget") == [["R", "R", "R"], [".", "B", "."]], n.get("gridTarget"))
+check("  a letter that isn't a colour, a short row, no rows: refused", n.get("gridBad") and all(n["gridBad"]), n.get("gridBad"))
+jg = n.get("jg") or {}
+sg = lambda k: (jg.get(k) or {}).get("say", "")
+check("  the same picture: solved", (jg.get("ok") or {}).get("solved") is True, jg.get("ok"))
+check("  the first different square said by row and col, with how many differ; a picture too small; an error",
+      "Row 1, col 1 should be blue. Yours is empty." in sg("one") and "(1" not in sg("one") and "Row 0, col 1 should be red. Yours is green. (2 squares are different.)" in sg("many")
+      and "Your grid is 1 row by 3 cols. The target is 2 rows by 3 cols." in sg("small") and "off the grid" in sg("error"), [sg(k) for k in ("one", "many", "small", "error")])
 check("commands: names the only commands allowed (robot. and () optional)", n.get("only") == ["follow", "gems_left"], n.get("only"))
 check("  a command that doesn't exist, or commands: on an ask: puzzle, is refused saying why",
       n.get("badOnly") and all(n["badOnly"]) and "jump" in n["badOnly"][0], n.get("badOnly"))
@@ -610,6 +633,13 @@ for i in range(2):
     print("Hi")
 print("Bye")
 ```
+
+```puzzle
+match: grid
+target:
+R R R R
+. B . B
+```
 """ % (PAGE_T, SQL_SETUP, SQL_SETUP)
 db.add(accounts.Assignment(slug="match", app="pyide", teacher_id=t.id, title="Match", code="",
                            files=json.dumps({"notes.md": MATCH_NOTES})))
@@ -781,6 +811,12 @@ check("  built with the extra line: said; built in order: solved, and what it bu
 check("  what's built is kept over a reload; ↺ Start over puts every line back", od.get("kept") == 5 and od.get("over") == {"pool": 6, "built": 0}, (od.get("kept"), od.get("over")))
 check("  indent: yes — lines come flat, ◀ ▶ set them, and it's solved once they're right",
       (od.get("indent") or {}).get("flat") is True and (od.get("indent") or {}).get("solved") is True, od.get("indent"))
+gr = mt.get("grid") or {}
+check("a grid puzzle: the target drawn as 8 squares, 6 coloured", gr.get("target") == {"squares": 8, "coloured": 6}, gr.get("target"))
+check("  a loop that paints the top row only: the first missing square said, and outlined on theirs",
+      "Row 1, col 1 should be blue. Yours is empty. (2 squares are different.)" in (gr.get("top") or {}).get("say", "") and gr.get("topDiff") == 2, (gr.get("top"), gr.get("topDiff")))
+check("  painting off the grid: said in a sentence", "off the grid: rows go from 0 to 1" in (gr.get("off") or {}).get("say", ""), gr.get("off"))
+check("  two loops (or a 2D list called grid): solved", (gr.get("loops") or {}).get("solved") is True and (gr.get("list") or {}).get("solved") is True, (gr.get("loops"), gr.get("list")))
 check("a PHP puzzle where there's no PHP: says where it runs", "PHP lesson" in (mt.get("phpHere") or ""), mt.get("phpHere"))
 ph = r.get("php") or {}
 check("a PHP puzzle in a PHP lesson's editor: its PHP runs, and the page it makes is matched: solved",
