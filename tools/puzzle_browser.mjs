@@ -212,7 +212,7 @@ try {
   // ---------------------------------------------------------- MATCH
   await send("Page.navigate", { url: cfg.base + cfg.match }, S);
   await sleep(500);
-  await until("document.querySelectorAll('.puzzle').length === 8", 15000);
+  await until("document.querySelectorAll('.puzzle').length === 10", 15000);
   const runMatch = async (n, code) => {
     await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[${n}]; w.removeAttribute('data-solved'); var a=w.querySelector('.puzzle-code'); a.value=${JSON.stringify(code)}; a.dispatchEvent(new Event('input')); w.querySelector('.puzzle-say').className='puzzle-say'; w.querySelector('.puzzle-run').click(); return true; })()`);
     await until(`/is-(solved|not)/.test(document.querySelectorAll('.puzzle')[${n}].querySelector('.puzzle-say').className)`, 60000);
@@ -282,6 +282,38 @@ try {
   cs.right.marks = await ev(MARKS);
   await ev(`${C8}.scrollIntoView(); true`);
   await shot("15-cases");
+  // Order: the ninth (fixed indents, an extra line) and tenth (indent: yes).
+  const od = mt.order = {};
+  const O9 = "document.querySelectorAll('.puzzle')[8]", O10 = "document.querySelectorAll('.puzzle')[9]";
+  const state = (P) => ev(`({pool: ${P}.querySelectorAll('.puzzle-order-line').length, built: ${P}.querySelectorAll('.puzzle-order-row').length, typing: getComputedStyle(${P}.querySelector('.puzzle-code')).display !== 'none'})`);
+  od.start = await state(O9);
+  // Click lines in by their words, in the given order.
+  const add = (P, text) => ev(`(function(){ var b=[...${P}.querySelectorAll('.puzzle-order-line')].find(x => x.textContent.trim() === ${JSON.stringify(text)}); if (!b) return false; b.click(); return true; })()`);
+  const check = async (P) => {
+    await ev(`(function(){ var w=${P}; w.removeAttribute('data-solved'); w.querySelector('.puzzle-say').className='puzzle-say'; w.querySelector('.puzzle-run').click(); return 1; })()`);
+    await until(`/is-(solved|not)/.test(${P}.querySelector('.puzzle-say').className)`, 10000);
+    return ev(`({solved: ${P}.hasAttribute('data-solved'), say: ${P}.querySelector('.puzzle-say').textContent})`);
+  };
+  await add(O9, 'name = input("Name? ")'); await add(O9, 'if name = "Ava":');
+  od.withExtra = await check(O9);
+  await ev(`${O9}.querySelectorAll('.puzzle-order-row')[1].querySelector('[aria-label="Take it out"]').click(); true`);
+  for (const t of ['if name == "Ava":', 'print("Hi, Ava!")', 'else:', 'print("Who are you?")']) await add(O9, t);
+  od.right = await check(O9);
+  await until(`/Hi, Ava!/.test(${O9}.querySelector('.puzzle-screen').textContent)`, 60000);
+  od.ran = await ev(`${O9}.querySelector('.puzzle-screen').textContent`);
+  await ev(`${O9}.scrollIntoView(); true`);
+  await shot("16-order");
+  await send("Page.reload", {}, S);
+  await sleep(800);
+  await until("document.querySelectorAll('.puzzle').length === 10", 15000);
+  od.kept = await ev(`${O9}.querySelectorAll('.puzzle-order-row').length`);
+  await ev(`${O9}.querySelector('.puzzle-reset').click(); true`);
+  od.over = await ev(`({pool: ${O9}.querySelectorAll('.puzzle-order-line').length, built: ${O9}.querySelectorAll('.puzzle-order-row').length})`);
+  // indent: yes
+  od.indent = { flat: await ev(`[...${O10}.querySelectorAll('.puzzle-order-line')].every(b => !/^ /.test(b.textContent))`) };
+  for (const t of ["for i in range(2):", 'print("Hi")', 'print("Bye")']) await add(O10, t);
+  await ev(`${O10}.querySelectorAll('.puzzle-order-row')[1].querySelector('[aria-label="More indent"]').click(); true`);
+  od.indent.solved = (await check(O10)).solved;
   await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[3]; var a=w.querySelector('.puzzle-code'); a.value='<h1>Menu</h1>'; w.querySelector('.puzzle-run').click(); return 1; })()`);
   await sleep(300);
   mt.phpHere = await ev("document.querySelectorAll('.puzzle')[3].querySelector('.puzzle-screen').textContent");

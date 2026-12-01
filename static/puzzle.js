@@ -72,7 +72,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   // JavaScript's names for the same (`lang: js`): robot.isWall("right").
   var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
-  var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases"];
+  var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order"];
 
   /* OBJECTS (`match: objects`; Programming 1's OOP lessons, Nov 2026, the
      teacher: the robot "seems a little strange" for objects). The target is
@@ -488,6 +488,52 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       t.appendChild(tr);
     });
     return t;
+  }
+
+  /* ORDER (`match: order`, a Parsons puzzle; any lesson, Dec 2026): the
+     target is a working program; its lines come shuffled (the same for
+     everyone: seeded by the puzzle's text), with any `extra:` lines that
+     don't belong (`=` for `==`…), and the student builds the program by
+     clicking lines in and moving them — no typing, the gentlest kind. With
+     `indent: yes` the lines come without their indents and ◀ ▶ set them.
+     ▶ Check says the first problem in words, never the answer, and runs
+     what they built so they see what their order does. */
+  function orderLines(lines) {
+    return lines.filter(function (l) { return l.trim(); }).map(function (l) {
+      var sp = (/^ */.exec(l.replace(/\t/g, "    ")) || [""])[0].length;
+      return { text: l.trim(), indent: Math.round(sp / 4) };
+    });
+  }
+  // The same shuffle for everyone (and every visit): seeded by the puzzle.
+  function seededShuffle(list, seed) {
+    var a = list.slice(), x = 0;
+    for (var i = 0; i < seed.length; i++) x = (x * 31 + seed.charCodeAt(i)) | 0;
+    var rnd = function () { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; };
+    for (var k = a.length - 1; k > 0; k--) { var j = Math.floor(rnd() * (k + 1)); var t = a[k]; a[k] = a[j]; a[j] = t; }
+    // Never handed over already in order.
+    if (a.length > 1 && a.every(function (v, n) { return v === list[n]; })) { var f = a.shift(); a.push(f); }
+    return a;
+  }
+  /* What they built ([{text, indent, extra}]) against the target. */
+  function judgeOrder(p, built) {
+    var no = function (say) { return { solved: false, say: say }; };
+    var want = p.target;
+    if (!built.length) return no("Click the lines to build the program, in order.");
+    var bad = built.filter(function (b) { return b.extra; })[0];
+    if (bad) return no("“" + bad.text + "” isn't part of this program: take it out (✕).");
+    for (var i = 0; i < Math.min(built.length, want.length); i++) {
+      // Lines carry their own indents unless `indent: yes`: two with the same
+      // words at different depths swapped are still in the wrong place.
+      if (built[i].text !== want[i].text || (!p.indent && built[i].indent !== want[i].indent))
+        return no("Line " + (i + 1) + ", “" + built[i].text + "”, is in the wrong place.");
+      if (p.indent && built[i].indent !== want[i].indent)
+        return no("Line " + (i + 1) + " needs " + (built[i].indent < want[i].indent ? "more indent: it belongs inside the line above it" : "less indent: it doesn't belong inside the line above it") + " (◀ ▶).");
+    }
+    if (built.length < want.length) return no("Your program needs " + (want.length - built.length) + " more line" + (want.length - built.length === 1 ? "" : "s") + ".");
+    return { solved: true, say: "🧩 Solved! Every line is in its place." };
+  }
+  function orderCode(built, p) {
+    return built.map(function (b) { return new Array(b.indent + 1).join("    ") + b.text; }).join("\n") + "\n";
   }
 
   function judgeData(p, got, error) {
@@ -1098,17 +1144,19 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
          and every line after it, as it is, until the next one or the end.
          So they come last, after the `code:` lines. */
       if (section) {
-        if ((m = /^\s*(setup|target):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = sections[section] || []; return; }
+        if ((m = /^\s*(setup|target|extra):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = sections[section] || []; return; }
         sections[section].push(line);
         return;
       }
       // match: page|php|sql — make the page (or the query's result) match the target.
       if ((m = /^\s*match:\s*(\S+)\s*$/i.exec(line))) {
         p.match = m[1].toLowerCase();
-        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects, data, output or cases, not “" + m[1] + "”.");
+        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects, data, output, cases or order, not “" + m[1] + "”.");
         return;
       }
-      if (p.match && (m = /^\s*(setup|target):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
+      if (p.match && (m = /^\s*(setup|target|extra):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
+      // indent: yes — an order puzzle's lines come without their indents, to be set.
+      if (p.match && /^\s*indent:\s*yes\s*$/i.test(line)) { p.indent = true; return; }
       if (p.match && /^\s*order:\s*any\s*$/i.test(line)) { p.anyOrder = true; return; }
       // input: Ava, 3 — what an output puzzle's input() calls are answered, in turn.
       if (p.match && (m = /^\s*input:\s*(.*)$/i.exec(line))) { p.inputs = answersOf(m[1]); return; }
@@ -1146,6 +1194,14 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (p.match) {
       if (groups.length) throw new Error("A match puzzle has a target:, not a board. Put setup:/target: after the code: lines.");
       if (!sections.target || !sections.target.join("").trim()) throw new Error("A match puzzle needs a target: section: target: alone on a line, then the target under it.");
+      if (p.match === "order") {
+        if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
+        p.target = orderLines(sections.target);
+        p.extra = orderLines(sections.extra || []);
+        if (p.target.length < 2) throw new Error("An order puzzle's target: is the program, at least two lines.");
+        return p;
+      }
+      if (sections.extra) throw new Error("extra: is for an order puzzle (match: order).");
       if (p.match === "cases") {
         if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
         if (p.inputs) throw new Error("A cases puzzle gives each row its own answers (input 95 -> prints …), not an input: line.");
@@ -1467,6 +1523,70 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     // A SQL puzzle: the tables it runs on, the target result, and theirs.
     // An objects puzzle: the target's objects as cards, and theirs beside them once run.
     var mineObjsEl = null;
+    // An order puzzle: the lines to use, and the program being built.
+    var orderEl = null, orderState = null;
+    if (matchKind === "order") {
+      var all = p.target.map(function (t, i) { return { id: "t" + i, text: t.text, indent: t.indent, extra: false }; })
+        .concat(p.extra.map(function (t, i) { return { id: "x" + i, text: t.text, indent: t.indent, extra: true }; }));
+      var byId = {};
+      all.forEach(function (x) { byId[x.id] = x; });
+      var start0 = seededShuffle(all.map(function (x) { return x.id; }), String(source));
+      orderState = { pool: start0.slice(), built: [] };
+      try {
+        var keptOrder = JSON.parse(load(key + ":order") || "null");
+        if (keptOrder && keptOrder.pool && keptOrder.built &&
+            keptOrder.pool.concat(keptOrder.built.map(function (b) { return b.id; })).sort().join() === start0.slice().sort().join()) orderState = keptOrder;
+      } catch (e) { /* a fresh start */ }
+      orderEl = el("div", "puzzle-order");
+      var poolCol = el("div", "puzzle-order-col"), builtCol = el("div", "puzzle-order-col");
+      poolCol.appendChild(el("div", "puzzle-order-head", "Lines to use"));
+      builtCol.appendChild(el("div", "puzzle-order-head", "Your program"));
+      var poolList = el("div", "puzzle-order-list"), builtList = el("div", "puzzle-order-list puzzle-order-built");
+      poolCol.appendChild(poolList); builtCol.appendChild(builtList);
+      orderEl.appendChild(poolCol); orderEl.appendChild(builtCol);
+      var saveOrder = function () { keep(key + ":order", JSON.stringify(orderState)); };
+      var btn = function (label, title, fn) {
+        var b = el("button", "btn puzzle-order-btn", label); b.type = "button"; b.title = title; b.setAttribute("aria-label", title);
+        b.addEventListener("click", function (e) { e.stopPropagation(); fn(); drawOrder(); saveOrder(); });
+        return b;
+      };
+      var drawOrder = function () {
+        poolList.textContent = ""; builtList.textContent = "";
+        orderState.pool.forEach(function (id, n) {
+          var x = byId[id], line = el("button", "puzzle-order-line", p.indent ? x.text : new Array(x.indent + 1).join("    ") + x.text);
+          line.type = "button";
+          line.title = "Add this line to your program";
+          line.addEventListener("click", function () {
+            orderState.pool.splice(n, 1);
+            orderState.built.push({ id: id, indent: p.indent ? 0 : x.indent });
+            drawOrder(); saveOrder();
+          });
+          poolList.appendChild(line);
+        });
+        if (!orderState.pool.length) poolList.appendChild(el("p", "dim small", "Every line is used."));
+        orderState.built.forEach(function (b, n) {
+          var x = byId[b.id], row = el("div", "puzzle-order-row");
+          var code = el("code", "puzzle-order-code", x.text);
+          code.style.paddingLeft = (b.indent * 1.6) + "em";
+          row.appendChild(el("span", "puzzle-out-n", String(n + 1)));
+          row.appendChild(code);
+          var tools = el("span", "puzzle-order-tools");
+          tools.appendChild(btn("▲", "Move up", function () { if (n > 0) { var t = orderState.built[n - 1]; orderState.built[n - 1] = b; orderState.built[n] = t; } }));
+          tools.appendChild(btn("▼", "Move down", function () { if (n < orderState.built.length - 1) { var t = orderState.built[n + 1]; orderState.built[n + 1] = b; orderState.built[n] = t; } }));
+          if (p.indent) {
+            tools.appendChild(btn("◀", "Less indent", function () { if (b.indent > 0) b.indent--; }));
+            tools.appendChild(btn("▶", "More indent", function () { if (b.indent < 6) b.indent++; }));
+          }
+          tools.appendChild(btn("✕", "Take it out", function () { orderState.built.splice(n, 1); orderState.pool.push(b.id); }));
+          row.appendChild(tools);
+          builtList.appendChild(row);
+        });
+        if (!orderState.built.length) builtList.appendChild(el("p", "dim small", "Click a line in “Lines to use” to start."));
+      };
+      drawOrder();
+      orderEl._built = function () { return orderState.built.map(function (b) { var x = byId[b.id]; return { text: x.text, indent: b.indent, extra: x.extra }; }); };
+      orderEl._reset = function () { orderState = { pool: start0.slice(), built: [] }; saveOrder(); drawOrder(); };
+    }
     // A cases puzzle: one table, its Yours and ✓/✗ filled in by each run.
     var casesEl = null;
     if (matchKind === "cases") {
@@ -1600,6 +1720,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     var said = el("p", "puzzle-say");
     said.setAttribute("aria-live", "polite");
     var done = el("p", "puzzle-done", wrap.hasAttribute("data-solved") ? "💎 Solved!" : "");
+    if (orderEl) { side.appendChild(orderEl); area.hidden = true; go.textContent = "▶ Check"; }
     side.appendChild(area);
     side.appendChild(bar);
     side.appendChild(screen);
@@ -1632,11 +1753,13 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       screen.hidden = false;
       var S = window.IDESnippets;
       if (mineFig) mineFig.hidden = true;
+      if (matchKind === "order") { screen.hidden = true; return matchOrder(run); }
       if (matchKind === "php" && !window.PhpRuntime) { screen.textContent = "PHP can't run on this page: it runs in a PHP lesson's own editor."; return; }
       if ((matchKind === "sql" || matchKind === "objects" || matchKind === "data" || matchKind === "output" || matchKind === "cases") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
       if (!isJs && !matchKind && (!S || !(chartKind ? S.chart : robotKind ? S.drive : S.ask))) { screen.textContent = "Python can't run on this page."; return; }
       screen.textContent = matchKind === "page" ? "Drawing your page…" : matchKind === "php" ? "Starting PHP… the first time takes a few seconds."
         : isJs ? "Running…" : "Starting Python… the first time takes a few seconds.";
+      if (matchKind === "order") return matchOrder(run);
       if (matchKind === "page" || matchKind === "php") matchPage(run);
       else if (matchKind === "sql") matchSql(run);
       else if (matchKind === "objects") matchObjects(run);
@@ -1689,6 +1812,22 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         if (got.result) mineTableEl.appendChild(drawTable(got.result.cols, got.result.rows));
         mineFig.hidden = !got.result;
         verdictSay(judgeTable(p, got.result, got.error));
+      });
+    }
+
+    // ------------------------------------------------ ORDER
+    /* Judged on the order (no Python needed); then, where Python is, what
+       they built is run (input: answering) so they see what it does. */
+    function matchOrder(mine) {
+      var built = orderEl._built(), v = judgeOrder(p, built);
+      verdictSay(v);
+      var S = window.IDESnippets;
+      if (!built.length || built.some(function (b) { return b.extra; }) || !S || !S.run) return;
+      screen.hidden = false;
+      screen.textContent = "Running what you built…";
+      S.run(orderCode(built, p), p.inputs || null).then(function (r) {
+        if (mine !== run) return;
+        output(r.text, (r.error || "").replace(/asked for more answers than this check gives/, "asked more questions than this puzzle answers"));
       });
     }
 
@@ -1882,7 +2021,9 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
     go.addEventListener("click", start);
     if (chartKind || matchKind) reset.textContent = "↺ Clear";
+    if (orderEl) reset.textContent = "↺ Start over";
     reset.addEventListener("click", function () {
+      if (orderEl) orderEl._reset();
       if (mineFig) mineFig.hidden = true;
       run++;
       at = p.robot;
@@ -1912,7 +2053,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   return { renderBlocks: renderBlocks, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
            _judgeObjects: judgeObjects, _objectsProgram: objectsProgram, _pyText: pyText,
            _judgeData: judgeData, _dataProgram: dataProgram, _liftImports: liftImports, _judgeOutput: judgeOutput,
-           _judgeCases: judgeCases, _casesProgram: casesProgram,
+           _judgeCases: judgeCases, _casesProgram: casesProgram, _judgeOrder: judgeOrder, _seededShuffle: seededShuffle,
            _judgePage: judgePage, _sqlProgram: sqlProgram, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
            _judge: judge, _codeLines: codeLines };
 })();

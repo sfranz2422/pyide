@@ -220,6 +220,29 @@ try {
 out.casesBad = []; for (const t of ["match: cases\ntarget:\ngrade(95)", "match: cases\ntarget:\n# nothing", "match: cases\ninput: 3\ntarget:\ninput 3 -> prints x"]) {
   try { P._parse(t); out.casesBad.push(null); } catch (e) { out.casesBad.push(e.message); }
 }
+// ORDER: the lines, the shuffle, and the judging.
+try {
+  const R = P._parse('match: order\ninput: Ava\ntarget:\nname = input("Name? ")\nif name == "Ava":\n    print("Hi, Ava!")\nprint("Hi, Ava!")\nextra:\nif name = "Ava":');
+  out.orderParse = { target: R.target, extra: R.extra, inputs: R.inputs };
+  const T = R.target.map(t => Object.assign({ extra: false }, t));
+  const I = P._parse('match: order\nindent: yes\ntarget:\nfor i in range(2):\n    print("Hi")');
+  out.jor = {
+    ok: P._judgeOrder(R, T),
+    empty: P._judgeOrder(R, []),
+    place: P._judgeOrder(R, [T[0], T[2], T[1], T[3]]),
+    sameWords: P._judgeOrder(R, [T[0], T[1], T[3], T[2]]),
+    extra: P._judgeOrder(R, [T[0], { text: 'if name = "Ava":', indent: 0, extra: true }]),
+    short: P._judgeOrder(R, T.slice(0, 2)),
+    more: P._judgeOrder(I, [{ text: "for i in range(2):", indent: 0 }, { text: 'print("Hi")', indent: 0 }]),
+    less: P._judgeOrder(I, [{ text: "for i in range(2):", indent: 1 }, { text: 'print("Hi")', indent: 1 }]),
+    indentOk: P._judgeOrder(I, [{ text: "for i in range(2):", indent: 0 }, { text: 'print("Hi")', indent: 1 }])
+  };
+  out.shuffle = { same: JSON.stringify(P._seededShuffle(["a", "b", "c", "d"], "s1")) === JSON.stringify(P._seededShuffle(["a", "b", "c", "d"], "s1")),
+                  never: P._seededShuffle(["a", "b"], "x").join("") !== "ab" && P._seededShuffle(["a", "b"], "y").join("") !== "ab" };
+} catch (e) { out.orderParse = e.message; }
+out.orderBad = []; for (const t of ["match: order\ntarget:\nx = 1", "match: cases\ntarget:\nf() -> 1\nextra:\ny"]) {
+  try { P._parse(t); out.orderBad.push(null); } catch (e) { out.orderBad.push(e.message); }
+}
 out.askLimits = [];
 for (const t of ["ask: Which way?\nR G G", "ask: Which way?\nR G\n\nR G", "ask:\nR G"]) {
   try { P._parse(t); out.askLimits.push(null); } catch (e) { out.askLimits.push(e.message); }
@@ -372,6 +395,19 @@ check("  the first wrong case said for its kind, with how many are right",
       and "With input 95, yes, your program printed “Try again”. It should print “You passed!”" in sc("prog")
       and "your program stopped with an error: Line 2: ValueError" in sc("progErr") and "SyntaxError" in sc("whole"),
       [sc(k) for k in ("wrong", "nofn", "printed", "prog", "progErr", "whole")])
+check("order: the program's lines with their indents, extra: lines, input:",
+      n.get("orderParse") == {"target": [{"text": 'name = input("Name? ")', "indent": 0}, {"text": 'if name == "Ava":', "indent": 0},
+        {"text": 'print("Hi, Ava!")', "indent": 1}, {"text": 'print("Hi, Ava!")', "indent": 0}], "extra": [{"text": 'if name = "Ava":', "indent": 0}], "inputs": ["Ava"]}, n.get("orderParse"))
+check("  one line, or extra: on another kind: refused", n.get("orderBad") and all(n["orderBad"]), n.get("orderBad"))
+check("  the shuffle is the same every time, and never hands it over in order", (n.get("shuffle") or {}) == {"same": True, "never": True}, n.get("shuffle"))
+jr = n.get("jor") or {}
+so2 = lambda k: (jr.get(k) or {}).get("say", "")
+check("  in order: solved; with indent: yes, set right: solved", (jr.get("ok") or {}).get("solved") is True and (jr.get("indentOk") or {}).get("solved") is True, (jr.get("ok"), jr.get("indentOk")))
+check("  nothing yet, a line out of place, the same words at the wrong depth, an extra line, too few, more/less indent: each said, never the answer",
+      "Click the lines" in so2("empty") and "Line 2, “print(\"Hi, Ava!\")”, is in the wrong place" in so2("place")
+      and "Line 3" in so2("sameWords") and "wrong place" in so2("sameWords") and "isn't part of this program" in so2("extra")
+      and "needs 2 more lines" in so2("short") and "Line 2 needs more indent" in so2("more") and "Line 1 needs less indent" in so2("less"),
+      [so2(k) for k in ("empty", "place", "sameWords", "extra", "short", "more", "less")])
 check("commands: names the only commands allowed (robot. and () optional)", n.get("only") == ["follow", "gems_left"], n.get("only"))
 check("  a command that doesn't exist, or commands: on an ask: puzzle, is refused saying why",
       n.get("badOnly") and all(n["badOnly"]) and "jump" in n["badOnly"][0], n.get("badOnly"))
@@ -552,6 +588,28 @@ input 70 -> prints only You passed!
 input 100 -> prints only Perfect 100
 input " 95  " -> prints You passed!
 ```
+
+```puzzle
+match: order
+input: Ava
+target:
+name = input("Name? ")
+if name == "Ava":
+    print("Hi, Ava!")
+else:
+    print("Who are you?")
+extra:
+if name = "Ava":
+```
+
+```puzzle
+match: order
+indent: yes
+target:
+for i in range(2):
+    print("Hi")
+print("Bye")
+```
 """ % (PAGE_T, SQL_SETUP, SQL_SETUP)
 db.add(accounts.Assignment(slug="match", app="pyide", teacher_id=t.id, title="Match", code="",
                            files=json.dumps({"notes.md": MATCH_NOTES})))
@@ -714,6 +772,15 @@ check("  a whole-program row with its answer, and the function rows, in one prog
 check("  prints only: a line that ENDS with the answer (Perfect 100, answering 100) is printed output, not the question", cs.get("right", {}).get("marks", "").endswith("✓"), cs.get("right"))
 check("  prints only: the other branch printing too is ✗, and said", cs.get("both", {}).get("marks", "")[6:7] == "✗"
       and "With input 70, your program printed “You passed! / Try again”. It should print only “You passed!”." in (cs.get("both") or {}).get("say", ""), cs.get("both"))
+od = mt.get("order") or {}
+check("an order puzzle: every line, extra included, to use; nothing built; no box to type in",
+      od.get("start") == {"pool": 6, "built": 0, "typing": False}, od.get("start"))
+check("  built with the extra line: said; built in order: solved, and what it built is run (input: answering)",
+      "isn't part of this program" in (od.get("withExtra") or {}).get("say", "") and (od.get("right") or {}).get("solved") is True
+      and "Hi, Ava!" in (od.get("ran") or ""), (od.get("withExtra"), od.get("right"), od.get("ran")))
+check("  what's built is kept over a reload; ↺ Start over puts every line back", od.get("kept") == 5 and od.get("over") == {"pool": 6, "built": 0}, (od.get("kept"), od.get("over")))
+check("  indent: yes — lines come flat, ◀ ▶ set them, and it's solved once they're right",
+      (od.get("indent") or {}).get("flat") is True and (od.get("indent") or {}).get("solved") is True, od.get("indent"))
 check("a PHP puzzle where there's no PHP: says where it runs", "PHP lesson" in (mt.get("phpHere") or ""), mt.get("phpHere"))
 ph = r.get("php") or {}
 check("a PHP puzzle in a PHP lesson's editor: its PHP runs, and the page it makes is matched: solved",

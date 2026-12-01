@@ -2005,6 +2005,20 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .puzzle-cases tr.is-pass td { background: color-mix(in srgb, #2da44e 18%, transparent); }
 .puzzle-cases tr.is-fail td { background: color-mix(in srgb, #d33 14%, transparent); }
 .puzzle-case-mark { text-align: center; font-weight: 700; }
+/* An order puzzle (puzzle.js, match: order): the lines to use beside the program being built. */
+/* No box to type in: .try-code's display: block would show it despite [hidden]. */
+.puzzle-code[hidden] { display: none; }
+.puzzle-order { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+.puzzle-order-col { flex: 1 1 240px; min-width: 0; }
+.puzzle-order-head { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+.puzzle-order-list { display: flex; flex-direction: column; gap: 4px; min-height: 40px; border: 2px dashed var(--line); border-radius: 10px; padding: 6px; }
+.puzzle-order-built { border-style: solid; background: var(--bg); }
+.puzzle-order-line { text-align: left; font-family: var(--mono); font-size: 14px; white-space: pre; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-panel); color: var(--text); cursor: pointer; }
+.puzzle-order-line:hover { border-color: var(--accent); }
+.puzzle-order-row { display: flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 14px; }
+.puzzle-order-code { flex: 1 1 auto; white-space: pre; background: none; }
+.puzzle-order-tools { display: flex; gap: 2px; flex: none; }
+.puzzle-order-btn { padding: 0 6px; font-size: 12px; line-height: 1.6; }
 .puzzle-mine-img { display: block; max-width: 300px; width: 100%; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
 .puzzle-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .puzzle-answer { font: inherit; width: 9em; padding: 1px 6px; margin-left: 2px; border: 2px solid var(--accent);
