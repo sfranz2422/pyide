@@ -131,6 +131,28 @@ out.jt = {
   none: P._judgeTable(T, null, ""),
   error: P._judgeTable(T, null, "no such column: nme")
 };
+// OBJECTS: the target as Python writes an object, and the judging.
+try {
+  const O = P._parse('match: objects\ntarget:\nrex = Pet(name="Rex, Jr", energy=6, w=2.5, good=True, owner=None)\n# a comment\nmia = Cat()');
+  out.objTarget = O.target;
+  const pet = (attrs, name, cls) => ({ name: name || "rex", cls: cls || "Pet", attrs });
+  const all = { name: "Rex, Jr", energy: { int: 6 }, w: 2.5, good: true, owner: null };
+  const mia = pet({}, "mia", "Cat");
+  out.jo = {
+    ok: P._judgeObjects(O, [pet(all), mia], ""),
+    floatSix: P._judgeObjects(O, [pet(Object.assign({}, all, { energy: 6.0 })), mia], ""),
+    missing: P._judgeObjects(O, [pet(all)], ""),
+    cls: P._judgeObjects(O, [pet(all, "rex", "Dog"), mia], ""),
+    noAttr: P._judgeObjects(O, [pet({ name: "Rex, Jr" }), mia], ""),
+    value: P._judgeObjects(O, [pet(Object.assign({}, all, { energy: { int: 10 } })), mia], ""),
+    str: P._judgeObjects(O, [pet(Object.assign({}, all, { good: "True" })), mia], ""),
+    extra: P._judgeObjects(O, [pet(Object.assign({ hunger: { int: 1 } }, all)), mia], ""),
+    error: P._judgeObjects(O, [], "Line 3: NameError: name 'Pet' is not defined")
+  };
+} catch (e) { out.objTarget = e.message; }
+out.objBad = []; for (const t of ["match: objects\ntarget:\nrex Pet(name=1)", "match: objects\ntarget:\nrex = Pet(name)", "match: objects\ntarget:\nrex = Pet(n=[1])", "match: objects\ntarget:\n# only a comment"]) {
+  try { P._parse(t); out.objBad.push(null); } catch (e) { out.objBad.push(e.message); }
+}
 out.askLimits = [];
 for (const t of ["ask: Which way?\nR G G", "ask: Which way?\nR G\n\nR G", "ask:\nR G"]) {
   try { P._parse(t); out.askLimits.push(null); } catch (e) { out.askLimits.push(e.message); }
@@ -221,6 +243,20 @@ check("  the right rows in another order: ORDER BY", "ORDER BY" in st("order"), 
 check("  a wrong cell, a wrong column name, no SELECT, an error: each said",
       "Row 2 is B | 3" in st("cell") and "“title”" in st("col") and "didn't SELECT" in st("none") and "no such column" in st("error"),
       [st(k) for k in ("cell", "col", "none", "error")])
+check("objects: the target written as Python writes objects — strings (commas inside too), ints, floats, True, None; a # comment skipped",
+      n.get("objTarget") == [{"name": "rex", "cls": "Pet", "attrs": [{"name": "name", "value": "Rex, Jr"}, {"name": "energy", "value": {"int": 6}},
+        {"name": "w", "value": 2.5}, {"name": "good", "value": True}, {"name": "owner", "value": None}]}, {"name": "mia", "cls": "Cat", "attrs": []}], n.get("objTarget"))
+check("  a line that isn't name = Class(…), an attribute without =value, a value it can't hold, no objects: each refused",
+      n.get("objBad") and all(n["objBad"]), n.get("objBad"))
+jo = n.get("jo") or {}
+so = lambda k: (jo.get(k) or {}).get("say", "")
+check("  every object, its class and exactly its attributes: solved (6.0 is 6, as Python says)",
+      (jo.get("ok") or {}).get("solved") is True and (jo.get("floatSix") or {}).get("solved") is True, (jo.get("ok"), jo.get("floatSix")))
+check("  a missing object, a wrong class, a missing attribute, a wrong value, the string \"True\" for True, an extra attribute, an error: each said",
+      "no object called mia" in so("missing") and "is a Dog object" in so("cls") and "rex has no energy" in so("noAttr")
+      and "rex.energy is 10. In the target it's 6." in so("value") and 'rex.good is "True". In the target it\'s True.' in so("str")
+      and "rex has hunger" in so("extra") and "NameError" in so("error"),
+      [so(k) for k in ("missing", "cls", "noAttr", "value", "str", "extra", "error")])
 check("commands: names the only commands allowed (robot. and () optional)", n.get("only") == ["follow", "gems_left"], n.get("only"))
 check("  a command that doesn't exist, or commands: on an ask: puzzle, is refused saying why",
       n.get("badOnly") and all(n["badOnly"]) and "jump" in n["badOnly"][0], n.get("badOnly"))
@@ -243,7 +279,7 @@ try:
     help_bad = json.loads(hr.stdout.strip())
 except ValueError:
     help_bad = [hr.stderr[-300:]]
-check("the help page's puzzle examples (seven) can all be drawn", len(HELP) == 7 and not any(help_bad), (len(HELP), help_bad))
+check("the help page's puzzle examples (eight) can all be drawn", len(HELP) == 8 and not any(help_bad), (len(HELP), help_bad))
 
 
 def find_chrome():
@@ -352,6 +388,17 @@ Pretzel | 2
 match: php
 target:
 <h1>Menu</h1>
+```
+
+```puzzle
+match: objects
+code: class Pet:
+code:     def __init__(self, name):
+code:         self.name = name
+code:         self.energy = 10
+target:
+rex = Pet(name="Rex", energy=6)
+tom = Pet(name="Tom", energy=10)
 ```
 """ % (PAGE_T, SQL_SETUP, SQL_SETUP)
 db.add(accounts.Assignment(slug="match", app="pyide", teacher_id=t.id, title="Match", code="",
@@ -482,6 +529,15 @@ check("  the right query, ORDER BY and all, after a SELECT that isn't (the LAST 
 check("  no ORDER BY: the right rows, in the wrong order, said", "ORDER BY" in (sq.get("unordered") or {}).get("say", ""), sq.get("unordered"))
 check("  a typo: SQLite's words", "no such column" in (sq.get("typo") or {}).get("say", ""), sq.get("typo"))
 check("  order: any — any order is right", (sq.get("anyOrder") or {}).get("solved") is True, sq.get("anyOrder"))
+ob = mt.get("objects") or {}
+check("an objects puzzle: the target drawn as cards (variable : Class, an attribute a row)",
+      ob.get("targetCards") == ["rex : Pet", "tom : Pet"], ob.get("targetCards"))
+check("  rex made, its energy not changed yet (tom not made): the first difference said, in the target's order; the row marked",
+      "rex.energy is 10. In the target it's 6." in (ob.get("short") or {}).get("say", "")
+      and (ob.get("short") or {}).get("diffRows") == ["energy"], ob.get("short"))
+check("  both made, one attribute changed: solved, what the program printed shown too",
+      (ob.get("right") or {}).get("solved") is True and "made two" in (ob.get("right") or {}).get("screen", ""), ob.get("right"))
+check("  an error: its line and Python's words", "Line 6: NameError" in (ob.get("error") or {}).get("say", ""), ob.get("error"))
 check("a PHP puzzle where there's no PHP: says where it runs", "PHP lesson" in (mt.get("phpHere") or ""), mt.get("phpHere"))
 ph = r.get("php") or {}
 check("a PHP puzzle in a PHP lesson's editor: its PHP runs, and the page it makes is matched: solved",

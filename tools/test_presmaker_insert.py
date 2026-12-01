@@ -112,8 +112,8 @@ else:
     check("  and shows what it printed under the box", "hello" in (r.get("previewOut") or ""), r.get("previewOut"))
     check("a ```puzzle is drawn in the preview as its board, and runs: solved there",
           r.get("puzzleDrawn") is True and "Solved" in (r.get("puzzleSolved") or ""), (r.get("puzzleDrawn"), r.get("puzzleSolved")))
-    check("Insert's puzzles in a Python tutorial: robot, robot by input(), chart — never SQL, PHP or a page",
-          r.get("puzzleMenu") == ["puzzle-robot", "puzzle-ask", "puzzle-chart"], r.get("puzzleMenu"))
+    check("Insert's puzzles in a Python tutorial: robot, robot by input(), chart, objects — never SQL, PHP or a page",
+          r.get("puzzleMenu") == ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects"], r.get("puzzleMenu"))
     pi = r.get("puzzleInserted") or {}
     check("  one inserted is a whole v16 puzzle slide, and the preview draws it",
           "## 🤖 Puzzle" in (pi.get("text") or "") and "```puzzle" in (pi.get("text") or "") and pi.get("drawn") is True, pi)

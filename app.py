@@ -10652,6 +10652,12 @@ NOTES_EXTRAS = [
      "match: php is the same, with their PHP's page matched (in a PHP lesson's editor). Put any "
      "code: lines before target:.",
      "```puzzle\nmatch: page\ncode: <h1>Menu</h1>\ntarget:\n<h1 style=\"color: firebrick\">Menu</h1>\n<ul><li>Tea</li><li>Cake</li></ul>\n```"),
+    ("puzzle-objects", "Objects to match",
+     "match: objects, then target: and the objects the program must leave, written as Python writes "
+     "them: rex = Pet(name=\"Rex\", energy=6). Each is drawn as a card; students write the class and "
+     "make the objects (code: lines can give them the class) until their cards match.",
+     "```puzzle\nmatch: objects\ncode: class Pet:\ncode:     def __init__(self, name):\ncode:         self.name = name\n"
+     "code:         self.energy = 10\ncode:\ntarget:\nrex = Pet(name=\"Rex\", energy=6)\n```"),
     ("puzzle-sql", "A query result to match",
      "match: sql, then setup: with the tables, then target: with the result, a row a line. Students "
      "see the tables and write the query whose result matches; order: any if the order doesn't matter.",

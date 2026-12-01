@@ -212,7 +212,7 @@ try {
   // ---------------------------------------------------------- MATCH
   await send("Page.navigate", { url: cfg.base + cfg.match }, S);
   await sleep(500);
-  await until("document.querySelectorAll('.puzzle').length === 4", 15000);
+  await until("document.querySelectorAll('.puzzle').length === 5", 15000);
   const runMatch = async (n, code) => {
     await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[${n}]; w.removeAttribute('data-solved'); var a=w.querySelector('.puzzle-code'); a.value=${JSON.stringify(code)}; a.dispatchEvent(new Event('input')); w.querySelector('.puzzle-say').className='puzzle-say'; w.querySelector('.puzzle-run').click(); return true; })()`);
     await until(`/is-(solved|not)/.test(document.querySelectorAll('.puzzle')[${n}].querySelector('.puzzle-say').className)`, 60000);
@@ -236,6 +236,17 @@ try {
   await ev(`document.querySelectorAll('.puzzle')[1].scrollIntoView(); true`);
   await shot("10-match-sql");
   mt.sql.anyOrder = await runMatch(2, "SELECT name, price FROM snacks WHERE price < 4 ORDER BY name DESC;");
+  // Objects: the fifth.
+  const PET = "class Pet:\n    def __init__(self, name):\n        self.name = name\n        self.energy = 10\n";
+  const ob = mt.objects = {};
+  ob.targetCards = await ev("[...document.querySelectorAll('.puzzle')[4].querySelectorAll('.puzzle-fig:first-child .puzzle-obj-head')].map(h => h.textContent)");
+  ob.short = await runMatch(4, PET + 'rex = Pet("Rex")\n');
+  ob.short.diffRows = await ev("[...document.querySelectorAll('.puzzle')[4].querySelectorAll('.puzzle-mine .puzzle-obj-row.is-diff .puzzle-obj-attr')].map(e => e.textContent)");
+  ob.error = await runMatch(4, PET + 'rex = Pet("Rex")\nrex.energy = rexx.energy - 4\n');
+  ob.right = await runMatch(4, PET + 'rex = Pet("Rex")\nrex.energy = rex.energy - 4\ntom = Pet("Tom")\nprint("made two")\n');
+  ob.right.screen = await ev("document.querySelectorAll('.puzzle')[4].querySelector('.puzzle-screen').textContent");
+  await ev(`document.querySelectorAll('.puzzle')[4].scrollIntoView(); true`);
+  await shot("12-objects");
   await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[3]; var a=w.querySelector('.puzzle-code'); a.value='<h1>Menu</h1>'; w.querySelector('.puzzle-run').click(); return 1; })()`);
   await sleep(300);
   mt.phpHere = await ev("document.querySelectorAll('.puzzle')[3].querySelector('.puzzle-screen').textContent");
