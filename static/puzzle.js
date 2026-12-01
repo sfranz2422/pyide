@@ -328,7 +328,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
          answers aside) — an if statement's other branch printing too is
          wrong, and plain `prints` can't see it. */
       if ((m = /^input\s+(.*?)\s*->\s*prints\s+(only\s+)?(.*)$/i.exec(t)))
-        rows.push({ kind: "program", inputs: m[1].split(",").map(function (a) { return a.trim(); }), prints: m[3].trim(), only: !!m[2] });
+        rows.push({ kind: "program", inputs: answersOf(m[1]), prints: m[3].trim(), only: !!m[2] });
       else if ((m = /^(.+?)\s*->\s*prints\s+(only\s+)?(.*)$/.exec(t))) rows.push({ kind: "callprint", call: m[1].trim(), prints: m[3].trim(), only: !!m[2] });
       else if ((m = /^(.+?)\s*->\s*(.+)$/.exec(t))) rows.push({ kind: "call", call: m[1].trim(), want: m[2].trim() });
       else throw new Error("“" + t + "” in target: is a case: grade(95) -> \"A\", greet(\"Ava\") -> prints Hello, or input 95 -> prints You passed!");
@@ -336,7 +336,17 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (!rows.length) throw new Error("A cases puzzle's target: has at least one case: grade(95) -> \"A\".");
     return rows;
   }
-  function caseText(r) { return r.kind === "program" ? "input " + r.inputs.join(", ") : r.call; }
+  /* Answers to input(), split at the commas: "  YES " in quotes keeps its
+     spaces, so a case can check .strip() (Dec 2026: every answer was trimmed,
+     and no puzzle could). Unquoted answers are trimmed, as before. */
+  function answersOf(text) {
+    return splitArgs(String(text)).map(function (a) {
+      var t = a.trim(), m = /^"((?:[^"\\]|\\.)*)"$/.exec(t) || /^'((?:[^'\\]|\\.)*)'$/.exec(t);
+      return m ? m[1].replace(/\\(.)/g, "$1") : t;
+    });
+  }
+  function shownAnswer(a) { return /^\s|\s$/.test(a) || a === "" ? JSON.stringify(a) : a; }
+  function caseText(r) { return r.kind === "program" ? "input " + r.inputs.map(shownAnswer).join(", ") : r.call; }
   function caseWant(r) { return r.kind === "call" ? r.want : "prints " + (r.only ? "only " : "") + r.prints; }
   /* The rows' results ([{ok, got, error}]) against the cases: the first
      that isn't right, said for its kind of case. */
@@ -352,8 +362,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (fn && new RegExp("name '" + fn + "' is not defined").test(e))
       return no("There's no function " + fn + " yet: define it with def " + fn + "(…):" + count);
     if (r.kind === "program") {
-      if (e) return no("With input " + r.inputs.join(", ") + ", your program stopped with an error: " + e + count);
-      return no("With input " + r.inputs.join(", ") + ", your program printed " + (g.got ? "“" + g.got + "”" : "nothing") + ". It should print " + (r.only ? "only " : "") + "“" + r.prints + "”." + count);
+      if (e) return no("With input " + r.inputs.map(shownAnswer).join(", ") + ", your program stopped with an error: " + e + count);
+      return no("With input " + r.inputs.map(shownAnswer).join(", ") + ", your program printed " + (g.got ? "“" + g.got + "”" : "nothing") + ". It should print " + (r.only ? "only " : "") + "“" + r.prints + "”." + count);
     }
     if (e) return no(r.call + " stopped with an error: " + e + count);
     if (r.kind === "callprint") return no(r.call + " printed " + (g.got ? "“" + g.got + "”" : "nothing") + ". It should print " + (r.only ? "only " : "") + "“" + r.prints + "”." + count);
@@ -375,6 +385,10 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       "        return 'Line %s: SyntaxError: %s' % (e.lineno, e.msg)",
       "    at = [f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename == '<exec>']",
       "    return ('Line %d: ' % at[-1] if at else '') + type(e).__name__ + ': ' + str(e)",
+      // The question lines it asked, exactly as written: what `prints only`
+      // leaves out. (Leaving out every line that ENDED with an answer also
+      // left out "Move up" when the answer was "up", Dec 2026.)
+      "_asked = []",
       "def _program(answers):",
       "    given = list(answers)",
       "    out = io.StringIO()",
@@ -383,6 +397,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       "            raise EOFError('input() asked for more answers than this case gives')",
       "        a = given.pop(0)",
       "        out.write(str(prompt) + a + '\\n')",
+      "        _asked.append((str(prompt) + a).strip())",
       "        return a",
       "    ns = {'__name__': '__main__', 'input': _input}",
       "    err = ''",
@@ -419,9 +434,16 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       "_res = []",
       "for _r in _ROWS:",
       "    if _r['kind'] == 'program':",
+      "        del _asked[:]",
       "        _ns, _out, _e = _program(_r['inputs'])",
       "        _said = [l.strip() for l in _out.splitlines() if l.strip()]",
-      "        _shown = [l for l in _said if not any(l.endswith(a) and l != a for a in _r['inputs'])]",
+      "        _left = list(_asked)",
+      "        _shown = []",
+      "        for _l in _said:",
+      "            if _l in _left:",
+      "                _left.remove(_l)",
+      "            else:",
+      "                _shown.append(_l)",
       "        _ok = not _e and (_shown == [_r['prints'].strip()] if _r.get('only') else _r['prints'].strip() in _said)",
       "        _res.append({'ok': _ok, 'got': (' / '.join(_shown) if _r.get('only') else (_shown[-1] if _shown else '')), 'error': _e})",
       "        continue",
@@ -1089,7 +1111,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       if (p.match && (m = /^\s*(setup|target):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
       if (p.match && /^\s*order:\s*any\s*$/i.test(line)) { p.anyOrder = true; return; }
       // input: Ava, 3 — what an output puzzle's input() calls are answered, in turn.
-      if (p.match && (m = /^\s*input:\s*(.*)$/i.exec(line))) { p.inputs = m[1].split(",").map(function (a) { return a.trim(); }); return; }
+      if (p.match && (m = /^\s*input:\s*(.*)$/i.exec(line))) { p.inputs = answersOf(m[1]); return; }
       if ((m = /^\s*ask:\s?(.*)$/i.exec(line))) { p.ask = m[1].trim(); return; }
       if ((m = /^\s*max\s+lines:\s*(\d+)\s*$/i.exec(line))) { p.maxLines = +m[1]; return; }
       // chart: bar|line, target: … — a CHART puzzle (pandas lessons): no board, a chart to match.
