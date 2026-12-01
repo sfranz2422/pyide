@@ -324,9 +324,12 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     lines.forEach(function (line) {
       var m, t = line.trim();
       if (!t || /^#/.test(t)) return;
-      if ((m = /^input\s+(.*?)\s*->\s*prints\s+(.*)$/i.exec(t)))
-        rows.push({ kind: "program", inputs: m[1].split(",").map(function (a) { return a.trim(); }), prints: m[2].trim() });
-      else if ((m = /^(.+?)\s*->\s*prints\s+(.*)$/.exec(t))) rows.push({ kind: "callprint", call: m[1].trim(), prints: m[2].trim() });
+      /* `prints only X`: that line and nothing else (the questions and
+         answers aside) — an if statement's other branch printing too is
+         wrong, and plain `prints` can't see it. */
+      if ((m = /^input\s+(.*?)\s*->\s*prints\s+(only\s+)?(.*)$/i.exec(t)))
+        rows.push({ kind: "program", inputs: m[1].split(",").map(function (a) { return a.trim(); }), prints: m[3].trim(), only: !!m[2] });
+      else if ((m = /^(.+?)\s*->\s*prints\s+(only\s+)?(.*)$/.exec(t))) rows.push({ kind: "callprint", call: m[1].trim(), prints: m[3].trim(), only: !!m[2] });
       else if ((m = /^(.+?)\s*->\s*(.+)$/.exec(t))) rows.push({ kind: "call", call: m[1].trim(), want: m[2].trim() });
       else throw new Error("“" + t + "” in target: is a case: grade(95) -> \"A\", greet(\"Ava\") -> prints Hello, or input 95 -> prints You passed!");
     });
@@ -334,7 +337,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     return rows;
   }
   function caseText(r) { return r.kind === "program" ? "input " + r.inputs.join(", ") : r.call; }
-  function caseWant(r) { return r.kind === "call" ? r.want : "prints " + r.prints; }
+  function caseWant(r) { return r.kind === "call" ? r.want : "prints " + (r.only ? "only " : "") + r.prints; }
   /* The rows' results ([{ok, got, error}]) against the cases: the first
      that isn't right, said for its kind of case. */
   function judgeCases(p, got, error) {
@@ -350,10 +353,10 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       return no("There's no function " + fn + " yet: define it with def " + fn + "(…):" + count);
     if (r.kind === "program") {
       if (e) return no("With input " + r.inputs.join(", ") + ", your program stopped with an error: " + e + count);
-      return no("With input " + r.inputs.join(", ") + ", your program printed " + (g.got ? "“" + g.got + "”" : "nothing") + ". It should print “" + r.prints + "”." + count);
+      return no("With input " + r.inputs.join(", ") + ", your program printed " + (g.got ? "“" + g.got + "”" : "nothing") + ". It should print " + (r.only ? "only " : "") + "“" + r.prints + "”." + count);
     }
     if (e) return no(r.call + " stopped with an error: " + e + count);
-    if (r.kind === "callprint") return no(r.call + " printed " + (g.got ? "“" + g.got + "”" : "nothing") + ". It should print “" + r.prints + "”." + count);
+    if (r.kind === "callprint") return no(r.call + " printed " + (g.got ? "“" + g.got + "”" : "nothing") + ". It should print " + (r.only ? "only " : "") + "“" + r.prints + "”." + count);
     return no(r.call + " gave " + g.got + ". It should give " + r.want + "." + count);
   }
   /* The program run once for its functions, then every case: a call
@@ -418,9 +421,9 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       "    if _r['kind'] == 'program':",
       "        _ns, _out, _e = _program(_r['inputs'])",
       "        _said = [l.strip() for l in _out.splitlines() if l.strip()]",
-      "        _ok = not _e and _r['prints'].strip() in _said",
       "        _shown = [l for l in _said if not any(l.endswith(a) and l != a for a in _r['inputs'])]",
-      "        _res.append({'ok': _ok, 'got': (_shown[-1] if _shown else ''), 'error': _e})",
+      "        _ok = not _e and (_shown == [_r['prints'].strip()] if _r.get('only') else _r['prints'].strip() in _said)",
+      "        _res.append({'ok': _ok, 'got': (' / '.join(_shown) if _r.get('only') else (_shown[-1] if _shown else '')), 'error': _e})",
       "        continue",
       "    if _base is None:",
       "        _base = _program([])",
@@ -432,7 +435,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       "            _v = eval(compile(_r['call'], '<case>', 'eval'), _ns)",
       "        if _r['kind'] == 'callprint':",
       "            _said = [l.strip() for l in _buf.getvalue().splitlines() if l.strip()]",
-      "            _res.append({'ok': _r['prints'].strip() in _said, 'got': ' / '.join(_said), 'error': ''})",
+      "            _res.append({'ok': (_said == [_r['prints'].strip()]) if _r.get('only') else _r['prints'].strip() in _said, 'got': ' / '.join(_said), 'error': ''})",
       "        else:",
       "            _want = eval(compile(_r['want'], '<case>', 'eval'), {})",
       "            _res.append({'ok': _same(_v, _want), 'got': json.dumps(_v) if isinstance(_v, str) else repr(_v), 'error': ''})",

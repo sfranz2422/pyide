@@ -276,6 +276,8 @@ try {
   cs.table = { head: await ev(`[...${C8}.querySelectorAll('.puzzle-cases th')].map(h => h.textContent)`), marks: await ev(MARKS) };
   cs.half = await runMatch(7, 'def grade(s):\n    return "A"\ns = int(input("Score? "))\nprint("You passed!")\n');
   cs.half.marks = await ev(MARKS);
+  cs.both = await runMatch(7, 'def grade(s):\n    if s >= 90:\n        return "A"\n    return "C"\n\ndef greet(name):\n    print("Hello, " + name + "!")\n\ns = int(input("Score? "))\nif s >= 60:\n    print("You passed!")\nprint("Try again")\n\ndef tenth(n):\n    return n * 0.1\n');
+  cs.both.marks = await ev(MARKS);
   cs.right = await runMatch(7, 'def grade(s):\n    if s >= 90:\n        return "A"\n    return "C"\n\ndef greet(name):\n    print("Hello, " + name + "!")\n\ns = int(input("Score? "))\nif s >= 60:\n    print("You passed!")\nelse:\n    print("Try again")\n\ndef tenth(n):\n    return n * 0.1\n');
   cs.right.marks = await ev(MARKS);
   await ev(`${C8}.scrollIntoView(); true`);

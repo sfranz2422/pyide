@@ -201,6 +201,7 @@ out.outBad = []; for (const t of ["match: output\ntarget:\n", "match: data\ninpu
 // CASES: a row a case, and the judging.
 try {
   const K = P._parse('match: cases\ntarget:\ngrade(95) -> "A"\n# a comment\ngreet("Ava") -> prints Hello, Ava!\nINPUT 95, yes -> prints You passed!');
+  out.onlyRows = P._parse('match: cases\ntarget:\ninput 3 -> prints only Hi\nf() -> prints only Yo').target;
   out.casesTarget = K.target;
   const ok = { ok: true, got: "'A'", error: "" };
   out.jc2 = {
@@ -351,8 +352,10 @@ check("  a missing line, an extra line, an error before the end, an error after 
       and "matches, but then the program stopped" in su("errAfter") and not any((jo2.get(k) or {}).get("solved") for k in ("short", "long", "errBefore", "errAfter")),
       [su(k) for k in ("short", "long", "errBefore", "errAfter")])
 check("cases: a row a case — a call's value, a call's printing, a whole program with input() answered (INPUT any case); a # comment skipped",
-      n.get("casesTarget") == [{"kind": "call", "call": "grade(95)", "want": '"A"'}, {"kind": "callprint", "call": 'greet("Ava")', "prints": "Hello, Ava!"},
-        {"kind": "program", "inputs": ["95", "yes"], "prints": "You passed!"}], n.get("casesTarget"))
+      n.get("casesTarget") == [{"kind": "call", "call": "grade(95)", "want": '"A"'}, {"kind": "callprint", "call": 'greet("Ava")', "prints": "Hello, Ava!", "only": False},
+        {"kind": "program", "inputs": ["95", "yes"], "prints": "You passed!", "only": False}], n.get("casesTarget"))
+check("  prints only: read as its own kind of row, for a program and for a call",
+      n.get("onlyRows") == [{"kind": "program", "inputs": ["3"], "prints": "Hi", "only": True}, {"kind": "callprint", "call": "f()", "prints": "Yo", "only": True}], n.get("onlyRows"))
 check("  a row that isn't a case, no rows, input: (a row gives its own): refused", n.get("casesBad") and all(n["casesBad"]), n.get("casesBad"))
 jc2 = n.get("jc2") or {}
 sc = lambda k: (jc2.get(k) or {}).get("say", "")
@@ -539,6 +542,7 @@ greet("Ava") -> prints Hello, Ava!
 input 95 -> prints You passed!
 input 40 -> prints Try again
 tenth(3) -> 0.3
+input 70 -> prints only You passed!
 ```
 """ % (PAGE_T, SQL_SETUP, SQL_SETUP)
 db.add(accounts.Assignment(slug="match", app="pyide", teacher_id=t.id, title="Match", code="",
@@ -694,11 +698,13 @@ check("  real Python, input() answered from input:, one space missing: the line 
 check("  one question too many: said in the puzzle's words", "more questions than this puzzle answers (it answers 2: Ava, 3)" in (op.get("tooMany") or {}).get("say", ""), op.get("tooMany"))
 check("  the right program: solved", (op.get("right") or {}).get("solved") is True, op.get("right"))
 cs = mt.get("cases") or {}
-check("a cases puzzle: the table drawn (Case, Should give, Yours), every row ○", cs.get("table") == {"head": ["Case", "Should give", "Yours", ""], "marks": "○○○○○○"}, cs.get("table"))
+check("a cases puzzle: the table drawn (Case, Should give, Yours), every row ○", cs.get("table") == {"head": ["Case", "Should give", "Yours", ""], "marks": "○○○○○○○"}, cs.get("table"))
 check("  real Python: grade only gets A, no greet, the program passes everyone — each row its own ✓/✗, the first wrong said",
-      cs.get("half", {}).get("marks") == "✓✗✗✓✗✗" and 'grade(72) gave "A". It should give "C".' in (cs.get("half") or {}).get("say", ""), cs.get("half"))
+      cs.get("half", {}).get("marks") == "✓✗✗✓✗✗✓" and 'grade(72) gave "A". It should give "C".' in (cs.get("half") or {}).get("say", ""), cs.get("half"))
 check("  a whole-program row with its answer, and the function rows, in one program that asks input() at the top: all right, solved (3 * 0.1 is the target's 0.3)",
-      (cs.get("right") or {}).get("solved") is True and cs.get("right", {}).get("marks") == "✓✓✓✓✓✓", cs.get("right"))
+      (cs.get("right") or {}).get("solved") is True and cs.get("right", {}).get("marks") == "✓✓✓✓✓✓✓", cs.get("right"))
+check("  prints only: the other branch printing too is ✗, and said", cs.get("both", {}).get("marks", "").endswith("✗")
+      and "With input 70, your program printed “You passed! / Try again”. It should print only “You passed!”." in (cs.get("both") or {}).get("say", ""), cs.get("both"))
 check("a PHP puzzle where there's no PHP: says where it runs", "PHP lesson" in (mt.get("phpHere") or ""), mt.get("phpHere"))
 ph = r.get("php") or {}
 check("a PHP puzzle in a PHP lesson's editor: its PHP runs, and the page it makes is matched: solved",
