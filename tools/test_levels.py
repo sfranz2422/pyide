@@ -380,6 +380,12 @@ check("  and counts the bonus apart, one level's challenge: + 1 bonus (not every
 check("what it's worth is ONE level's tests (1 + 5), not all three's (1 + 15): the Out of box and its line",
       'id="out-of" class="field out-of" type="number" min="1" max="1000"\n             value="6"' in page
       and "3 tests: 6 pts" in page, re.findall(r'value="\d+" placeholder|\d+ tests?: [\d.]+ pts?', page))
+# Check all runs the page's `tests`, which must be EVERY level's: handing it
+# one level's (Dec 2026) ran Easy's on everyone, and Master students got 0.
+_js = re.search(r"var tests = (\[.*?\]);\n", page)
+_ran = sorted(t["label"] for t in json.loads(_js.group(1))) if _js else []
+check("  Check all on the page runs every level's tests (the server keeps each student's own)",
+      all(l in _ran for l in ("Prints Hi Ava", "Prints Hi Ben", "Prints Hi Cal", "Prints Wow 1", "Prints Wow 3")), _ran)
 check("  Check all's reply names the other levels' lines, which the page then doesn't list under them",
       sorted(v.get("others") or []) == ["Prints Hi Ava", "Prints Hi Ben", "Prints Wow 1"], v.get("others"))
 row_html = page.split("Ana Ruiz", 1)[-1].split("</tr>", 2)[1] if "Ana Ruiz" in page else ""

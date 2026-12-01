@@ -4716,7 +4716,11 @@ def teacher_assignment(slug):
         ctx.update(waiting=_ungraded(db, [item.id]).get(item.id, 0))
         # One level's worth (_one_level): a student is given one level's tests.
         given = _one_level(tests)
-        ctx.update(tests=given, test_errors=test_errors,
+        # `tests` stays EVERY test: Check all runs it (the page's `tests`), and
+        # the server keeps each student's own level's. Handing the page one
+        # level's here (Dec 2026) ran only Easy's on everyone, and every
+        # Medium and Master student's Check all came back 0.
+        ctx.update(tests=tests, given_count=len(given), test_errors=test_errors,
                    tests_points=_score_text(sum(t["points"] for t in given if t.get("part") != "bonus")),
                    bonus_points=_score_text(sum(t["points"] for t in given if t.get("part") == "bonus")))
         # What the questions and tests are worth together: Out of is filled

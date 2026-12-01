@@ -209,7 +209,7 @@
       <p class="small dim" id="points-from">
         {%- if quiz_count %}{{ quiz_count }} question{{ "" if quiz_count == 1 else "s" }}: {{ quiz_points }} pt{{ "" if quiz_points == "1" else "s" }}{% endif -%}
         {%- if quiz_count and (tests or lab) %} · {% endif -%}
-        {%- if tests %}{{ tests|length }} test{{ "" if tests|length == 1 else "s" }}: {{ tests_points }} pt{{ "" if tests_points == "1" else "s" }}{% if bonus_points and bonus_points != "0" %} + {{ bonus_points }} bonus{% endif %}{% endif -%}
+        {%- if tests %}{{ given_count }} test{{ "" if given_count == 1 else "s" }}: {{ tests_points }} pt{{ "" if tests_points == "1" else "s" }}{% if bonus_points and bonus_points != "0" %} + {{ bonus_points }} bonus{% endif %}{% endif -%}
         {%- if lab %}{{ lab.tasks|length }} lab task{{ "" if lab.tasks|length == 1 else "s" }}: {{ lab_points }} pt{{ "" if lab_points == 1 else "s" }}{% endif -%}
         , added to the score you give.
         {%- if assignment.out_of and assignment.out_of < points_auto %} <strong>That's more than Out of.</strong>{% endif %}</p>
