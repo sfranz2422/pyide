@@ -294,6 +294,10 @@
       "✏ **Your turn:** under the class, make `rex` so it matches the target. Press **▶ Run**.",
       "```puzzle\nmatch: objects\ncode: class Pet:\ncode:     def __init__(self, name, kind):\ncode:         self.name = name\ncode:         self.kind = kind\ncode:\ntarget:\nrex = Pet(name=\"Rex\", kind=\"dog\")\n```",
       "✓ The object holds what `__init__` saved in it."),
+    "puzzle-data": puzzleSlide("📦 Puzzle — Make the Table", "Lists become a table: each list is a column.",
+      "🧩 **Your turn:** fill in the `_____`s so your table matches the target. Press **▶ Run**.",
+      "```puzzle\nmatch: data\ncode: import pandas as pd\ncode: snacks = pd.DataFrame({\"snack\": [\"Popcorn\", _____], \"sold\": [12, _____]})\ntarget:\nsnacks =\n| snack | sold |\n| Popcorn | 12 |\n| Nachos | 7 |\n```",
+      "✓ Each list became a column, and each item a row."),
     "puzzle-js": puzzleSlide("🤖 Puzzle — Only `<script>` Runs", "The robot reads the page's JavaScript: only what's inside `<script>`.",
       "✏ **Your turn:** add a `<script>` with `robot.right(3);` in it. Press **▶ Run**.",
       "```puzzle\nlang: js\ncode: <h1>Robot Run</h1>\nR . . G\n```", "✓ Only what's inside `<script>` ran."),
@@ -312,7 +316,7 @@
   };
   // Which puzzles fit which IDE's tutorials (bridge.js PM_SERVER.ide); the Mac app has them all.
   var PUZZLE_KINDS = {
-    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects"],
+    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data"],
     webide: ["puzzle-js", "puzzle-page"],
     flaskide: ["puzzle-sql", "puzzle-php", "puzzle-page"]
   };

@@ -1,2 +1,2 @@
 Copied from ~/presMaker/web by tools/sync_presmaker.py. Edit PresMaker, then sync.
-9a748b8 2026-12-01 Insert: Puzzle: objects to match (Python tutorials); IDE files synced
+6c20039 2026-12-01 Insert: Puzzle: data to match (Python tutorials); IDE files synced

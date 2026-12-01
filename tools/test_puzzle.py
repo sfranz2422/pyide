@@ -153,6 +153,34 @@ try {
 out.objBad = []; for (const t of ["match: objects\ntarget:\nrex Pet(name=1)", "match: objects\ntarget:\nrex = Pet(name)", "match: objects\ntarget:\nrex = Pet(n=[1])", "match: objects\ntarget:\n# only a comment"]) {
   try { P._parse(t); out.objBad.push(null); } catch (e) { out.objBad.push(e.message); }
 }
+// DATA: the target's variables, and the judging.
+try {
+  const D = P._parse('match: data\ntarget:\nsnacks =\n| snack | sold |\n|---|---|\n| Popcorn | 12 |\n| Nachos | 7.5 |\n\nscores = [3, "a, b", True, None]\nprices = {"tea": 2}\navg = 106');
+  out.dataTarget = D.target;
+  const fr = (rows, cols) => ({ frame: { cols: cols || ["snack", "sold"], rows } });
+  const good = { snacks: fr([["Popcorn", { int: 12 }], ["Nachos", 7.5]]), scores: { list: [{ int: 3 }, "a, b", true, null] }, prices: { dict: [["tea", { int: 2 }]] }, avg: 106.0 };
+  const w = (o) => Object.assign({}, good, o);
+  out.jd = {
+    ok: P._judgeData(D, good, ""),
+    missing: P._judgeData(D, { scores: good.scores, prices: good.prices, avg: 106 }, ""),
+    kind: P._judgeData(D, w({ snacks: { list: [] } }), ""),
+    cols: P._judgeData(D, w({ snacks: fr([["Popcorn", 12], ["Nachos", 7.5]], ["snack", "sold", "price"]) }), ""),
+    colName: P._judgeData(D, w({ snacks: fr([["Popcorn", 12], ["Nachos", 7.5]], ["snack", "Sold"]) }), ""),
+    rows: P._judgeData(D, w({ snacks: fr([["Popcorn", 12]]) }), ""),
+    cell: P._judgeData(D, w({ snacks: fr([["Popcorn", 12], ["Nachos", 8]]) }), ""),
+    item: P._judgeData(D, w({ scores: { list: [{ int: 3 }, "a,b", true, null] } }), ""),
+    len: P._judgeData(D, w({ scores: { list: [3] } }), ""),
+    key: P._judgeData(D, w({ prices: { dict: [["cake", 4]] } }), ""),
+    val: P._judgeData(D, w({ prices: { dict: [["tea", 3]] } }), ""),
+    extraKey: P._judgeData(D, w({ prices: { dict: [["tea", 2], ["pie", 1]] } }), ""),
+    scalar: P._judgeData(D, w({ avg: 105.5 }), ""),
+    error: P._judgeData(D, {}, "Line 2: NameError: name 'pd' is not defined")
+  };
+} catch (e) { out.dataTarget = e.message; }
+out.dataBad = []; for (const t of ["match: data\ntarget:\nscores 3", "match: data\ntarget:\nscores = [1, 2", "match: data\ntarget:\nsnacks =\nx = 1", "match: data\ntarget:\nt =\n| a | b |\n| 1 |", "match: data\ntarget:\nx = 1 2"]) {
+  try { P._parse(t); out.dataBad.push(null); } catch (e) { out.dataBad.push(e.message); }
+}
+out.lift = P._liftImports("import pandas as pd\nimport numpy, os.path as op\nfrom matplotlib import pyplot\nx = 'import nothing'\n");
 out.askLimits = [];
 for (const t of ["ask: Which way?\nR G G", "ask: Which way?\nR G\n\nR G", "ask:\nR G"]) {
   try { P._parse(t); out.askLimits.push(null); } catch (e) { out.askLimits.push(e.message); }
@@ -257,6 +285,23 @@ check("  a missing object, a wrong class, a missing attribute, a wrong value, th
       and "rex.energy is 10. In the target it's 6." in so("value") and 'rex.good is "True". In the target it\'s True.' in so("str")
       and "rex has hunger" in so("extra") and "NameError" in so("error"),
       [so(k) for k in ("missing", "cls", "noAttr", "value", "str", "extra", "error")])
+check("data: the target — a table under name =, a list (a comma inside a string), a dictionary, a number",
+      n.get("dataTarget") == [{"name": "snacks", "value": {"frame": {"cols": ["snack", "sold"], "rows": [["Popcorn", {"int": 12}], ["Nachos", 7.5]]}}},
+        {"name": "scores", "value": {"list": [{"int": 3}, "a, b", True, None]}}, {"name": "prices", "value": {"dict": [["tea", {"int": 2}]]}}, {"name": "avg", "value": {"int": 106}}], n.get("dataTarget"))
+check("  no =, an unclosed list, a table with no rows, a short row, junk after a value: each refused", n.get("dataBad") and all(n["dataBad"]), n.get("dataBad"))
+check("  the program's imports are lifted out of the string, so the worker fetches pandas (and not words in a string)",
+      [l.split("import ")[1].split("\n")[0] for l in (n.get("lift") or [])] == ["pandas", "numpy", "os", "matplotlib"], n.get("lift"))
+jd = n.get("jd") or {}
+sd = lambda k: (jd.get(k) or {}).get("say", "")
+check("  every variable as the target (pandas' 106.0 is the target's 106): solved", (jd.get("ok") or {}).get("solved") is True, jd.get("ok"))
+check("  a missing variable, a list where a table goes, the columns, a column's name, the rows, a cell: each said",
+      "no variable called snacks" in sd("missing") and "a table (a DataFrame)" in sd("kind") and "3 columns" in sd("cols")
+      and "Column 2 of snacks is “Sold”" in sd("colName") and "snacks has 1 row" in sd("rows") and "In row 2 of snacks, sold is 8" in sd("cell"),
+      [sd(k) for k in ("missing", "kind", "cols", "colName", "rows", "cell")])
+check("  an item, a list's length, a missing key, a key's value, an extra key, a number, an error: each said",
+      'scores[1] is "a,b"' in sd("item") and "scores has 1 item" in sd("len") and 'prices has no key "tea"' in sd("key")
+      and 'prices["tea"] is 3' in sd("val") and 'the key "pie"' in sd("extraKey") and "avg is 105.5" in sd("scalar") and "NameError" in sd("error"),
+      [sd(k) for k in ("item", "len", "key", "val", "extraKey", "scalar", "error")])
 check("commands: names the only commands allowed (robot. and () optional)", n.get("only") == ["follow", "gems_left"], n.get("only"))
 check("  a command that doesn't exist, or commands: on an ask: puzzle, is refused saying why",
       n.get("badOnly") and all(n["badOnly"]) and "jump" in n["badOnly"][0], n.get("badOnly"))
@@ -279,7 +324,7 @@ try:
     help_bad = json.loads(hr.stdout.strip())
 except ValueError:
     help_bad = [hr.stderr[-300:]]
-check("the help page's puzzle examples (eight) can all be drawn", len(HELP) == 8 and not any(help_bad), (len(HELP), help_bad))
+check("the help page's puzzle examples (nine) can all be drawn", len(HELP) == 9 and not any(help_bad), (len(HELP), help_bad))
 
 
 def find_chrome():
@@ -399,6 +444,19 @@ code:         self.energy = 10
 target:
 rex = Pet(name="Rex", energy=6)
 tom = Pet(name="Tom", energy=10)
+```
+
+```puzzle
+match: data
+code: import pandas as pd
+target:
+snacks =
+| snack | sold |
+| Popcorn | 12 |
+| Nachos | 7 |
+
+scores = [3, 5, 2]
+prices = {"tea": 2, "cake": 4}
 ```
 """ % (PAGE_T, SQL_SETUP, SQL_SETUP)
 db.add(accounts.Assignment(slug="match", app="pyide", teacher_id=t.id, title="Match", code="",
@@ -538,6 +596,14 @@ check("  rex made, its energy not changed yet (tom not made): the first differen
 check("  both made, one attribute changed: solved, what the program printed shown too",
       (ob.get("right") or {}).get("solved") is True and "made two" in (ob.get("right") or {}).get("screen", ""), ob.get("right"))
 check("  an error: its line and Python's words", "Line 6: NameError" in (ob.get("error") or {}).get("say", ""), ob.get("error"))
+da = mt.get("data") or {}
+check("a data puzzle: the target drawn — a table, a list as numbered boxes, a dictionary", da.get("drawn") == {"tables": 1, "cells": 3, "dictRows": 2}, da.get("drawn"))
+check("  whole numbers in the target show as whole numbers on its cards (3, not 3.0)", (da.get("drawnText") or "").find("3.0") < 0 and "12" in (da.get("drawnText") or ""), da.get("drawnText"))
+check("  real pandas: a table one row short said, the list's wrong box marked",
+      "snacks has 1 row" in (da.get("short") or {}).get("say", "") and da.get("shortDiff") == ["1"], (da.get("short"), da.get("shortDiff")))
+check("  code run with a _____ still in it: told to fill in the blanks, not Python's NameError",
+      (da.get("blank") or {}).get("say", "").startswith("Fill in every _____ first") and "NameError" not in (da.get("blank") or {}).get("say", ""), da.get("blank"))
+check("  all three right, pandas and all: solved", (da.get("right") or {}).get("solved") is True, da.get("right"))
 check("a PHP puzzle where there's no PHP: says where it runs", "PHP lesson" in (mt.get("phpHere") or ""), mt.get("phpHere"))
 ph = r.get("php") or {}
 check("a PHP puzzle in a PHP lesson's editor: its PHP runs, and the page it makes is matched: solved",

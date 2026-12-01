@@ -212,7 +212,7 @@ try {
   // ---------------------------------------------------------- MATCH
   await send("Page.navigate", { url: cfg.base + cfg.match }, S);
   await sleep(500);
-  await until("document.querySelectorAll('.puzzle').length === 5", 15000);
+  await until("document.querySelectorAll('.puzzle').length === 6", 15000);
   const runMatch = async (n, code) => {
     await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[${n}]; w.removeAttribute('data-solved'); var a=w.querySelector('.puzzle-code'); a.value=${JSON.stringify(code)}; a.dispatchEvent(new Event('input')); w.querySelector('.puzzle-say').className='puzzle-say'; w.querySelector('.puzzle-run').click(); return true; })()`);
     await until(`/is-(solved|not)/.test(document.querySelectorAll('.puzzle')[${n}].querySelector('.puzzle-say').className)`, 60000);
@@ -247,6 +247,16 @@ try {
   ob.right.screen = await ev("document.querySelectorAll('.puzzle')[4].querySelector('.puzzle-screen').textContent");
   await ev(`document.querySelectorAll('.puzzle')[4].scrollIntoView(); true`);
   await shot("12-objects");
+  // Data: the sixth, with real pandas.
+  const da = mt.data = {};
+  da.drawn = await ev("(function(){ var t=document.querySelectorAll('.puzzle')[5].querySelector('.puzzle-fig'); return {tables: t.querySelectorAll('table').length, cells: t.querySelectorAll('.puzzle-list-cell').length, dictRows: t.querySelectorAll('.puzzle-dict .puzzle-obj-row').length}; })()");
+  da.drawnText = await ev("document.querySelectorAll('.puzzle')[5].querySelector('.puzzle-fig').textContent");
+  da.short = await runMatch(5, 'import pandas as pd\nsnacks = pd.DataFrame({"snack": ["Popcorn"], "sold": [12]})\nscores = [3, 4, 2]\nprices = {"tea": 2, "cake": 4}\n');
+  da.shortDiff = await ev("[...document.querySelectorAll('.puzzle')[5].querySelectorAll('.puzzle-mine .puzzle-list-cell.is-diff .puzzle-list-i')].map(e => e.textContent)");
+  da.blank = await runMatch(5, 'import pandas as pd\nsnacks = pd.DataFrame({"snack": ["Popcorn", _____], "sold": [12, 7]})\n');
+  da.right = await runMatch(5, 'import pandas as pd\nsnacks = pd.DataFrame({"snack": ["Popcorn", "Nachos"], "sold": [12, 7]})\nscores = [3, 5, 2]\nprices = {"tea": 2, "cake": 4}\n');
+  await ev(`document.querySelectorAll('.puzzle')[5].scrollIntoView(); true`);
+  await shot("13-data");
   await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[3]; var a=w.querySelector('.puzzle-code'); a.value='<h1>Menu</h1>'; w.querySelector('.puzzle-run').click(); return 1; })()`);
   await sleep(300);
   mt.phpHere = await ev("document.querySelectorAll('.puzzle')[3].querySelector('.puzzle-screen').textContent");

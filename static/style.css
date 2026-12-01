@@ -1984,6 +1984,16 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .puzzle-obj.is-match { border-color: color-mix(in srgb, #2da44e 60%, var(--line)); }
 .puzzle-obj.is-diff { border-color: color-mix(in srgb, #d33 60%, var(--line)); }
 .puzzle-obj-row.is-diff { background: color-mix(in srgb, #d33 16%, transparent); }
+/* A data puzzle's variables (puzzle.js drawData): a list as numbered boxes, a dictionary as rows, a table as a table. */
+.puzzle-data { border: 2px solid var(--line); border-radius: 10px; background: var(--bg-panel); font-family: var(--mono); font-size: 14px; padding: 0 8px 8px; max-width: 100%; box-sizing: border-box; }
+.puzzle-data-name { padding: 5px 10px; margin: 0 -8px 6px; background: color-mix(in srgb, var(--accent) 18%, var(--bg-panel)); font-weight: 700; }
+/* A wide table scrolls inside its card, not the slide. */
+.puzzle-data .puzzle-table { display: block; max-width: 100%; overflow-x: auto; }
+.puzzle-data-val { padding: 3px 2px; }
+.puzzle-list { display: flex; gap: 4px; flex-wrap: wrap; }
+.puzzle-list-cell { display: flex; flex-direction: column; align-items: center; min-width: 38px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; background: var(--bg); }
+.puzzle-list-i { font-size: 11px; color: var(--muted, inherit); }
+.puzzle-list-cell.is-diff, .puzzle-data td.is-diff, .puzzle-data-val.is-diff { background: color-mix(in srgb, #d33 16%, transparent); }
 .puzzle-mine-img { display: block; max-width: 300px; width: 100%; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
 .puzzle-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .puzzle-answer { font: inherit; width: 9em; padding: 1px 6px; margin-left: 2px; border: 2px solid var(--accent);

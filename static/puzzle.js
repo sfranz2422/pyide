@@ -72,7 +72,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   // JavaScript's names for the same (`lang: js`): robot.isWall("right").
   var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
-  var MATCHES = ["page", "php", "sql", "objects"];
+  var MATCHES = ["page", "php", "sql", "objects", "data"];
 
   /* OBJECTS (`match: objects`; Programming 1's OOP lessons, Nov 2026, the
      teacher: the robot "seems a little strange" for objects). The target is
@@ -131,6 +131,9 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (v === false) return "False";
     if (typeof v === "object" && "int" in v) return String(v.int);
     if (typeof v === "object" && "repr" in v) return v.repr;
+    if (typeof v === "object" && "list" in v) return "[" + v.list.map(pyText).join(", ") + "]";
+    if (typeof v === "object" && "dict" in v) return "{" + v.dict.map(function (kv) { return pyText(kv[0]) + ": " + pyText(kv[1]); }).join(", ") + "}";
+    if (typeof v === "object" && "frame" in v) return "a table";
     if (typeof v === "number") return String(v).indexOf(".") >= 0 || !isFinite(v) ? String(v) : v + ".0";
     return JSON.stringify(String(v));
   }
@@ -142,6 +145,261 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (typeof want === "number") return typeof got === "number" ? Math.abs(got - want) < 1e-9 : got !== null && typeof got === "object" && "int" in got && got.int === want;
     return typeof got === "string" && got === want;
   }
+  /* DATA (`match: data`; the pandas lessons, then lists and dictionaries,
+     Dec 2026): the target is the variables the program must leave, written
+     as Python writes them — `scores = [3, 5, 2]`, `prices = {"tea": 2}` —
+     or, for a pandas table, `snacks =` and a table under it (`| snack | sold |`,
+     a row a line). Each is drawn as it is: a list as numbered boxes, a
+     dictionary as keys and values, a table as a table. The program runs (the
+     snippet worker) and its variables of those names are drawn beside them;
+     solved when each matches — every item, key, column and cell. Numbers
+     match as numbers (pandas' 106.0 is the target's 106); words exactly. */
+  function parsePyLiteral(text) {
+    var t = String(text), i = 0;
+    function ws() { while (i < t.length && /\s/.test(t.charAt(i))) i++; }
+    function fail(why) { throw new Error("“" + t.trim() + "” in target: " + why); }
+    function value() {
+      ws();
+      var ch = t.charAt(i), m;
+      if (ch === "[" || ch === "(") {
+        var close = ch === "[" ? "]" : ")", items = [];
+        i++; ws();
+        while (t.charAt(i) !== close) {
+          if (i >= t.length) fail("a list that isn't closed.");
+          items.push(value()); ws();
+          if (t.charAt(i) === ",") { i++; ws(); } else if (t.charAt(i) !== close) fail("needs commas between the items.");
+        }
+        i++;
+        return { list: items };
+      }
+      if (ch === "{") {
+        var pairs = [];
+        i++; ws();
+        while (t.charAt(i) !== "}") {
+          if (i >= t.length) fail("a dictionary that isn't closed.");
+          var k = value(); ws();
+          if (t.charAt(i) !== ":") fail("each key needs a : and its value.");
+          i++;
+          pairs.push([k, value()]); ws();
+          if (t.charAt(i) === ",") { i++; ws(); } else if (t.charAt(i) !== "}") fail("needs commas between the keys.");
+        }
+        i++;
+        return { dict: pairs };
+      }
+      if (ch === '"' || ch === "'") {
+        var j = i + 1, out = "";
+        while (j < t.length && t.charAt(j) !== ch) { if (t.charAt(j) === "\\") j++; out += t.charAt(j); j++; }
+        if (j >= t.length) fail("a string without its closing quote.");
+        i = j + 1;
+        return out;
+      }
+      // A whole number stays one ({int}), so the card shows 3, not 3.0, as Python would.
+      if ((m = /^-?\d+(\.\d+)?/.exec(t.slice(i)))) { i += m[0].length; return m[1] ? +m[0] : { int: +m[0] }; }
+      if ((m = /^(True|False|None)\b/.exec(t.slice(i)))) { i += m[0].length; return m[0] === "None" ? null : m[0] === "True"; }
+      fail("isn't a list, a dictionary, a string, a number, True, False or None.");
+    }
+    var v = value(); ws();
+    if (i < t.length) fail("has something after the value.");
+    return v;
+  }
+  function tableCell(c) {
+    c = c.trim();
+    var m = /^"(.*)"$/.exec(c) || /^'(.*)'$/.exec(c);
+    if (m) return m[1];
+    if (/^-?\d+$/.test(c)) return { int: +c };
+    if (/^-?\d+\.\d+$/.test(c)) return +c;
+    if (c === "True" || c === "False") return c === "True";
+    if (c === "None" || c === "NaN") return null;
+    return c;
+  }
+  function parseData(lines) {
+    var vars = [], table = null;
+    lines.forEach(function (line) {
+      var m;
+      if (table && /^\s*\|/.test(line)) {
+        if (/^\s*\|?\s*:?-{2,}/.test(line)) return;
+        var cells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+        if (!table.cols) table.cols = cells.map(function (c) { return c.trim(); });
+        else {
+          if (cells.length !== table.cols.length) throw new Error("A row of " + table.name + "'s table has " + cells.length + " cells, not " + table.cols.length + ".");
+          table.rows.push(cells.map(tableCell));
+        }
+        return;
+      }
+      if (table) { if (!line.trim()) return; table = null; }
+      if (!line.trim() || /^\s*#/.test(line)) return;
+      if ((m = /^\s*([A-Za-z_]\w*)\s*=\s*$/.exec(line))) {
+        table = { name: m[1], cols: null, rows: [] };
+        vars.push({ name: m[1], value: { frame: table } });
+        return;
+      }
+      if (!(m = /^\s*([A-Za-z_]\w*)\s*=\s*(.+)$/.exec(line))) throw new Error("“" + line.trim() + "” in target: is a variable written as name = value (or name = with a table under it).");
+      vars.push({ name: m[1], value: parsePyLiteral(m[2]) });
+    });
+    vars.forEach(function (v) {
+      var f = v.value && v.value.frame;
+      if (f && (!f.cols || !f.rows.length)) throw new Error(v.name + " = needs a table under it: | the column names |, then a row a line.");
+      if (f) delete f.name;
+    });
+    if (!vars.length) throw new Error("A data puzzle's target: has at least one variable: scores = [3, 5, 2].");
+    return vars;
+  }
+  function kindOf(v) {
+    if (v && typeof v === "object") return "frame" in v ? "a table (a DataFrame)" : "list" in v ? "a list" : "dict" in v ? "a dictionary" : "int" in v ? "a number" : "something else";
+    return v === null ? "None" : typeof v === "string" ? "a string" : typeof v === "number" ? "a number" : typeof v === "boolean" ? (v ? "True" : "False") : "something else";
+  }
+  // Data: numbers as numbers (int or float alike), everything else exactly.
+  function sameData(a, b) {
+    var num = function (x) { return typeof x === "number" ? x : x && typeof x === "object" && "int" in x ? x.int : null; };
+    if (num(b) !== null) return num(a) !== null && Math.abs(num(a) - num(b)) < 1e-9 * Math.max(1, Math.abs(num(b)));
+    if (b === null || typeof b !== "object") return a === b;
+    if ("list" in b) return !!a && typeof a === "object" && "list" in a && a.list.length === b.list.length && b.list.every(function (x, k) { return sameData(a.list[k], x); });
+    if ("dict" in b) return !!a && typeof a === "object" && "dict" in a && a.dict.length === b.dict.length && b.dict.every(function (kv) { return a.dict.some(function (p) { return sameData(p[0], kv[0]) && sameData(p[1], kv[1]); }); });
+    return false;
+  }
+  function judgeData(p, got, error) {
+    var no = function (say) { return { solved: false, say: say }; };
+    if (error) return no("Your program stopped with an error: " + error);
+    got = got || {};
+    for (var i = 0; i < p.target.length; i++) {
+      var w = p.target[i], name = w.name, want = w.value;
+      if (!Object.prototype.hasOwnProperty.call(got, name)) return no("There's no variable called " + name + " yet. The target has " + name + ", " + kindOf(want) + ".");
+      var v = got[name];
+      var same = function (k) { return v && typeof v === "object" && k in v; };
+      if (want && typeof want === "object" && "frame" in want) {
+        if (!same("frame")) return no(name + " is " + kindOf(v) + ". In the target it's a table (a DataFrame): pd.DataFrame( ) makes one.");
+        var a = v.frame, b = want.frame;
+        if (a.cols.length !== b.cols.length) return no(name + " has " + a.cols.length + " column" + (a.cols.length === 1 ? "" : "s") + ": " + a.cols.join(", ") + ". The target has " + b.cols.length + ": " + b.cols.join(", ") + ".");
+        for (var c = 0; c < b.cols.length; c++)
+          if (String(a.cols[c]) !== b.cols[c]) return no("Column " + (c + 1) + " of " + name + " is “" + a.cols[c] + "”. In the target it's “" + b.cols[c] + "”.");
+        if (a.rows.length !== b.rows.length) return no(name + " has " + a.rows.length + " row" + (a.rows.length === 1 ? "" : "s") + ". The target has " + b.rows.length + ".");
+        for (var r = 0; r < b.rows.length; r++)
+          for (c = 0; c < b.cols.length; c++)
+            if (!sameData(a.rows[r][c], b.rows[r][c])) return no("In row " + (r + 1) + " of " + name + ", " + b.cols[c] + " is " + pyText(a.rows[r][c]) + ". In the target it's " + pyText(b.rows[r][c]) + ".");
+        continue;
+      }
+      if (want && typeof want === "object" && "list" in want) {
+        if (!same("list")) return no(name + " is " + kindOf(v) + ". In the target it's a list.");
+        if (v.list.length !== want.list.length) return no(name + " has " + v.list.length + " item" + (v.list.length === 1 ? "" : "s") + ". The target has " + want.list.length + ".");
+        for (var k = 0; k < want.list.length; k++)
+          if (!sameData(v.list[k], want.list[k])) return no(name + "[" + k + "] is " + pyText(v.list[k]) + ". In the target it's " + pyText(want.list[k]) + ".");
+        continue;
+      }
+      if (want && typeof want === "object" && "dict" in want) {
+        if (!same("dict")) return no(name + " is " + kindOf(v) + ". In the target it's a dictionary.");
+        for (k = 0; k < want.dict.length; k++) {
+          var key = want.dict[k][0], hit = v.dict.filter(function (p) { return sameData(p[0], key); })[0];
+          if (!hit) return no(name + " has no key " + pyText(key) + ". In the target, " + name + "[" + pyText(key) + "] is " + pyText(want.dict[k][1]) + ".");
+          if (!sameData(hit[1], want.dict[k][1])) return no(name + "[" + pyText(key) + "] is " + pyText(hit[1]) + ". In the target it's " + pyText(want.dict[k][1]) + ".");
+        }
+        var extra = v.dict.filter(function (p) { return !want.dict.some(function (kv) { return sameData(p[0], kv[0]); }); })[0];
+        if (extra) return no(name + " has the key " + pyText(extra[0]) + ", which the target doesn't.");
+        continue;
+      }
+      if (!sameData(v, want)) return no(name + " is " + pyText(v) + ". In the target it's " + pyText(want) + ".");
+    }
+    return { solved: true, say: "📦 Solved! Your data matches the target." };
+  }
+  /* The program, run for the target's variables: each turned into what the
+     page draws — lists, dictionaries, pandas tables (and a Series as a
+     list), numbers (numpy's too), words; NaN as None, as JSON can't hold it. */
+  function dataProgram(code, names) {
+    return [
+      "import json, traceback, math, sys"].concat(liftImports(code)).concat([
+      "_ns = {'__name__': '__main__'}",
+      "_err = ''",
+      "try:",
+      "    exec(compile(" + JSON.stringify(code) + ", '<exec>', 'exec'), _ns)",
+      "except SyntaxError as _e:",
+      "    _err = 'Line %s: SyntaxError: %s' % (_e.lineno, _e.msg)",
+      "except Exception as _e:",
+      "    _at = [f.lineno for f in traceback.extract_tb(_e.__traceback__) if f.filename == '<exec>']",
+      "    _err = ('Line %d: ' % _at[-1] if _at else '') + type(_e).__name__ + ': ' + str(_e)",
+      "def _ser(v):",
+      "    if hasattr(v, 'item') and not hasattr(v, 'columns') and getattr(v, 'ndim', 0) == 0:",
+      "        v = v.item()",
+      "    if v is None or isinstance(v, (bool, str)):",
+      "        return v",
+      "    if isinstance(v, float):",
+      "        return None if math.isnan(v) else v",
+      "    if isinstance(v, int):",
+      "        return {'int': v}",
+      "    if 'pandas' in sys.modules:",
+      "        import pandas as _pd",
+      "        if isinstance(v, _pd.DataFrame):",
+      "            return {'frame': {'cols': [str(c) for c in v.columns], 'rows': [[_ser(x) for x in r] for r in v.itertuples(index=False)]}}",
+      "        if isinstance(v, _pd.Series):",
+      "            return {'list': [_ser(x) for x in v.tolist()]}",
+      "    if isinstance(v, (list, tuple)):",
+      "        return {'list': [_ser(x) for x in v]}",
+      "    if isinstance(v, dict):",
+      "        return {'dict': [[_ser(k), _ser(x)] for k, x in v.items()]}",
+      "    return {'repr': repr(v)}",
+      "_out = {}",
+      "for _k in " + JSON.stringify(names) + ":",
+      "    if _k in _ns:",
+      "        _out[_k] = _ser(_ns[_k])",
+      "print('@@PUZZLE-DATA@@' + json.dumps({'vars': _out, 'error': _err}))"
+    ]).join("\n");
+  }
+  function dataAnswer(r) {
+    var text = (r && r.text) || "", m = /@@PUZZLE-DATA@@(.*)/.exec(text);
+    var printed = text.replace(/@@PUZZLE-DATA@@.*\n?/, "");
+    if (!m) return { vars: null, error: (r && r.error) || "the program couldn't run", printed: printed };
+    try { var d = JSON.parse(m[1]); return { vars: d.vars, error: d.error, printed: printed }; }
+    catch (e) { return { vars: null, error: "the program couldn't run", printed: printed }; }
+  }
+  /* One variable drawn: its name, then a list as numbered boxes, a
+     dictionary as key → value rows, a table as a table, anything else as
+     its value. `want`: the target's value, to mark what differs. */
+  function drawData(name, v, want) {
+    var card = el("div", "puzzle-data");
+    card.appendChild(el("div", "puzzle-data-name", name));
+    var body;
+    if (v && typeof v === "object" && "frame" in v) {
+      var wf = want && typeof want === "object" && "frame" in want ? want.frame : null;
+      body = drawTable(v.frame.cols, v.frame.rows.map(function (r) { return r.map(pyCell); }));
+      if (wf) Array.prototype.forEach.call(body.querySelectorAll("tr"), function (tr, r) {
+        if (!r) return;
+        Array.prototype.forEach.call(tr.children, function (td, c) {
+          var w = wf.rows[r - 1];
+          if (!w || !sameData(v.frame.rows[r - 1][c], w[c])) td.classList.add("is-diff");
+        });
+      });
+    } else if (v && typeof v === "object" && "list" in v) {
+      body = el("div", "puzzle-list");
+      v.list.forEach(function (x, k) {
+        var cell = el("div", "puzzle-list-cell");
+        cell.appendChild(el("span", "puzzle-list-val", pyText(x)));
+        cell.appendChild(el("span", "puzzle-list-i", String(k)));
+        if (want && want.list && !sameData(x, want.list[k])) cell.classList.add("is-diff");
+        body.appendChild(cell);
+      });
+      if (!v.list.length) body.appendChild(el("span", "dim small", "[ ] empty"));
+    } else if (v && typeof v === "object" && "dict" in v) {
+      body = el("div", "puzzle-dict");
+      v.dict.forEach(function (kv) {
+        var row = el("div", "puzzle-obj-row");
+        row.appendChild(el("span", "puzzle-obj-attr", pyText(kv[0])));
+        row.appendChild(el("span", "puzzle-obj-eq", " : "));
+        row.appendChild(el("span", "puzzle-obj-val", pyText(kv[1])));
+        if (want && want.dict) {
+          var w = want.dict.filter(function (p) { return sameData(p[0], kv[0]); })[0];
+          row.classList.add(w && sameData(kv[1], w[1]) ? "is-same" : "is-diff");
+        }
+        body.appendChild(row);
+      });
+      if (!v.dict.length) body.appendChild(el("span", "dim small", "{ } empty"));
+    } else {
+      body = el("div", "puzzle-data-val", pyText(v));
+      if (want !== undefined && !sameData(v, want)) body.classList.add("is-diff");
+    }
+    card.appendChild(body);
+    return card;
+  }
+  // A table cell as the page shows it: words bare, numbers as numbers.
+  function pyCell(v) { return typeof v === "string" ? v : pyText(v); }
+
   /* What the program made ({objects: [{name, cls, attrs}], error}) against the target. */
   function judgeObjects(p, got, error) {
     var no = function (say) { return { solved: false, say: say }; };
@@ -168,9 +426,26 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
      object of a class the program defined, with its attributes. Ints are
      marked (1 and 1.0 are different values to Python, and the target's
      `energy=6` means an int); anything else odd is shown as its repr. */
+  /* The program runs from inside a string (exec), where the worker's
+     package loader can't see its imports — it reads the code's own import
+     lines — so pandas wouldn't be fetched and `import pandas` would fail.
+     Each module the program imports is imported here first, as a real
+     line, in a try: a module that doesn't exist is the program's own
+     error to report, on its own line. */
+  function liftImports(code) {
+    var mods = {}, m, re = /^\s*(?:import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*)|from\s+([\w.]+)\s+import\b)/gm;
+    while ((m = re.exec(String(code || "")))) {
+      (m[1] ? m[1].split(",") : [m[2]]).forEach(function (part) {
+        var name = part.trim().split(/\s+/)[0].split(".")[0];
+        if (/^[A-Za-z_]\w*$/.test(name)) mods[name] = true;
+      });
+    }
+    return Object.keys(mods).map(function (n) { return "try:\n    import " + n + "\nexcept Exception:\n    pass"; });
+  }
+
   function objectsProgram(code) {
     return [
-      "import json, traceback",
+      "import json, traceback"].concat(liftImports(code)).concat([
       "_ns = {'__name__': '__main__'}",
       "_err = ''",
       "try:",
@@ -196,7 +471,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       "        continue",
       "    _objs.append({'name': _k, 'cls': type(_v).__name__, 'attrs': {k: _val(v) for k, v in _a.items()}})",
       "print('@@PUZZLE-OBJ@@' + json.dumps({'objects': _objs, 'error': _err}))"
-    ].join("\n");
+    ]).join("\n");
   }
   function objectsAnswer(r) {
     var text = (r && r.text) || "", m = /@@PUZZLE-OBJ@@(.*)/.exec(text);
@@ -597,7 +872,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       // match: page|php|sql — make the page (or the query's result) match the target.
       if ((m = /^\s*match:\s*(\S+)\s*$/i.exec(line))) {
         p.match = m[1].toLowerCase();
-        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql or objects, not “" + m[1] + "”.");
+        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects or data, not “" + m[1] + "”.");
         return;
       }
       if (p.match && (m = /^\s*(setup|target):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
@@ -636,6 +911,11 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (p.match) {
       if (groups.length) throw new Error("A match puzzle has a target:, not a board. Put setup:/target: after the code: lines.");
       if (!sections.target || !sections.target.join("").trim()) throw new Error("A match puzzle needs a target: section: target: alone on a line, then the target under it.");
+      if (p.match === "data") {
+        if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
+        p.target = parseData(sections.target);
+        return p;
+      }
       if (p.match === "objects") {
         if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
         p.target = parseObjects(sections.target);
@@ -757,6 +1037,15 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     else if (many && runs.some(cleared) && !runs.every(cleared))
       says.push("One program has to work on every board: the robot can ask about the board, like robot.is_wall(\"right\").");
     return { solved: solved, say: says.join("  ") };
+  }
+
+  /* A puzzle's code given with _____ blanks (Inf Sys easy mode) and run
+     before they're filled: Python says "NameError: name '_____' is not
+     defined", which tells a student nothing. Said in their words instead. */
+  function blankSay(say) {
+    return /name '_{3,}' is not defined/.test(String(say))
+      ? "Fill in every _____ first: Python doesn't know what _____ means until you put something there."
+      : say;
   }
 
   // ------------------------------------------------------------- the page
@@ -931,6 +1220,21 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     // A SQL puzzle: the tables it runs on, the target result, and theirs.
     // An objects puzzle: the target's objects as cards, and theirs beside them once run.
     var mineObjsEl = null;
+    // A data puzzle: the target's variables, and theirs beside them once run.
+    if (matchKind === "data") {
+      var td = el("figure", "puzzle-fig");
+      var tvars = el("div", "puzzle-objs");
+      p.target.forEach(function (v) { tvars.appendChild(drawData(v.name, v.value)); });
+      td.appendChild(tvars);
+      td.appendChild(el("figcaption", "puzzle-cap", "Target"));
+      boardsEl.appendChild(td);
+      mineFig = el("figure", "puzzle-fig puzzle-mine");
+      mineObjsEl = el("div", "puzzle-objs");
+      mineFig.appendChild(mineObjsEl);
+      mineFig.appendChild(el("figcaption", "puzzle-cap", "Your data"));
+      mineFig.hidden = true;
+      boardsEl.appendChild(mineFig);
+    }
     if (matchKind === "objects") {
       var tg = el("figure", "puzzle-fig");
       var tcards = el("div", "puzzle-objs");
@@ -985,7 +1289,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     area.setAttribute("autocapitalize", "off");
     area.setAttribute("autocomplete", "off");
     area.setAttribute("aria-label", "Your program");
-    area.placeholder = matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
+    area.placeholder = matchKind === "data" ? p.target[0].name + " = …" : matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
     var saved = load(key);
     area.value = saved !== null ? saved : (p.start.length ? p.start.join("\n") + "\n" : "");
     function fit() { area.rows = Math.max(3, Math.min(14, area.value.split("\n").length + 1)); }
@@ -1061,13 +1365,14 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       var S = window.IDESnippets;
       if (mineFig) mineFig.hidden = true;
       if (matchKind === "php" && !window.PhpRuntime) { screen.textContent = "PHP can't run on this page: it runs in a PHP lesson's own editor."; return; }
-      if ((matchKind === "sql" || matchKind === "objects") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
+      if ((matchKind === "sql" || matchKind === "objects" || matchKind === "data") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
       if (!isJs && !matchKind && (!S || !(chartKind ? S.chart : robotKind ? S.drive : S.ask))) { screen.textContent = "Python can't run on this page."; return; }
       screen.textContent = matchKind === "page" ? "Drawing your page…" : matchKind === "php" ? "Starting PHP… the first time takes a few seconds."
         : isJs ? "Running…" : "Starting Python… the first time takes a few seconds.";
       if (matchKind === "page" || matchKind === "php") matchPage(run);
       else if (matchKind === "sql") matchSql(run);
       else if (matchKind === "objects") matchObjects(run);
+      else if (matchKind === "data") matchData(run);
       else if (chartKind) draw(run);
       else if (robotKind) drive(run);
       else { answers = []; prompts = []; notes = []; at = p.robot; next(run); }
@@ -1081,7 +1386,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       });
     }
     function verdictSay(v) {
-      said.textContent = v.say;
+      said.textContent = blankSay(v.say);
       said.className = "puzzle-say" + (v.solved ? " is-solved" : " is-not");
       if (v.solved) solvedNow();
     }
@@ -1117,6 +1422,24 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       });
     }
 
+    // ------------------------------------------------ DATA
+    function matchData(mine) {
+      var names = p.target.map(function (v) { return v.name; });
+      window.IDESnippets.run(dataProgram(code, names)).then(function (r) {
+        if (mine !== run) return;
+        var got = dataAnswer(r);
+        output(got.printed, got.error);
+        screen.hidden = !got.printed && !got.error;
+        mineObjsEl.textContent = "";
+        p.target.forEach(function (w) {
+          if (got.vars && Object.prototype.hasOwnProperty.call(got.vars, w.name)) mineObjsEl.appendChild(drawData(w.name, got.vars[w.name], w.value));
+        });
+        if (got.vars && !mineObjsEl.children.length) mineObjsEl.appendChild(el("p", "dim small", "None of the target's variables yet."));
+        mineFig.hidden = !got.vars;
+        verdictSay(judgeData(p, got.vars, got.error));
+      });
+    }
+
     // ------------------------------------------------ OBJECTS
     function matchObjects(mine) {
       window.IDESnippets.run(objectsProgram(code)).then(function (r) {
@@ -1145,7 +1468,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         screen.hidden = !r.text && !r.error;
         if (r.chart && r.chart.png) { mineImg.src = "data:image/png;base64," + r.chart.png; mineFig.hidden = false; }
         var v = judgeChart(p, r.chart, r.error);
-        said.textContent = v.say;
+        said.textContent = blankSay(v.say);
         said.className = "puzzle-say" + (v.solved ? " is-solved" : " is-not");
         if (v.solved) solvedNow();
       });
@@ -1197,7 +1520,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     function finish(mine, runs) {
       if (mine !== run) return;
       var v = judge(p, code, runs);
-      said.textContent = v.say;
+      said.textContent = blankSay(v.say);
       said.className = "puzzle-say" + (v.solved ? " is-solved" : " is-not");
       if (v.solved) solvedNow();
     }
@@ -1210,7 +1533,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         if (r.asking !== null) return question(mine, r.asking);
         if (r.error) output(r.text, r.error);
         var v = verdict(p, at, prompts.some(function (q) { return norm(q) === norm(p.ask); }), r.error);
-        said.textContent = notes.concat([v.say]).join("  ");
+        said.textContent = blankSay(notes.concat([v.say]).join("  "));
         said.className = "puzzle-say" + (v.solved ? " is-solved" : " is-not");
         if (v.solved) solvedNow();
       });
@@ -1286,6 +1609,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
   return { renderBlocks: renderBlocks, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
            _judgeObjects: judgeObjects, _objectsProgram: objectsProgram, _pyText: pyText,
+           _judgeData: judgeData, _dataProgram: dataProgram, _liftImports: liftImports,
            _judgePage: judgePage, _sqlProgram: sqlProgram, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
            _judge: judge, _codeLines: codeLines };
 })();

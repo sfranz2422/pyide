@@ -10658,6 +10658,12 @@ NOTES_EXTRAS = [
      "make the objects (code: lines can give them the class) until their cards match.",
      "```puzzle\nmatch: objects\ncode: class Pet:\ncode:     def __init__(self, name):\ncode:         self.name = name\n"
      "code:         self.energy = 10\ncode:\ntarget:\nrex = Pet(name=\"Rex\", energy=6)\n```"),
+    ("puzzle-data", "Data to match",
+     "match: data, then target: and the variables the program must leave, written as Python writes "
+     "them — a list, a dictionary, a number — or, for a pandas table, name = with a table under it. "
+     "Each is drawn as it is; students write code until theirs match. code: lines can give a start, blanks and all.",
+     "```puzzle\nmatch: data\ncode: import pandas as pd\ntarget:\nsnacks =\n| snack | sold |\n| Popcorn | 12 |\n| Nachos | 7 |\n\n"
+     "scores = [3, 5, 2]\n```"),
     ("puzzle-sql", "A query result to match",
      "match: sql, then setup: with the tables, then target: with the result, a row a line. Students "
      "see the tables and write the query whose result matches; order: any if the order doesn't matter.",
