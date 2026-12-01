@@ -906,7 +906,7 @@
         case "themes": return D.themes({ theme: function () { return window.PMDeckFile.themeOf(DE._state().d); }, use: DE.useTheme });
         case "question": case "tests": case "part": case "pause": case "pop": case "editor-pop": case "cards": case "checklist":
         case "level-exercise": case "level-challenge": case "level-warmup":
-        case "puzzle-robot": case "puzzle-ask": case "puzzle-chart": case "puzzle-js": case "puzzle-page": case "puzzle-sql": case "puzzle-php": case "puzzle-objects": case "puzzle-data":
+        case "puzzle-robot": case "puzzle-ask": case "puzzle-chart": case "puzzle-js": case "puzzle-page": case "puzzle-sql": case "puzzle-php": case "puzzle-objects": case "puzzle-data": case "puzzle-output":
         case "run-code": case "predict-code": case "export": case "export-pdf": case "follow":
           return say("That's for markdown lessons. In teacher slides, use + Slide, click the words, or the HTML panel.");
       }
@@ -946,7 +946,7 @@
       case "editor-pop": return insertEditorPop();
       case "cards": case "checklist": case "run-code": case "predict-code": return putBlock(SNIPPETS[name]);
       case "level-exercise": case "level-challenge": case "level-warmup": return putBlock(C.LEVEL_SNIPPETS[name]);
-      case "puzzle-robot": case "puzzle-ask": case "puzzle-chart": case "puzzle-js": case "puzzle-page": case "puzzle-sql": case "puzzle-php": case "puzzle-objects": case "puzzle-data":
+      case "puzzle-robot": case "puzzle-ask": case "puzzle-chart": case "puzzle-js": case "puzzle-page": case "puzzle-sql": case "puzzle-php": case "puzzle-objects": case "puzzle-data": case "puzzle-output":
         return putBlock(C.PUZZLE_SNIPPETS[name]);
     }
   }

@@ -212,7 +212,7 @@ try {
   // ---------------------------------------------------------- MATCH
   await send("Page.navigate", { url: cfg.base + cfg.match }, S);
   await sleep(500);
-  await until("document.querySelectorAll('.puzzle').length === 6", 15000);
+  await until("document.querySelectorAll('.puzzle').length === 7", 15000);
   const runMatch = async (n, code) => {
     await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[${n}]; w.removeAttribute('data-solved'); var a=w.querySelector('.puzzle-code'); a.value=${JSON.stringify(code)}; a.dispatchEvent(new Event('input')); w.querySelector('.puzzle-say').className='puzzle-say'; w.querySelector('.puzzle-run').click(); return true; })()`);
     await until(`/is-(solved|not)/.test(document.querySelectorAll('.puzzle')[${n}].querySelector('.puzzle-say').className)`, 60000);
@@ -257,6 +257,18 @@ try {
   da.right = await runMatch(5, 'import pandas as pd\nsnacks = pd.DataFrame({"snack": ["Popcorn", "Nachos"], "sold": [12, 7]})\nscores = [3, 5, 2]\nprices = {"tea": 2, "cake": 4}\n');
   await ev(`document.querySelectorAll('.puzzle')[5].scrollIntoView(); true`);
   await shot("13-data");
+  // Output: the seventh, real Python with input() answered.
+  const op = mt.output = {};
+  const O7 = "document.querySelectorAll('.puzzle')[6]";
+  op.target = await ev(`[...${O7}.querySelectorAll('.puzzle-fig:first-child .puzzle-out-line')].map(l => l.textContent)`);
+  op.cap = await ev(`${O7}.querySelector('.puzzle-fig:first-child .puzzle-cap').textContent`);
+  const NT = 'name = input("Name? ")\nn = int(input("Tickets? "))\nprint(f"Hello, {name}!")\n';
+  op.off = await runMatch(6, NT + 'print(f" Total:  ${n * 2}")\n');
+  op.offMark = await ev(`(function(){ var r=${O7}.querySelector('.puzzle-mine .puzzle-out-line.is-diff'); var c=r && r.querySelector('.puzzle-out-char'); return r ? {line: r.querySelector('.puzzle-out-n').textContent, char: c ? c.textContent : null} : null; })()`);
+  op.tooMany = await runMatch(6, NT + 'input("More? ")\n');
+  op.right = await runMatch(6, NT + 'print(f"  Total:  ${n * 2}")\n');
+  await ev(`${O7}.scrollIntoView(); true`);
+  await shot("14-output");
   await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[3]; var a=w.querySelector('.puzzle-code'); a.value='<h1>Menu</h1>'; w.querySelector('.puzzle-run').click(); return 1; })()`);
   await sleep(300);
   mt.phpHere = await ev("document.querySelectorAll('.puzzle')[3].querySelector('.puzzle-screen').textContent");

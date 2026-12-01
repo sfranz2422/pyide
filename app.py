@@ -10664,6 +10664,11 @@ NOTES_EXTRAS = [
      "Each is drawn as it is; students write code until theirs match. code: lines can give a start, blanks and all.",
      "```puzzle\nmatch: data\ncode: import pandas as pd\ntarget:\nsnacks =\n| snack | sold |\n| Popcorn | 12 |\n| Nachos | 7 |\n\n"
      "scores = [3, 5, 2]\n```"),
+    ("puzzle-output", "Output to match",
+     "match: output, then target: and the printout the program must make, exactly as the console shows "
+     "it: every space counts. input: gives what input() is answered. Run says the first line and "
+     "character that differ.",
+     "```puzzle\nmatch: output\ninput: Ava\ncode: name = input(\"Name? \")\ntarget:\nName? Ava\nHello, Ava!\n```"),
     ("puzzle-sql", "A query result to match",
      "match: sql, then setup: with the tables, then target: with the result, a row a line. Students "
      "see the tables and write the query whose result matches; order: any if the order doesn't matter.",

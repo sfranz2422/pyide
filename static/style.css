@@ -1994,6 +1994,12 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .puzzle-list-cell { display: flex; flex-direction: column; align-items: center; min-width: 38px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; background: var(--bg); }
 .puzzle-list-i { font-size: 11px; color: var(--muted, inherit); }
 .puzzle-list-cell.is-diff, .puzzle-data td.is-diff, .puzzle-data-val.is-diff { background: color-mix(in srgb, #d33 16%, transparent); }
+/* An output puzzle's printouts (puzzle.js drawOutput): a line a row, numbered; spaces kept. */
+.puzzle-output { border: 2px solid var(--line); border-radius: 10px; background: var(--bg); font-family: var(--mono); font-size: 14px; padding: 6px 0; min-width: 220px; max-width: 100%; overflow-x: auto; }
+.puzzle-out-line { display: flex; white-space: pre; padding: 1px 10px 1px 0; }
+.puzzle-out-n { flex: none; width: 2.2em; text-align: right; padding-right: 8px; color: var(--muted, inherit); user-select: none; }
+.puzzle-out-line.is-diff { background: color-mix(in srgb, #d33 16%, transparent); }
+.puzzle-out-char { background: color-mix(in srgb, #d33 55%, transparent); border-radius: 2px; text-decoration: underline; }
 .puzzle-mine-img { display: block; max-width: 300px; width: 100%; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
 .puzzle-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .puzzle-answer { font: inherit; width: 9em; padding: 1px 6px; margin-left: 2px; border: 2px solid var(--accent);

@@ -181,6 +181,23 @@ out.dataBad = []; for (const t of ["match: data\ntarget:\nscores 3", "match: dat
   try { P._parse(t); out.dataBad.push(null); } catch (e) { out.dataBad.push(e.message); }
 }
 out.lift = P._liftImports("import pandas as pd\nimport numpy, os.path as op\nfrom matplotlib import pyplot\nx = 'import nothing'\n");
+// OUTPUT: the printout, spaces kept, and the judging.
+try {
+  const Q = P._parse("match: output\ninput: Ava, 3\ntarget:\nName? Ava\nHello, Ava!   \n  Total:  $6\n\n");
+  out.outTarget = { lines: Q.target, inputs: Q.inputs };
+  out.jout = {
+    ok: P._judgeOutput(Q, "Name? Ava\nHello, Ava!\n  Total:  $6  \n\n", ""),
+    comma: P._judgeOutput(Q, "Name? Ava\nHello Ava!\n  Total:  $6\n", ""),
+    space: P._judgeOutput(Q, "Name? Ava\nHello, Ava!\n Total:  $6\n", ""),
+    short: P._judgeOutput(Q, "Name? Ava\nHello, Ava!\n", ""),
+    long: P._judgeOutput(Q, "Name? Ava\nHello, Ava!\n  Total:  $6\nBye\n", ""),
+    errBefore: P._judgeOutput(Q, "Name? Ava\n", "Line 2: NameError: name 'nme' is not defined"),
+    errAfter: P._judgeOutput(Q, "Name? Ava\nHello, Ava!\n  Total:  $6\n", "Line 4: ZeroDivisionError: division by zero")
+  };
+} catch (e) { out.outTarget = e.message; }
+out.outBad = []; for (const t of ["match: output\ntarget:\n", "match: data\ninput: 1\ntarget:\nx = 1", "match: output\nsetup:\nx\ntarget:\nhi"]) {
+  try { P._parse(t); out.outBad.push(null); } catch (e) { out.outBad.push(e.message); }
+}
 out.askLimits = [];
 for (const t of ["ask: Which way?\nR G G", "ask: Which way?\nR G\n\nR G", "ask:\nR G"]) {
   try { P._parse(t); out.askLimits.push(null); } catch (e) { out.askLimits.push(e.message); }
@@ -302,6 +319,19 @@ check("  an item, a list's length, a missing key, a key's value, an extra key, a
       'scores[1] is "a,b"' in sd("item") and "scores has 1 item" in sd("len") and 'prices has no key "tea"' in sd("key")
       and 'prices["tea"] is 3' in sd("val") and 'the key "pie"' in sd("extraKey") and "avg is 105.5" in sd("scalar") and "NameError" in sd("error"),
       [sd(k) for k in ("item", "len", "key", "val", "extraKey", "scalar", "error")])
+check("output: the target printout, leading spaces kept, trailing spaces and the last blank lines dropped; input: its answers",
+      n.get("outTarget") == {"lines": ["Name? Ava", "Hello, Ava!", "  Total:  $6"], "inputs": ["Ava", "3"]}, n.get("outTarget"))
+check("  an empty target, input: on another kind, setup: on output: each refused", n.get("outBad") and all(n["outBad"]), n.get("outBad"))
+jo2 = n.get("jout") or {}
+su = lambda k: (jo2.get(k) or {}).get("say", "")
+check("  the same printout (trailing spaces and blank lines aside): solved", (jo2.get("ok") or {}).get("solved") is True, jo2.get("ok"))
+check("  the first different line and character, a space said as a space",
+      'differ at character 6: the target has “,”, yours has a space' in su("comma") and 'differ at character 2: the target has a space, yours has “T”' in su("space")
+      and (jo2.get("comma") or {}).get("line") == 1 and (jo2.get("comma") or {}).get("col") == 5, [su("comma"), su("space")])
+check("  a missing line, an extra line, an error before the end, an error after it all matched: each said, none solved",
+      "your output stops after line 2" in su("short") and "a line 4, “Bye”" in su("long") and "error before line 2" in su("errBefore")
+      and "matches, but then the program stopped" in su("errAfter") and not any((jo2.get(k) or {}).get("solved") for k in ("short", "long", "errBefore", "errAfter")),
+      [su(k) for k in ("short", "long", "errBefore", "errAfter")])
 check("commands: names the only commands allowed (robot. and () optional)", n.get("only") == ["follow", "gems_left"], n.get("only"))
 check("  a command that doesn't exist, or commands: on an ask: puzzle, is refused saying why",
       n.get("badOnly") and all(n["badOnly"]) and "jump" in n["badOnly"][0], n.get("badOnly"))
@@ -324,7 +354,7 @@ try:
     help_bad = json.loads(hr.stdout.strip())
 except ValueError:
     help_bad = [hr.stderr[-300:]]
-check("the help page's puzzle examples (nine) can all be drawn", len(HELP) == 9 and not any(help_bad), (len(HELP), help_bad))
+check("the help page's puzzle examples (ten) can all be drawn", len(HELP) == 10 and not any(help_bad), (len(HELP), help_bad))
 
 
 def find_chrome():
@@ -457,6 +487,16 @@ snacks =
 
 scores = [3, 5, 2]
 prices = {"tea": 2, "cake": 4}
+```
+
+```puzzle
+match: output
+input: Ava, 3
+target:
+Name? Ava
+Tickets? 3
+Hello, Ava!
+  Total:  $6
 ```
 """ % (PAGE_T, SQL_SETUP, SQL_SETUP)
 db.add(accounts.Assignment(slug="match", app="pyide", teacher_id=t.id, title="Match", code="",
@@ -604,6 +644,13 @@ check("  real pandas: a table one row short said, the list's wrong box marked",
 check("  code run with a _____ still in it: told to fill in the blanks, not Python's NameError",
       (da.get("blank") or {}).get("say", "").startswith("Fill in every _____ first") and "NameError" not in (da.get("blank") or {}).get("say", ""), da.get("blank"))
 check("  all three right, pandas and all: solved", (da.get("right") or {}).get("solved") is True, da.get("right"))
+op = mt.get("output") or {}
+check("an output puzzle: the target printout drawn a line a row, numbered; says what input() is answered",
+      op.get("target") == ["1Name? Ava", "2Tickets? 3", "3Hello, Ava!", "4  Total:  $6"] and "answering Ava, 3" in (op.get("cap") or ""), op)
+check("  real Python, input() answered from input:, one space missing: the line and its character marked",
+      "differ at character" in (op.get("off") or {}).get("say", "") and op.get("offMark") == {"line": "4", "char": "T"}, (op.get("off"), op.get("offMark")))
+check("  one question too many: said in the puzzle's words", "more questions than this puzzle answers (it answers 2: Ava, 3)" in (op.get("tooMany") or {}).get("say", ""), op.get("tooMany"))
+check("  the right program: solved", (op.get("right") or {}).get("solved") is True, op.get("right"))
 check("a PHP puzzle where there's no PHP: says where it runs", "PHP lesson" in (mt.get("phpHere") or ""), mt.get("phpHere"))
 ph = r.get("php") or {}
 check("a PHP puzzle in a PHP lesson's editor: its PHP runs, and the page it makes is matched: solved",

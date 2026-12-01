@@ -72,7 +72,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   // JavaScript's names for the same (`lang: js`): robot.isWall("right").
   var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
-  var MATCHES = ["page", "php", "sql", "objects", "data"];
+  var MATCHES = ["page", "php", "sql", "objects", "data", "output"];
 
   /* OBJECTS (`match: objects`; Programming 1's OOP lessons, Nov 2026, the
      teacher: the robot "seems a little strange" for objects). The target is
@@ -257,6 +257,60 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if ("dict" in b) return !!a && typeof a === "object" && "dict" in a && a.dict.length === b.dict.length && b.dict.every(function (kv) { return a.dict.some(function (p) { return sameData(p[0], kv[0]) && sameData(p[1], kv[1]); }); });
     return false;
   }
+  /* OUTPUT (`match: output`; any lesson that prints — strings, f-strings,
+     loops that print, Dec 2026): the target is the printout, exactly as the
+     console shows it, spaces and all; `input: Ava, 3` gives input()'s
+     answers, shown after their questions as typed. Compared line by line:
+     the first line that differs, and in it the first character, is said and
+     marked. Spaces at the end of a line and blank lines at the very end
+     don't count: the console doesn't show them either. */
+  function outLines(text) {
+    var lines = String(text || "").replace(/\r/g, "").split("\n").map(function (l) { return l.replace(/\s+$/, ""); });
+    while (lines.length && !lines[lines.length - 1]) lines.pop();
+    return lines;
+  }
+  // A character as a student can see it: a space isn't nothing.
+  function seeChar(c) { return c === undefined ? "nothing (the line ends)" : c === " " ? "a space" : c === "\t" ? "a tab" : "“" + c + "”"; }
+  function judgeOutput(p, text, error) {
+    var no = function (say, line, col) { return { solved: false, say: say, line: line, col: col }; };
+    var got = outLines(text), want = p.target;
+    for (var i = 0; i < Math.max(got.length, want.length); i++) {
+      var g = got[i], w = want[i];
+      if (g === w) continue;
+      if (g === undefined) {
+        if (error) return no("Your program stopped with an error before line " + (i + 1) + ": " + error, i, -1);
+        return no("The target has a line " + (i + 1) + ", “" + w + "”, and your output stops after line " + i + ".", i, -1);
+      }
+      if (w === undefined) return no("Your output has a line " + (i + 1) + ", “" + g + "”, that the target doesn't have.", i, 0);
+      var c = 0;
+      while (c < g.length && c < w.length && g.charAt(c) === w.charAt(c)) c++;
+      return no("Line " + (i + 1) + " is “" + g + "”. In the target it's “" + w + "”. They differ at character " + (c + 1) +
+                ": the target has " + seeChar(w.charAt(c) || undefined) + ", yours has " + seeChar(g.charAt(c) || undefined) + ".", i, c);
+    }
+    if (error) return no("Your output matches, but then the program stopped with an error: " + error, got.length, -1);
+    return { solved: true, say: "🖨️ Solved! Your output matches the target, line for line." };
+  }
+  /* A printout drawn as the console shows it, a line a row, numbered; the
+     line that differs (and its first different character) marked. */
+  function drawOutput(lines, mark) {
+    var box = el("div", "puzzle-output");
+    lines.forEach(function (line, i) {
+      var row = el("div", "puzzle-out-line");
+      row.appendChild(el("span", "puzzle-out-n", String(i + 1)));
+      var txt = el("span", "puzzle-out-text");
+      if (mark && mark.line === i && mark.col >= 0) {
+        txt.appendChild(document.createTextNode(line.slice(0, mark.col)));
+        txt.appendChild(el("span", "puzzle-out-char", line.charAt(mark.col) || " "));
+        txt.appendChild(document.createTextNode(line.slice(mark.col + 1)));
+      } else txt.textContent = line;
+      row.appendChild(txt);
+      if (mark && mark.line === i) row.classList.add("is-diff");
+      box.appendChild(row);
+    });
+    if (!lines.length) box.appendChild(el("div", "puzzle-out-line dim", "(nothing printed)"));
+    return box;
+  }
+
   function judgeData(p, got, error) {
     var no = function (say) { return { solved: false, say: say }; };
     if (error) return no("Your program stopped with an error: " + error);
@@ -872,11 +926,13 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       // match: page|php|sql — make the page (or the query's result) match the target.
       if ((m = /^\s*match:\s*(\S+)\s*$/i.exec(line))) {
         p.match = m[1].toLowerCase();
-        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects or data, not “" + m[1] + "”.");
+        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects, data or output, not “" + m[1] + "”.");
         return;
       }
       if (p.match && (m = /^\s*(setup|target):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
       if (p.match && /^\s*order:\s*any\s*$/i.test(line)) { p.anyOrder = true; return; }
+      // input: Ava, 3 — what an output puzzle's input() calls are answered, in turn.
+      if (p.match && (m = /^\s*input:\s*(.*)$/i.exec(line))) { p.inputs = m[1].split(",").map(function (a) { return a.trim(); }); return; }
       if ((m = /^\s*ask:\s?(.*)$/i.exec(line))) { p.ask = m[1].trim(); return; }
       if ((m = /^\s*max\s+lines:\s*(\d+)\s*$/i.exec(line))) { p.maxLines = +m[1]; return; }
       // chart: bar|line, target: … — a CHART puzzle (pandas lessons): no board, a chart to match.
@@ -911,6 +967,12 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (p.match) {
       if (groups.length) throw new Error("A match puzzle has a target:, not a board. Put setup:/target: after the code: lines.");
       if (!sections.target || !sections.target.join("").trim()) throw new Error("A match puzzle needs a target: section: target: alone on a line, then the target under it.");
+      if (p.match === "output") {
+        if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
+        p.target = outLines(sections.target.join("\n"));
+        return p;
+      }
+      if (p.inputs) throw new Error("input: is for an output puzzle (match: output).");
       if (p.match === "data") {
         if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
         p.target = parseData(sections.target);
@@ -1220,6 +1282,20 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     // A SQL puzzle: the tables it runs on, the target result, and theirs.
     // An objects puzzle: the target's objects as cards, and theirs beside them once run.
     var mineObjsEl = null;
+    // An output puzzle: the target printout, and theirs beside it once run.
+    var mineOutEl = null;
+    if (matchKind === "output") {
+      var to = el("figure", "puzzle-fig");
+      to.appendChild(drawOutput(p.target, null));
+      to.appendChild(el("figcaption", "puzzle-cap", "Target" + (p.inputs ? " (answering " + p.inputs.join(", ") + ")" : "")));
+      boardsEl.appendChild(to);
+      mineFig = el("figure", "puzzle-fig puzzle-mine");
+      mineOutEl = el("div");
+      mineFig.appendChild(mineOutEl);
+      mineFig.appendChild(el("figcaption", "puzzle-cap", "Your output"));
+      mineFig.hidden = true;
+      boardsEl.appendChild(mineFig);
+    }
     // A data puzzle: the target's variables, and theirs beside them once run.
     if (matchKind === "data") {
       var td = el("figure", "puzzle-fig");
@@ -1289,7 +1365,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     area.setAttribute("autocapitalize", "off");
     area.setAttribute("autocomplete", "off");
     area.setAttribute("aria-label", "Your program");
-    area.placeholder = matchKind === "data" ? p.target[0].name + " = …" : matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
+    area.placeholder = matchKind === "output" ? "print(…)" : matchKind === "data" ? p.target[0].name + " = …" : matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
     var saved = load(key);
     area.value = saved !== null ? saved : (p.start.length ? p.start.join("\n") + "\n" : "");
     function fit() { area.rows = Math.max(3, Math.min(14, area.value.split("\n").length + 1)); }
@@ -1365,7 +1441,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       var S = window.IDESnippets;
       if (mineFig) mineFig.hidden = true;
       if (matchKind === "php" && !window.PhpRuntime) { screen.textContent = "PHP can't run on this page: it runs in a PHP lesson's own editor."; return; }
-      if ((matchKind === "sql" || matchKind === "objects" || matchKind === "data") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
+      if ((matchKind === "sql" || matchKind === "objects" || matchKind === "data" || matchKind === "output") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
       if (!isJs && !matchKind && (!S || !(chartKind ? S.chart : robotKind ? S.drive : S.ask))) { screen.textContent = "Python can't run on this page."; return; }
       screen.textContent = matchKind === "page" ? "Drawing your page…" : matchKind === "php" ? "Starting PHP… the first time takes a few seconds."
         : isJs ? "Running…" : "Starting Python… the first time takes a few seconds.";
@@ -1373,6 +1449,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       else if (matchKind === "sql") matchSql(run);
       else if (matchKind === "objects") matchObjects(run);
       else if (matchKind === "data") matchData(run);
+      else if (matchKind === "output") matchOutput(run);
       else if (chartKind) draw(run);
       else if (robotKind) drive(run);
       else { answers = []; prompts = []; notes = []; at = p.robot; next(run); }
@@ -1419,6 +1496,25 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         if (got.result) mineTableEl.appendChild(drawTable(got.result.cols, got.result.rows));
         mineFig.hidden = !got.result;
         verdictSay(judgeTable(p, got.result, got.error));
+      });
+    }
+
+    // ------------------------------------------------ OUTPUT
+    function matchOutput(mine) {
+      window.IDESnippets.run(code, p.inputs || null).then(function (r) {
+        if (mine !== run) return;
+        var err = r.error || "";
+        // More questions than the puzzle answers: say it in the puzzle's words.
+        if (/asked for more answers than this check gives/.test(err))
+          err = "your program asked input() more questions than this puzzle answers (it answers " + (p.inputs || []).length + ": " + (p.inputs || []).join(", ") + ")";
+        if (/needs someone to type/.test(err)) err = "this puzzle gives input() no answers, so your program can't ask any questions";
+        var v = judgeOutput(p, r.text, err);
+        mineOutEl.textContent = "";
+        mineOutEl.appendChild(drawOutput(outLines(r.text), v.solved ? null : { line: v.line, col: v.col }));
+        mineFig.hidden = false;
+        screen.hidden = !err;
+        if (err) output("", err);
+        verdictSay(v);
       });
     }
 
@@ -1609,7 +1705,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
   return { renderBlocks: renderBlocks, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
            _judgeObjects: judgeObjects, _objectsProgram: objectsProgram, _pyText: pyText,
-           _judgeData: judgeData, _dataProgram: dataProgram, _liftImports: liftImports,
+           _judgeData: judgeData, _dataProgram: dataProgram, _liftImports: liftImports, _judgeOutput: judgeOutput,
            _judgePage: judgePage, _sqlProgram: sqlProgram, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
            _judge: judge, _codeLines: codeLines };
 })();

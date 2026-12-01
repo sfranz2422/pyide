@@ -298,6 +298,10 @@
       "🧩 **Your turn:** fill in the `_____`s so your table matches the target. Press **▶ Run**.",
       "```puzzle\nmatch: data\ncode: import pandas as pd\ncode: snacks = pd.DataFrame({\"snack\": [\"Popcorn\", _____], \"sold\": [12, _____]})\ntarget:\nsnacks =\n| snack | sold |\n| Popcorn | 12 |\n| Nachos | 7 |\n```",
       "✓ Each list became a column, and each item a row."),
+    "puzzle-output": puzzleSlide("🖨️ Puzzle — Match the Printout", "Make your program print exactly what the target shows: every space counts.",
+      "✏ **Your turn:** write the program, then press **▶ Run**. It says the first line and character that differ.",
+      "```puzzle\nmatch: output\ninput: Ava\ncode: name = input(\"Name? \")\ntarget:\nName? Ava\nHello, Ava!\n-----------\n```",
+      "✓ Line for line, character for character."),
     "puzzle-js": puzzleSlide("🤖 Puzzle — Only `<script>` Runs", "The robot reads the page's JavaScript: only what's inside `<script>`.",
       "✏ **Your turn:** add a `<script>` with `robot.right(3);` in it. Press **▶ Run**.",
       "```puzzle\nlang: js\ncode: <h1>Robot Run</h1>\nR . . G\n```", "✓ Only what's inside `<script>` ran."),
@@ -316,7 +320,7 @@
   };
   // Which puzzles fit which IDE's tutorials (bridge.js PM_SERVER.ide); the Mac app has them all.
   var PUZZLE_KINDS = {
-    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data"],
+    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output"],
     webide: ["puzzle-js", "puzzle-page"],
     flaskide: ["puzzle-sql", "puzzle-php", "puzzle-page"]
   };
