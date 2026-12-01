@@ -16,7 +16,7 @@ replaces them). Kinds with no box to type in say how they're answered:
 each input() question after `answer` runs.
 """
 
-GROUPS = ["Starting out", "Decisions", "Loops", "Lists, objects and data", "Web pages", "Databases"]
+GROUPS = ["Starting out", "Decisions", "Loops", "Functions", "Lists, objects and data", "Web pages", "Databases"]
 
 DEMOS = [
     # ------------------------------------------------------------ Starting out
@@ -45,11 +45,19 @@ DEMOS = [
          good="if statements: the same program has to solve both boards, so a memorized path fails and the robot has to look.",
          block="```puzzle\nR G\n\nR\nG\n```",
          answer='if robot.sees_gem("right"):\n    robot.right()\nelse:\n    robot.down()\n'),
+    dict(id="moves", group="Decisions", title="Lamps, doors and the flag", icon="💡",
+         good="Commands and if statements: switch on the lamp, open the door, finish on the flag, and say something when you get there.",
+         block="```puzzle\nR . L\n# D #\n. . F\n```",
+         answer='robot.right(2)\nrobot.light_on()\nrobot.left()\nrobot.open("down")\nrobot.down(2)\nrobot.right()\nrobot.say("Lights on!")\n'),
     # ------------------------------------------------------------------- Loops
     dict(id="robot", group="Loops", title="Robot commands, few lines", icon="🤖",
          good="for loops: max lines: makes a loop the only way down a long corridor.",
          block="```puzzle\nmax lines: 2\nR . . . . G\n```",
          answer="for step in range(5):\n    robot.right()\n"),
+    dict(id="define", group="Functions", title="Teach the robot a move", icon="🪜",
+         good="Functions: the path repeats and the lines are few, so def stair(): is the way through.",
+         block="```puzzle\ndefine: stair\nmax lines: 6\nR . # # #\n# . . # #\n# # . . #\n# # # . G\n```",
+         answer="def stair():\n    robot.right()\n    robot.down()\n\nfor i in range(3):\n    stair()\nrobot.right()\n"),
     dict(id="grid", group="Loops", title="Paint the grid", icon="🎨",
          good="Nested loops and 2D lists: paint(row, col, colour), counting from 0, until the picture matches.",
          block="```puzzle\nmatch: grid\ntarget:\nR R R R R\nB B B B B\nR R R R R\n```",

@@ -68,9 +68,10 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   };
   var MAX_ANSWERS = 40;   // a program that asks forever (a loop) stops here
   // What a command puzzle's `commands:` line may name (snippet_worker.js ROBOT).
-  var COMMANDS = ["right", "left", "up", "down", "move", "follow", "is_wall", "sees_gem", "gems_left"];
+  var COMMANDS = ["right", "left", "up", "down", "move", "follow", "is_wall", "sees_gem", "gems_left",
+                  "light_on", "open", "say", "is_door", "on_lamp"];
   // JavaScript's names for the same (`lang: js`): robot.isWall("right").
-  var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft" };
+  var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft", light_on: "lightOn", is_door: "isDoor", on_lamp: "onLamp" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
   var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order", "grid", "trace"];
 
@@ -1096,7 +1097,12 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   function jsRobotWorker() {
     onmessage = function (e) {
       var d = e.data, logs = [], events = [], grid = d.grid, at = d.at.slice(), gems = {}, MAX = 500;
-      grid.forEach(function (row, r) { row.forEach(function (k, c) { if (k === "G") gems[r + "," + c] = true; }); });
+      var lamps = {}, lit = {}, doors = {};
+      grid.forEach(function (row, r) { row.forEach(function (k, c) {
+        if (k === "G") gems[r + "," + c] = true;
+        if (k === "L") lamps[r + "," + c] = true;
+        if (k === "D") doors[r + "," + c] = true;
+      }); });
       var WAYS = { right: [0, 1], r: [0, 1], left: [0, -1], l: [0, -1], up: [-1, 0], u: [-1, 0], down: [1, 0], d: [1, 0] };
       function left() { return Object.keys(gems).length; }
       function way(w) {
@@ -1112,12 +1118,15 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       }
       function free(r, c) {
         if (r < 0 || c < 0 || r >= grid.length || c >= grid[0].length) return "edge";
-        return grid[r][c] === "#" ? "wall" : "";
+        if (grid[r][c] === "#") return "wall";
+        return doors[r + "," + c] ? "door" : "";
       }
+      function tick() { if (events.length >= MAX) throw new Error("the robot has taken " + MAX + " steps. Is a loop running forever?"); }
+      function dark() { return Object.keys(lamps).filter(function (k) { return !lit[k]; }).length; }
       function walk(dd, n) {
         n = count(n);
         for (var i = 0; i < n; i++) {
-          if (events.length >= MAX) throw new Error("the robot has taken " + MAX + " steps. Is a loop running forever?");
+          tick();
           var r = at[0] + dd[0], c = at[1] + dd[1], bump = free(r, c);
           if (bump) { events.push({ at: at.slice(), bump: bump }); continue; }
           at = [r, c];
@@ -1141,7 +1150,25 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
           if (!o || typeof o !== "object" || !("way" in o) || !("steps" in o)) throw new Error("robot.follow() needs an object with a .way and a .steps");
           walk(way(o.way), o.steps);
         },
-        isWall: function (w) { allow("isWall"); var dd = way(w); return free(at[0] + dd[0], at[1] + dd[1]) !== ""; },
+        isWall: function (w) { allow("isWall"); var dd = way(w), f = free(at[0] + dd[0], at[1] + dd[1]); return f === "wall" || f === "edge"; },
+        isDoor: function (w) { allow("isDoor"); var dd = way(w); return !!doors[(at[0] + dd[0]) + "," + (at[1] + dd[1])]; },
+        onLamp: function () { allow("onLamp"); var k = at[0] + "," + at[1]; return !!lamps[k] && !lit[k]; },
+        lightOn: function () {
+          allow("lightOn"); tick();
+          var k = at[0] + "," + at[1];
+          if (lamps[k] && !lit[k]) { lit[k] = true; events.push({ at: at.slice(), light: true }); }
+          else events.push({ at: at.slice(), bump: "nolamp" });
+        },
+        open: function (w) {
+          allow("open"); tick();
+          var dd = way(w), r = at[0] + dd[0], c = at[1] + dd[1];
+          if (doors[r + "," + c]) { delete doors[r + "," + c]; events.push({ at: at.slice(), open: [r, c] }); }
+          else events.push({ at: at.slice(), bump: "nodoor" });
+        },
+        say: function () {
+          allow("say"); tick();
+          events.push({ at: at.slice(), say: Array.prototype.map.call(arguments, String).join(" ").slice(0, 80) });
+        },
         seesGem: function (w) {
           allow("seesGem");
           var dd = way(w), r = at[0] + dd[0], c = at[1] + dd[1];
@@ -1156,7 +1183,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       var error = "";
       try { new Function("robot", "console", "alert", d.code)(robot, con, alertBox); }
       catch (err) { error = (err && err.name ? err.name + ": " : "") + (err && err.message || String(err)); }
-      postMessage({ text: logs.join("\n") + (logs.length ? "\n" : ""), error: error, trace: { events: events, left: left() } });
+      postMessage({ text: logs.join("\n") + (logs.length ? "\n" : ""), error: error, trace: { events: events, left: left(), dark: dark(), end: at.slice() } });
     };
   }
   var jsWorkerUrl = null;
@@ -1289,7 +1316,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
   /* One board's rows -> the board, or throws saying what's wrong with it. */
   function board(rows, n, many) {
-    var b = { grid: rows, robot: null, gems: [] }, at = many ? "Board " + n + " " : "The board ";
+    var b = { grid: rows, robot: null, gems: [], lamps: [], doors: [], flag: null }, at = many ? "Board " + n + " " : "The board ";
     var cols = rows[0].length;
     rows.forEach(function (row, r) {
       if (row.length !== cols) throw new Error((many ? "Board " + n + ", row " : "Row ") + (r + 1) + " has " + row.length + " squares, not " + cols + ".");
@@ -1297,12 +1324,15 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         var k = cell.toUpperCase();
         if (k === "R") { if (b.robot) throw new Error(at + "has two robots."); b.robot = [r, c]; }
         else if (k === "G") b.gems.push([r, c]);
-        else if (k !== "#" && k !== ".") throw new Error("“" + cell + "” isn't a square: use R, G, # or .");
+        else if (k === "L") b.lamps.push([r, c]);
+        else if (k === "D") b.doors.push([r, c]);
+        else if (k === "F") { if (b.flag) throw new Error(at + "has two flags."); b.flag = [r, c]; }
+        else if (k !== "#" && k !== ".") throw new Error("“" + cell + "” isn't a square: use R, G, L (a lamp), D (a door), F (the flag), # or .");
         row[c] = k;
       });
     });
     if (!b.robot) throw new Error(at + "has no robot (R).");
-    if (!b.gems.length) throw new Error(at + "has no gem (G).");
+    if (!b.gems.length && !b.lamps.length && !b.flag) throw new Error(at + "has nothing to do: add a gem (G), a lamp (L) or the flag (F).");
     b.rows = rows.length;
     b.cols = cols;
     return b;
@@ -1339,6 +1369,13 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       if (p.match && (m = /^\s*input:\s*(.*)$/i.exec(line))) { p.inputs = answersOf(m[1]); return; }
       if ((m = /^\s*ask:\s?(.*)$/i.exec(line))) { p.ask = m[1].trim(); return; }
       if ((m = /^\s*max\s+lines:\s*(\d+)\s*$/i.exec(line))) { p.maxLines = +m[1]; return; }
+      /* define: stair — a function the program has to make and use: the
+         robot's new move (functions lessons; Dec 2026, the teacher). */
+      if ((m = /^\s*define:\s*(.*)$/i.exec(line))) {
+        p.define = m[1].split(/[\s,]+/).filter(Boolean).map(function (n) { return n.replace(/\(\)$/, ""); });
+        p.define.forEach(function (n) { if (!/^[A-Za-z_]\w*$/.test(n)) throw new Error("“" + n + "” in define: isn't a name a function can have."); });
+        return;
+      }
       // chart: bar|line, target: … — a CHART puzzle (pandas lessons): no board, a chart to match.
       if ((m = /^\s*chart:\s*(\S+)\s*$/i.exec(line))) {
         p.chart = m[1].toLowerCase();
@@ -1368,6 +1405,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       rows.push(line.trim().split(/\s+/));
     });
     if (rows.length) groups.push(rows);
+    if ((p.match || p.chart) && p.define) throw new Error("define: is for a robot puzzle: the robot's new move.");
     if (p.match) {
       if (groups.length) throw new Error("A match puzzle has a target:, not a board. Put setup:/target: after the code: lines.");
       if (!sections.target || !sections.target.join("").trim()) throw new Error("A match puzzle needs a target: section: target: alone on a line, then the target under it.");
@@ -1445,8 +1483,9 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (p.ask !== null) {
       if (!p.ask) throw new Error("ask: needs the question the robot answers to.");
       if (p.boards.length > 1) throw new Error("A puzzle with ask: has one board.");
-      if (p.boards[0].gems.length > 1) throw new Error("A puzzle with ask: has one gem.");
-      if (p.only || p.maxLines) throw new Error("A puzzle with ask: is steered by its answers: commands: and max lines: are for a robot the program drives.");
+      if (p.boards[0].gems.length !== 1) throw new Error("A puzzle with ask: has one gem.");
+      if (p.boards[0].lamps.length || p.boards[0].doors.length || p.boards[0].flag) throw new Error("A puzzle with ask: has a gem to reach, not lamps, doors or a flag: those need robot commands.");
+      if (p.only || p.maxLines || p.define) throw new Error("A puzzle with ask: is steered by its answers: commands:, max lines: and define: are for a robot the program drives.");
       if (p.lang === "js") throw new Error("A puzzle with ask: is a Python one: input() answers it.");
     }
     // The first board's, for the answers kind (one board) and the node tests.
@@ -1507,10 +1546,32 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     return String(code || "").split("\n").filter(function (l) { return l.trim() && !/^\s*#/.test(l); }).length;
   }
 
+  /* define: — is `name` made as a function AND used? Python's `def name(`,
+     JavaScript's `function name(` or `name = (…) =>`; used means called
+     somewhere besides where it's made. Read from the text (comments and
+     strings aside is good enough for a practice puzzle). */
+  function defines(code, name, lang) {
+    var text = String(code || "").split("\n").map(function (l) { return l.replace(lang === "js" ? /\/\/.*$/ : /#.*$/, ""); }).join("\n");
+    var made = lang === "js"
+      ? new RegExp("\\bfunction\\s+" + name + "\\s*\\(|\\b" + name + "\\s*=\\s*(function\\b|\\([^)]*\\)\\s*=>|\\w+\\s*=>)").test(text)
+      : new RegExp("^\\s*def\\s+" + name + "\\s*\\(", "m").test(text);
+    var calls = (text.match(new RegExp("\\b" + name + "\\s*\\(", "g")) || []).length;
+    var declared = (text.match(new RegExp(lang === "js" ? "\\bfunction\\s+" + name + "\\s*\\(" : "\\bdef\\s+" + name + "\\s*\\(", "g")) || []).length;
+    return { made: made, used: calls - declared > 0 };
+  }
+
   /* COMMANDS: what a finished run means. `runs`, one per board, are what
-     snippets.js drive resolved: {error, trace: {events, left}}. */
+     snippets.js drive resolved: {error, trace: {events, left, dark, end}}.
+     Done is every gem got, every lamp (L) on, and — with a flag (F) on the
+     board — the robot ending on it. */
   function judge(p, code, runs) {
     var many = p.boards.length > 1, says = [], solved = true;
+    (p.define || []).forEach(function (name) {
+      var d = defines(p.lang === "js" ? scriptsOf(code).join("\n") : code, name, p.lang);
+      var made = p.lang === "js" ? "function " + name + "() { … }" : "def " + name + "():";
+      if (!d.made) { solved = false; says.push("This puzzle wants a new move: teach the robot " + name + "() with " + made + ", then use it."); }
+      else if (!d.used) { solved = false; says.push("You made " + name + "(), but never used it: call " + name + "() to make the robot do it."); }
+    });
     // A page's lines are its scripts' lines: the HTML round them is never counted.
     var n = codeLines(p.lang === "js" ? scriptsOf(code).join("\n") : code);
     if (p.maxLines && n > p.maxLines) {
@@ -1520,16 +1581,35 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     }
     runs.forEach(function (run, i) {
       var on = many ? "Board " + (i + 1) + ": " : "";
-      var t = run && run.trace, left = t ? t.left : p.boards[i].gems.length;
+      var t = run && run.trace, b = p.boards[i], left = t ? t.left : b.gems.length;
+      var dark = t ? (t.dark || 0) : b.lamps.length, offFlag = b.flag && !(t && t.end && t.end[0] === b.flag[0] && t.end[1] === b.flag[1]);
       if (run && run.noScript) { solved = false; says.push(on + "nothing ran: a page runs only the JavaScript inside <script> and </script>."); }
       else if (run && run.error) { solved = false; says.push(on + "your program stopped with an error, so the robot stopped too. Fix the line it names."); }
       else if (!t || !t.events.length) { solved = false; says.push(on + "the robot didn't move. Tell it where to go, like robot.right()."); }
-      else if (left > 0) { solved = false; says.push(on + "the program ended with " + left + " gem" + (left === 1 ? "" : "s") + " still to get."); }
+      else {
+        var todo = [];
+        if (left > 0) todo.push(left + " gem" + (left === 1 ? "" : "s") + " still to get");
+        if (dark > 0) todo.push(dark + " lamp" + (dark === 1 ? "" : "s") + " still off (stand on it: robot." + (p.lang === "js" ? "lightOn" : "light_on") + "())");
+        if (offFlag) todo.push("the robot not on the flag 🏁");
+        if (todo.length) { solved = false; says.push(on + "the program ended with " + todo.join(", and ") + "."); }
+      }
     });
-    var cleared = function (r) { return r && !r.error && r.trace && r.trace.events.length && r.trace.left === 0; };
+    var cleared = function (r, i) {
+      var b = p.boards[i], t = r && r.trace;
+      return r && !r.error && t && t.events.length && t.left === 0 && !(t.dark || 0)
+        && (!b.flag || (t.end && t.end[0] === b.flag[0] && t.end[1] === b.flag[1]));
+    };
     // One board: no "Board 1: " in front, so the sentence starts with a capital.
     says = says.map(function (t) { return t.charAt(0).toUpperCase() + t.slice(1); });
-    if (solved) says = [many ? "💎 Solved! The same program got every gem on every board." : "💎 Solved! The robot got every gem."];
+    if (solved) {
+      var all = p.boards.reduce(function (a, b) { return { g: a.g + b.gems.length, l: a.l + b.lamps.length, f: a.f || !!b.flag }; }, { g: 0, l: 0, f: false });
+      var done = [];
+      if (all.g) done.push("got every gem");
+      if (all.l) done.push("switched on every lamp");
+      if (all.f) done.push("finished on the flag");
+      var icon = all.g ? "💎" : all.l ? "💡" : "🏁";
+      says = [icon + " Solved! " + (many ? "The same program " : "The robot ") + done.join(", ").replace(/, ([^,]*)$/, " and $1") + (many ? " on every board." : ".")];
+    }
     // Right on one board, wrong on another: a path learned by heart. Say what's wanted.
     else if (many && runs.some(cleared) && !runs.every(cleared))
       says.push("One program has to work on every board: the robot can ask about the board, like robot.is_wall(\"right\").");
@@ -1636,21 +1716,37 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
   /* One board on the page: its squares, its gems, its robot. */
   function drawBoard(b, label) {
-    var view = { el: el("div", "puzzle-board"), gems: {}, b: b };
+    var view = { el: el("div", "puzzle-board"), gems: {}, lamps: {}, doors: {}, b: b };
     view.el.style.setProperty("--puzzle-cols", b.cols);
     view.el.style.setProperty("--puzzle-rows", b.rows);
     if (label) view.el.setAttribute("aria-label", label);
     b.grid.forEach(function (row, r) {
       row.forEach(function (k, c) {
-        var cell = el("div", "puzzle-cell" + (k === "#" ? " is-wall" : ""));
+        var cell = el("div", "puzzle-cell" + (k === "#" ? " is-wall" : k === "D" ? " is-door" : k === "L" ? " is-lamp" : ""));
         if (k === "G") { var g = el("span", "puzzle-gem", "💎"); view.gems[r + "," + c] = g; cell.appendChild(g); }
         else if (k === "#") cell.appendChild(el("span", "puzzle-wall", "🧱"));
+        else if (k === "L") { cell.appendChild(el("span", "puzzle-lamp", "💡")); cell.title = "a lamp: stand on it and switch it on"; view.lamps[r + "," + c] = cell; }
+        else if (k === "D") { cell.appendChild(el("span", "puzzle-door", "🚪")); cell.title = "a door: open it from the square beside it"; view.doors[r + "," + c] = cell; }
+        else if (k === "F") { cell.appendChild(el("span", "puzzle-flag", "🏁")); cell.title = "the flag: finish here"; }
         view.el.appendChild(cell);
       });
     });
     view.robot = el("div", "puzzle-robot", "🤖");
     view.robot.setAttribute("aria-label", "the robot");
     view.el.appendChild(view.robot);
+    // What robot.say() said: a bubble over the robot, until it moves on.
+    view.bubble = el("div", "puzzle-bubble");
+    view.bubble.hidden = true;
+    view.el.appendChild(view.bubble);
+    view.say = function (at, text) {
+      view.bubble.textContent = text;
+      view.bubble.style.setProperty("--r", at[0]);
+      view.bubble.style.setProperty("--c", at[1]);
+      view.bubble.classList.toggle("is-below", at[0] === 0);
+      // The board clips what's outside it: near the right edge, the bubble opens to the left.
+      view.bubble.classList.toggle("is-left", at[1] >= b.cols / 2);
+      view.bubble.hidden = false;
+    };
     view.place = function (at, bump) {
       view.robot.style.setProperty("--r", at[0]);
       view.robot.style.setProperty("--c", at[1]);
@@ -1660,6 +1756,9 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     view.reset = function () {
       view.place(b.robot);
       Object.keys(view.gems).forEach(function (k) { view.gems[k].classList.remove("is-got"); });
+      Object.keys(view.lamps).forEach(function (k) { view.lamps[k].classList.remove("is-on"); });
+      Object.keys(view.doors).forEach(function (k) { view.doors[k].classList.remove("is-open"); });
+      view.bubble.hidden = true;
     };
     view.reset();
     return view;
@@ -1930,6 +2029,10 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     // The program and its run.
     var side = el("div", "puzzle-side");
     if (robotKind && p.maxLines) side.appendChild(el("p", "puzzle-limit", "At most " + p.maxLines + " line" + (p.maxLines === 1 ? "" : "s") + " of code."));
+    // define: — the new move it wants, said before they start, not only after a run.
+    if (robotKind && p.define) side.appendChild(el("p", "puzzle-limit", "Teach the robot a new move: " + p.define.map(function (n) {
+      return p.lang === "js" ? "function " + n + "()" : "def " + n + "():";
+    }).join(", ") + " — then use it."));
     if (robotKind && p.only) side.appendChild(el("p", "puzzle-limit", "The robot only does " + p.only.map(function (c) { return "robot." + c + "()"; }).join(", ") + "."));
     var isJs = p.lang === "js";
     var area = el("textarea", "try-code puzzle-code");
@@ -2236,8 +2339,14 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
           runs.forEach(function (r, k) {
             var e = r.trace && r.trace.events[i];
             if (!e) return;
-            views[k].place(e.at, !!e.bump);
-            if (e.gem && views[k].gems[e.at[0] + "," + e.at[1]]) views[k].gems[e.at[0] + "," + e.at[1]].classList.add("is-got");
+            var v = views[k], here = e.at[0] + "," + e.at[1];
+            // A bubble stays while the robot stands still, and goes when it moves on.
+            if (!e.say && v.bubble && (v.bubble.style.getPropertyValue("--r") != e.at[0] || v.bubble.style.getPropertyValue("--c") != e.at[1])) v.bubble.hidden = true;
+            v.place(e.at, !!e.bump);
+            if (e.gem && v.gems[here]) v.gems[here].classList.add("is-got");
+            if (e.light && v.lamps[here]) v.lamps[here].classList.add("is-on");
+            if (e.open && v.doors[e.open[0] + "," + e.open[1]]) v.doors[e.open[0] + "," + e.open[1]].classList.add("is-open");
+            if (e.say !== undefined) v.say(e.at, e.say);
           });
           i++;
           setTimeout(play, pace);

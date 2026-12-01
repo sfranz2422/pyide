@@ -357,6 +357,30 @@ try {
   // HTML first, PHP inside it: a page, not a block of PHP.
   out.php.right = await runMatch(0, '<h1><?php echo "Menu"; ?></h1>\n<p><?php echo count(["Tea", "Cake"]); ?> items</p>');
   await shot("11-match-php");
+  // ---------------------------------------------------------- MOVES: lamps, doors, the flag, say, define:
+  {
+    await send("Page.navigate", { url: cfg.base + cfg.moves }, S);
+    await sleep(500);
+    await until("document.querySelectorAll('.puzzle').length === 3", 15000);
+    const mv = out.moves = {};
+    const P0 = PZ(0);
+    mv.drawn = await ev(`({lamps: ${P0}.querySelectorAll('.puzzle-lamp').length, doors: ${P0}.querySelectorAll('.puzzle-door').length, flags: ${P0}.querySelectorAll('.puzzle-flag').length,
+      on: ${P0}.querySelectorAll('.puzzle-cell.is-on').length, open: ${P0}.querySelectorAll('.puzzle-cell.is-open').length})`);
+    mv.dark = await runRobot(0, 'robot.right()\nrobot.down()\n');
+    mv.solved = await runRobot(0, 'robot.right(2)\nrobot.light_on()\nrobot.left()\nrobot.open("down")\nrobot.down(2)\nrobot.right()\nrobot.say("Lights on!")\n');
+    mv.after = await ev(`({on: ${P0}.querySelectorAll('.puzzle-cell.is-on').length, open: ${P0}.querySelectorAll('.puzzle-cell.is-open').length})`);
+    mv.bubble = await ev(`({text: ${P0}.querySelector('.puzzle-bubble').textContent, shown: !${P0}.querySelector('.puzzle-bubble').hidden})`);
+    await ev(`${P0}.scrollIntoView(); true`);
+    await shot("19-moves");
+    const g = [["R", ".", "L"], ["#", "D", "#"], [".", ".", "F"]];
+    const q = await ev(`IDESnippets.drive('robot.right()\\nprint(robot.is_door("down"), robot.is_wall("down"), end=" ")\\nrobot.right()\\nprint(robot.on_lamp(), end=" ")\\nrobot.light_on()\\nprint(robot.on_lamp())\\nrobot.light_on()', {grid: ${JSON.stringify(g)}, at: [0, 0]})`);
+    mv.query = q.text;
+    mv.twice = q.trace && q.trace.events.length && q.trace.events[q.trace.events.length - 1].bump;
+    mv.asked = await ev(`${PZ(1)}.textContent.indexOf("Teach the robot a new move: def stair(): — then use it.") >= 0`);
+    mv.noDef = await runRobot(1, 'robot.right()\nrobot.down()\nrobot.right()\nrobot.down()\nrobot.right()\nrobot.down()\nrobot.right()\n');
+    mv.withDef = await runRobot(1, 'def stair():\n    robot.right()\n    robot.down()\n\nfor i in range(3):\n    stair()\nrobot.right()\n');
+    mv.js = await runRobot(2, '<script>\nfor (let i = 0; i < 4; i++) {\n  robot.right();\n  if (robot.onLamp()) {\n    robot.lightOn();\n  }\n}\n</script>');
+  }
 } catch (e) {
   out.error = String(e && e.stack || e);
 } finally {

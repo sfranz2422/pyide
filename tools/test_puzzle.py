@@ -276,6 +276,25 @@ out.traceBad = []; for (const t of ["match: trace\nwatch: n\nafter: 2\ntarget:\n
                                    "match: trace\nwatch: n\nafter: 9\ntarget:\nx = 1", "match: trace\nwatch: 2x\nafter: 1\ntarget:\nx = 1", "match: cases\nwatch: x\ntarget:\nf() -> 1"]) {
   try { P._parse(t); out.traceBad.push(null); } catch (e) { out.traceBad.push(e.message); }
 }
+// MOVES: lamps, doors, the flag, define:.
+out.movesBad = [];
+for (const t of ["ask: Which way?\nR L G", "R . .", "R F F", "define: 2go\nR G", "match: output\ndefine: x\ntarget:\nHi", "R X G"]) {
+  try { P._parse(t); out.movesBad.push(null); } catch (e) { out.movesBad.push(e.message); }
+}
+try {
+  const M = P._parse("define: stair\nR . L\n# D F");
+  out.movesParse = { lamps: M.boards[0].lamps, doors: M.boards[0].doors, flag: M.boards[0].flag, define: M.define };
+  const ok = { error: "", trace: { events: [{ at: [0, 1] }], left: 0, dark: 0, end: [1, 2] } };
+  out.jm = {
+    ok: P._judge(M, "def stair():\n    robot.right()\n\nstair()\n", [ok]),
+    noDef: P._judge(M, "robot.right()\n", [ok]),
+    unused: P._judge(M, "def stair():\n    robot.right()\n", [ok]),
+    inComment: P._judge(M, "# def stair():\nrobot.right()  # stair()\n", [ok]),
+    dark: P._judge(M, "def stair():\n    pass\nstair()\n", [{ error: "", trace: { events: [{ at: [0, 1] }], left: 0, dark: 1, end: [0, 1] } }]),
+    jsDef: P._judge(Object.assign({}, M, { lang: "js" }), "<script>\nfunction stair() { robot.right(); }\nstair();\n</script>", [ok]),
+    jsArrow: P._judge(Object.assign({}, M, { lang: "js" }), "<script>\nconst stair = () => robot.right();\nstair();\n</script>", [ok])
+  };
+} catch (e) { out.movesParse = e.message; }
 out.askLimits = [];
 for (const t of ["ask: Which way?\nR G G", "ask: Which way?\nR G\n\nR G", "ask:\nR G"]) {
   try { P._parse(t); out.askLimits.push(null); } catch (e) { out.askLimits.push(e.message); }
@@ -463,6 +482,20 @@ check("  the table right: solved; a wrong box said by row and name, never its va
       (jt3.get("ok") or {}).get("solved") is True and st3("wrong").startswith("Row 2: total isn't right yet") and "(2 boxes to fix.)" in st3("wrong")
       and "7" not in st3("wrong") and "by the time line 3 has run" in st3("first") and "1 box is still empty" in st3("blank"),
       [st3(k) for k in ("wrong", "first", "blank")])
+check("moves: lamps (L), doors (D), the flag (F) and define: are read from the board",
+      n.get("movesParse") == {"lamps": [[0, 2]], "doors": [[1, 1]], "flag": [1, 2], "define": ["stair"]}, n.get("movesParse"))
+mb = n.get("movesBad") or []
+check("  refused, saying why: lamps on an ask: puzzle, nothing to do, two flags, a define: that isn't a name, define: on a match puzzle, a square it doesn't know",
+      len(mb) == 6 and all(mb) and "nothing to do" in mb[1] and "two flags" in mb[2] and "L (a lamp)" in mb[5], mb)
+jm = n.get("jm") or {}
+sm = lambda k: (jm.get(k) or {}).get("say", "")
+check("  define: solved only when the function is made AND used (Python def; JavaScript function or arrow)",
+      (jm.get("ok") or {}).get("solved") is True and (jm.get("jsDef") or {}).get("solved") is True and (jm.get("jsArrow") or {}).get("solved") is True
+      and "teach the robot stair() with def stair():" in sm("noDef") and "never used it" in sm("unused") and "teach the robot" in sm("inComment"),
+      [sm(k) for k in ("ok", "noDef", "unused", "inComment", "jsDef", "jsArrow")])
+check("  a lamp left off is said, with the command that switches it on; solved says what was done",
+      "1 lamp still off (stand on it: robot.light_on())" in sm("dark") and sm("ok") == "🏁 Solved! The robot finished on the flag." or "lamp" in sm("ok"),
+      [sm("dark"), sm("ok")])
 check("commands: names the only commands allowed (robot. and () optional)", n.get("only") == ["follow", "gems_left"], n.get("only"))
 check("  a command that doesn't exist, or commands: on an ask: puzzle, is refused saying why",
       n.get("badOnly") and all(n["badOnly"]) and "jump" in n["badOnly"][0], n.get("badOnly"))
@@ -689,6 +722,30 @@ db.add(accounts.Assignment(slug="match", app="pyide", teacher_id=t.id, title="Ma
 db.add(accounts.Assignment(slug="phpmatch", app="flaskide", teacher_id=t.id, title="PHP match", code="",
                            files=json.dumps({"index.php": "<?php echo 'site'; ?>\n",
                                              "notes.md": "# PHP\n\n```puzzle\nmatch: php\ntarget:\n<h1>Menu</h1>\n<p>2 items</p>\n```\n"})))
+MOVES_NOTES = """# Moves
+
+```puzzle
+R . L
+# D #
+. . F
+```
+
+```puzzle
+define: stair
+max lines: 6
+R . # # #
+# . . # #
+# # . . #
+# # # . G
+```
+
+```puzzle
+lang: js
+R L . L L
+```
+"""
+db.add(accounts.Assignment(slug="moves", app="pyide", teacher_id=t.id, title="Moves", code="",
+                           files=json.dumps({"notes.md": MOVES_NOTES})))
 db.add(accounts.Assignment(slug="robot", app="pyide", teacher_id=t.id, title="Robot", code="",
                            files=json.dumps({"notes.md": ROBOT_NOTES})))
 db.add(accounts.Assignment(slug="puzzle", app="pyide", teacher_id=t.id, title="Puzzle", code="",
@@ -701,7 +758,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
-    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/puzzle", "robot": "/a/robot", "match": "/a/match", "phpmatch": "/a/phpmatch",
+    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/puzzle", "robot": "/a/robot", "moves": "/a/moves", "match": "/a/match", "phpmatch": "/a/phpmatch",
                "student": sign.dumps({"uid": sid})}, f)
 run = subprocess.run(["node", os.path.join(HERE, "puzzle_browser.mjs"), setup, chrome],
                      cwd=ROOT, capture_output=True, text=True, timeout=600)
@@ -867,6 +924,21 @@ check("  a wrong box marked and said; then right: solved; what was typed is kept
       "Row 2: total isn't right yet" in (tc.get("wrong") or {}).get("say", "") and tc.get("marked") == 1
       and (tc.get("right") or {}).get("solved") is True and tc.get("kept") == ["2", "2", "5", "7", "3", "10"], tc)
 check("  the trace table never makes the notes scroll sideways", tc.get("fits") is True, tc.get("fits"))
+mv = r.get("moves") or {}
+check("lamps, a door and the flag drawn: 💡 off, 🚪 shut, 🏁", mv.get("drawn") == {"lamps": 1, "doors": 1, "flags": 1, "on": 0, "open": 0}, mv.get("drawn"))
+check("  the robot walks into a shut door: a bump; a lamp it never switched on, and off the flag: said",
+      "lamp still off" in (mv.get("dark") or {}).get("say", "") and "not on the flag" in (mv.get("dark") or {}).get("say", "") and (mv.get("dark") or {}).get("solved") is False,
+      mv.get("dark"))
+check("  switch on, open, walk through, finish on the flag: solved — the lamp drawn lit, the door drawn open",
+      (mv.get("solved") or {}).get("solved") is True and mv.get("after") == {"on": 1, "open": 1}, (mv.get("solved"), mv.get("after")))
+check("  robot.say() shows its words in a bubble over the robot", mv.get("bubble") == {"text": "Lights on!", "shown": True}, mv.get("bubble"))
+check("  real Python: is_door, is_wall (a door isn't a wall), on_lamp, and a second light_on is a bump",
+      mv.get("query") == "True False True False\n" and mv.get("twice") == "nolamp", (mv.get("query"), mv.get("twice")))
+check("define: stair — moves written out, no function: told to teach the robot stair() (and over the line limit)",
+      "teach the robot stair()" in (mv.get("noDef") or {}).get("say", "") and (mv.get("noDef") or {}).get("solved") is False, mv.get("noDef"))
+check("  the slide says the new move it wants before any run", mv.get("asked") is True, mv.get("asked"))
+check("  with def stair(): and a loop: solved", (mv.get("withDef") or {}).get("solved") is True, mv.get("withDef"))
+check("JavaScript: robot.onLamp() and robot.lightOn() in a loop light every lamp", (mv.get("js") or {}).get("solved") is True, mv.get("js"))
 check("a PHP puzzle where there's no PHP: says where it runs", "PHP lesson" in (mt.get("phpHere") or ""), mt.get("phpHere"))
 ph = r.get("php") or {}
 check("a PHP puzzle in a PHP lesson's editor: its PHP runs, and the page it makes is matched: solved",

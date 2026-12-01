@@ -1954,6 +1954,21 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .puzzle-fig { margin: 0; }
 .puzzle-cap { font-size: 13px; font-weight: 600; text-align: center; margin-top: 4px; color: var(--muted, inherit); }
 .puzzle-gem.is-got { visibility: hidden; }
+/* Lamps (L), doors (D) and the flag (F) on a robot board, and what robot.say() says. */
+.puzzle-lamp { filter: grayscale(1) brightness(.75); opacity: .55; transition: filter .25s, opacity .25s; }
+.puzzle-cell.is-lamp.is-on { background: radial-gradient(circle, rgba(255, 214, 79, .65), rgba(255, 214, 79, .12) 70%); }
+.puzzle-cell.is-on .puzzle-lamp { filter: drop-shadow(0 0 8px #ffd54f); opacity: 1; }
+.puzzle-cell.is-door { background: color-mix(in srgb, #8b5a2b 45%, var(--bg-panel)); }
+.puzzle-cell.is-door.is-open { background: transparent; }
+.puzzle-cell.is-open .puzzle-door { opacity: .25; transform: scaleX(.35); transition: transform .3s, opacity .3s; }
+.puzzle-bubble { --bx: calc(var(--c, 0) * var(--cell) + var(--cell) * .55); --by: calc(var(--r, 0) * var(--cell) - 70%);
+                 position: absolute; left: 0; top: 0; z-index: 2; width: max-content;
+                 max-width: min(calc(var(--cell) * 4), calc(var(--cell) * var(--puzzle-cols) - 10px));
+                 transform: translate(var(--bx), var(--by));
+                 background: #fff; color: #111; font: 600 14px/1.25 var(--sans, sans-serif); padding: 4px 9px;
+                 border-radius: 10px; border: 2px solid #333; pointer-events: none; }
+.puzzle-bubble.is-below { --by: calc(var(--r, 0) * var(--cell) + var(--cell) * .8); }
+.puzzle-bubble.is-left { --bx: calc(var(--c, 0) * var(--cell) + var(--cell) * .45 - 100%); }
 .puzzle-limit { margin: 0 0 6px; font-weight: 600; }
 /* A chart puzzle's target (puzzle.js drawTarget) and the student's chart beside it. */
 .puzzle-target { border: 2px solid var(--line); border-radius: 10px; background: var(--bg-panel); padding: 10px 12px 6px; }
