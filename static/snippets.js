@@ -955,14 +955,14 @@ window.IDESnippets = (function () {
      `board` ({grid: rows of "R"/"G"/"#"/".", at: [row, col]}) to its end,
      and resolves what it printed, any error, and `trace` — {events: every
      step, left: gems not collected} — as far as it got. */
-  function drive(code, board) {
+  function drive(code, board, inputs) {
     return new Promise(function (resolve) {
       var text = "";
       runPython(code, function (chunk) {
         if (text.length < OUTPUT_MAX) text += chunk;
       }, function (error, asking, trace) {
         resolve({ text: text, error: error || "", trace: trace || null });
-      }, null, null, false, board);
+      }, inputs || null, null, false, board);
     });
   }
 

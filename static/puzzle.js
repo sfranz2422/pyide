@@ -1748,7 +1748,12 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       if (p.match && (m = /^\s*after:\s*(\d+)\s*$/i.exec(line))) { p.after = +m[1]; return; }
       if (p.match && /^\s*order:\s*any\s*$/i.test(line)) { p.anyOrder = true; return; }
       // input: Ava, 3 — what an output puzzle's input() calls are answered, in turn.
-      if (p.match && (m = /^\s*input:\s*(.*)$/i.exec(line))) { p.inputs = answersOf(m[1]); return; }
+      // A robot puzzle's too (Dec 2026): its program can ask, and is answered from here.
+      if ((m = /^\s*input:\s*(.*)$/i.exec(line))) { p.inputs = answersOf(m[1]); return; }
+      /* says: pizza — the robot has to say exactly this (robot.say), so a
+         lesson on variables can check `robot.say(snack)` against
+         `robot.say("snack")`, the label and not what it holds. */
+      if ((m = /^\s*says:\s*(.*)$/i.exec(line))) { p.says = m[1].trim().replace(/^(["'])(.*)\1$/, "$2"); return; }
       // A train puzzle's starting cars: start: red, blue.
       if (p.match && (m = /^\s*start:\s*(.*)$/i.exec(line))) { p.trainStart = carsOf(m[1]); return; }
       if ((m = /^\s*ask:\s?(.*)$/i.exec(line))) { p.ask = m[1].trim(); return; }
@@ -1790,6 +1795,9 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     });
     if (rows.length) groups.push(rows);
     if ((p.match || p.chart) && p.define) throw new Error("define: is for a robot puzzle: the robot's new move.");
+    if ((p.match || p.chart) && p.says !== undefined) throw new Error("says: is for a robot puzzle: what the robot has to say.");
+    if (!p.match && p.inputs && (p.chart || p.ask !== null || p.lang === "js"))
+      throw new Error("input: answers a Python program's input() — in a robot puzzle driven by commands, an output puzzle or an order puzzle.");
     if (p.match === "launch") {
       if (groups.length) throw new Error("A launch puzzle has a target: line, not a board.");
       if (targetText === null) throw new Error("A launch puzzle needs target: how far away, in meters: target: 12 (or several: target: 8, 14).");
@@ -1922,7 +1930,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       if (p.boards.length > 1) throw new Error("A puzzle with ask: has one board.");
       if (p.boards[0].gems.length !== 1) throw new Error("A puzzle with ask: has one gem.");
       if (p.boards[0].lamps.length || p.boards[0].doors.length || p.boards[0].flag) throw new Error("A puzzle with ask: has a gem to reach, not lamps, doors or a flag: those need robot commands.");
-      if (p.only || p.maxLines || p.define) throw new Error("A puzzle with ask: is steered by its answers: commands:, max lines: and define: are for a robot the program drives.");
+      if (p.only || p.maxLines || p.define || p.says !== undefined) throw new Error("A puzzle with ask: is steered by its answers: commands:, max lines: and define: are for a robot the program drives.");
       if (p.lang === "js") throw new Error("A puzzle with ask: is a Python one: input() answers it.");
     }
     // The first board's, for the answers kind (one board) and the node tests.
@@ -2029,10 +2037,19 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         if (dark > 0) todo.push(dark + " lamp" + (dark === 1 ? "" : "s") + " still off (stand on it: robot." + (p.lang === "js" ? "lightOn" : "light_on") + "())");
         if (offFlag) todo.push("the robot not on the flag 🏁");
         if (todo.length) { solved = false; says.push(on + "the program ended with " + todo.join(", and ") + "."); }
+        else if (p.says !== undefined) {
+          var said = t.events.filter(function (e) { return e.say !== undefined; }).map(function (e) { return e.say; });
+          if (said.indexOf(p.says) < 0) {
+            solved = false;
+            says.push(on + (said.length ? "the robot said “" + said[said.length - 1] + "”. It should say “" + p.says + "”."
+                                        : "the robot didn't say anything: make it talk with robot.say( )."));
+          }
+        }
       }
     });
     var cleared = function (r, i) {
       var b = p.boards[i], t = r && r.trace;
+      if (p.says !== undefined && !(t && t.events.some(function (e) { return e.say === p.says; }))) return false;
       return r && !r.error && t && t.events.length && t.left === 0 && !(t.dark || 0)
         && (!b.flag || (t.end && t.end[0] === b.flag[0] && t.end[1] === b.flag[1]));
     };
@@ -2044,8 +2061,11 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       if (all.g) done.push("got every gem");
       if (all.l) done.push("switched on every lamp");
       if (all.f) done.push("finished on the flag");
+      if (p.says !== undefined) done.push("said “" + p.says + "”");
       var icon = all.g ? "💎" : all.l ? "💡" : "🏁";
-      says = [icon + " Solved! " + (many ? "The same program " : "The robot ") + done.join(", ").replace(/, ([^,]*)$/, " and $1") + (many ? " on every board." : ".")];
+      // Joined as a list ("a, b and c") — never by rewriting the text, which can hold a comma itself (says: Right 2, down 3).
+      var list = done.length > 1 ? done.slice(0, -1).join(", ") + " and " + done[done.length - 1] : done[0];
+      says = [icon + " Solved! " + (many ? "The same program " : "The robot ") + list + (many ? " on every board." : ".")];
     }
     // Right on one board, wrong on another: a path learned by heart. Say what's wanted.
     else if (many && runs.some(cleared) && !runs.every(cleared))
@@ -2934,7 +2954,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
             if (!js.length) { runs.push({ text: "", error: "", trace: { events: [], left: b.gems.length }, noScript: true }); return null; }
             return driveJs(js.join("\n"), board).then(function (r) { runs.push(r); });
           }
-          return window.IDESnippets.drive(code, board).then(function (r) { runs.push(r); });
+          return window.IDESnippets.drive(code, board, p.inputs).then(function (r) { runs.push(r); });
         });
       });
       chain.then(function () {

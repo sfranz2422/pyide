@@ -404,7 +404,7 @@ try {
   {
     await send("Page.navigate", { url: cfg.base + cfg.moves }, S);
     await sleep(500);
-    await until("document.querySelectorAll('.puzzle').length === 3", 15000);
+    await until("document.querySelectorAll('.puzzle').length === 4", 15000);
     const mv = out.moves = {};
     const P0 = PZ(0);
     mv.drawn = await ev(`({lamps: ${P0}.querySelectorAll('.puzzle-lamp').length, doors: ${P0}.querySelectorAll('.puzzle-door').length, flags: ${P0}.querySelectorAll('.puzzle-flag').length,
@@ -422,6 +422,8 @@ try {
     mv.asked = await ev(`${PZ(1)}.textContent.indexOf("Teach the robot a new move: def stair(): — then use it.") >= 0`);
     mv.noDef = await runRobot(1, 'robot.right()\nrobot.down()\nrobot.right()\nrobot.down()\nrobot.right()\nrobot.down()\nrobot.right()\n');
     mv.withDef = await runRobot(1, 'def stair():\n    robot.right()\n    robot.down()\n\nfor i in range(3):\n    stair()\nrobot.right()\n');
+    mv.sayLabel = await runRobot(3, 'snack = input("Snack? ")\nrobot.right(3)\nrobot.say("snack")\n');
+    mv.sayRight = await runRobot(3, 'snack = input("Snack? ")\nrobot.right(3)\nrobot.say(snack)\n');
     mv.js = await runRobot(2, '<script>\nfor (let i = 0; i < 4; i++) {\n  robot.right();\n  if (robot.onLamp()) {\n    robot.lightOn();\n  }\n}\n</script>');
   }
 } catch (e) {

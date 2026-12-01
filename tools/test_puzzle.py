@@ -295,6 +295,17 @@ try {
     jsArrow: P._judge(Object.assign({}, M, { lang: "js" }), "<script>\nconst stair = () => robot.right();\nstair();\n</script>", [ok])
   };
 } catch (e) { out.movesParse = e.message; }
+// says: and input: on a robot puzzle.
+try {
+  const Sy = P._parse("input: pizza\nsays: Right 2, down 3\nR . F");
+  out.saysParse = { inputs: Sy.inputs, says: Sy.says };
+  const tr = (said) => ({ error: "", trace: { events: [{ at: [0, 2] }].concat(said.map(x => ({ at: [0, 2], say: x }))), left: 0, dark: 0, end: [0, 2] } });
+  out.js2 = { ok: P._judge(Sy, "", [tr(["hi", "Right 2, down 3"])]), wrong: P._judge(Sy, "", [tr(["Right ${a}, down ${b}"])]), none: P._judge(Sy, "", [tr([])]) };
+} catch (e) { out.saysParse = e.message; }
+out.saysBad = [];
+for (const t of ["lang: js\ninput: x\nR G", "ask: Go?\nsays: hi\nR G", "match: data\nsays: x\ntarget:\nx = 1", "chart: bar\ninput: 3\ntarget: a 1, b 2"]) {
+  try { P._parse(t); out.saysBad.push(null); } catch (e) { out.saysBad.push(e.message); }
+}
 out.askLimits = [];
 for (const t of ["ask: Which way?\nR G G", "ask: Which way?\nR G\n\nR G", "ask:\nR G"]) {
   try { P._parse(t); out.askLimits.push(null); } catch (e) { out.askLimits.push(e.message); }
@@ -496,6 +507,13 @@ check("  define: solved only when the function is made AND used (Python def; Jav
 check("  a lamp left off is said, with the command that switches it on; solved says what was done",
       "1 lamp still off (stand on it: robot.light_on())" in sm("dark") and sm("ok") == "🏁 Solved! The robot finished on the flag." or "lamp" in sm("ok"),
       [sm("dark"), sm("ok")])
+check("says: and input: on a robot puzzle", n.get("saysParse") == {"inputs": ["pizza"], "says": "Right 2, down 3"}, n.get("saysParse"))
+j2 = n.get("js2") or {}
+check("  said it (any time in the run): solved, the words in the sentence whole, comma and all; said the wrong thing or nothing: said",
+      (j2.get("ok") or {}).get("say") == "🏁 Solved! The robot finished on the flag and said “Right 2, down 3”."
+      and "It should say “Right 2, down 3”" in (j2.get("wrong") or {}).get("say", "") and "didn't say anything" in (j2.get("none") or {}).get("say", ""),
+      [(j2.get(k) or {}).get("say") for k in ("ok", "wrong", "none")])
+check("  input: on a JavaScript or chart puzzle, says: on an ask: or match puzzle: refused", n.get("saysBad") and all(n["saysBad"]), n.get("saysBad"))
 check("commands: names the only commands allowed (robot. and () optional)", n.get("only") == ["follow", "gems_left"], n.get("only"))
 check("  a command that doesn't exist, or commands: on an ask: puzzle, is refused saying why",
       n.get("badOnly") and all(n["badOnly"]) and "jump" in n["badOnly"][0], n.get("badOnly"))
@@ -774,6 +792,13 @@ R . # # #
 lang: js
 R L . L L
 ```
+
+```puzzle
+input: pizza
+says: pizza
+code: snack = input("Snack? ")
+R . . F
+```
 """
 db.add(accounts.Assignment(slug="moves", app="pyide", teacher_id=t.id, title="Moves", code="",
                            files=json.dumps({"notes.md": MOVES_NOTES})))
@@ -969,6 +994,8 @@ check("define: stair — moves written out, no function: told to teach the robot
       "teach the robot stair()" in (mv.get("noDef") or {}).get("say", "") and (mv.get("noDef") or {}).get("solved") is False, mv.get("noDef"))
 check("  the slide says the new move it wants before any run", mv.get("asked") is True, mv.get("asked"))
 check("  with def stair(): and a loop: solved", (mv.get("withDef") or {}).get("solved") is True, mv.get("withDef"))
+check("a robot puzzle's input() answered from input:, and says: checks what the variable holds — robot.say(\"snack\") is the label",
+      (mv.get("sayRight") or {}).get("solved") is True and "It should say “pizza”" in (mv.get("sayLabel") or {}).get("say", ""), (mv.get("sayRight"), mv.get("sayLabel")))
 check("JavaScript: robot.onLamp() and robot.lightOn() in a loop light every lamp", (mv.get("js") or {}).get("solved") is True, mv.get("js"))
 tn = mt.get("train") or {}
 check("a train puzzle: the target's cars drawn with their indexes under them, the start train under it",
