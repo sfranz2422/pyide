@@ -212,7 +212,7 @@ try {
   // ---------------------------------------------------------- MATCH
   await send("Page.navigate", { url: cfg.base + cfg.match }, S);
   await sleep(500);
-  await until("document.querySelectorAll('.puzzle').length === 11", 15000);
+  await until("document.querySelectorAll('.puzzle').length === 12", 15000);
   const runMatch = async (n, code) => {
     await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[${n}]; w.removeAttribute('data-solved'); var a=w.querySelector('.puzzle-code'); a.value=${JSON.stringify(code)}; a.dispatchEvent(new Event('input')); w.querySelector('.puzzle-say').className='puzzle-say'; w.querySelector('.puzzle-run').click(); return true; })()`);
     await until(`/is-(solved|not)/.test(document.querySelectorAll('.puzzle')[${n}].querySelector('.puzzle-say').className)`, 60000);
@@ -305,7 +305,7 @@ try {
   await shot("16-order");
   await send("Page.reload", {}, S);
   await sleep(800);
-  await until("document.querySelectorAll('.puzzle').length === 11", 15000);
+  await until("document.querySelectorAll('.puzzle').length === 12", 15000);
   od.kept = await ev(`${O9}.querySelectorAll('.puzzle-order-row').length`);
   await ev(`${O9}.querySelector('.puzzle-reset').click(); true`);
   od.over = await ev(`({pool: ${O9}.querySelectorAll('.puzzle-order-line').length, built: ${O9}.querySelectorAll('.puzzle-order-row').length})`);
@@ -325,6 +325,26 @@ try {
   gr.loops = await runMatch(10, 'for col in range(COLS):\n    paint(0, col, "red")\nfor col in range(1, COLS, 2):\n    paint(1, col, "blue")\n');
   await ev(`${G11}.scrollIntoView(); true`);
   await shot("17-grid");
+  // Trace: the twelfth.
+  const tc = mt.trace = {};
+  const T12 = "document.querySelectorAll('.puzzle')[11]";
+  await until(`${T12}.querySelectorAll('.puzzle-trace-in').length === 6`, 60000);
+  tc.drawn = await ev(`({lines: ${T12}.querySelectorAll('.puzzle-trace-code .puzzle-out-line').length, marked: (${T12}.querySelector('.is-after .puzzle-out-n')||{}).textContent,
+    rows: ${T12}.querySelectorAll('.puzzle-trace-table tr').length - 1, cols: [...${T12}.querySelectorAll('.puzzle-trace-table th')].map(h => h.textContent),
+    typing: getComputedStyle(${T12}.querySelector('.puzzle-code')).display !== 'none'})`);
+  const fill = (vals) => ev(`(function(){ var ins=[...${T12}.querySelectorAll('.puzzle-trace-in')]; ${JSON.stringify(vals)}.forEach(function(v,i){ ins[i].value=v; ins[i].dispatchEvent(new Event('input')); }); return true; })()`);
+  await fill(["2", "2", "5", "5", "3", "10"]);
+  tc.wrong = await runMatch(11, "");
+  tc.marked = await ev(`${T12}.querySelectorAll('.puzzle-trace-in.is-wrong').length`);
+  await fill(["2", "2", "5", "7", "3", "10"]);
+  tc.right = await runMatch(11, "");
+  await ev(`${T12}.scrollIntoView(); true`);
+  await shot("18-trace");
+  tc.fits = await ev(`(function(){ var n=document.querySelector('.notes-body'); return n.scrollWidth <= n.clientWidth + 1; })()`);
+  await send("Page.reload", {}, S);
+  await sleep(800);
+  await until(`document.querySelectorAll('.puzzle').length === 12 && ${T12}.querySelectorAll('.puzzle-trace-in').length === 6`, 60000);
+  tc.kept = await ev(`[...${T12}.querySelectorAll('.puzzle-trace-in')].map(x => x.value)`);
   await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[3]; var a=w.querySelector('.puzzle-code'); a.value='<h1>Menu</h1>'; w.querySelector('.puzzle-run').click(); return 1; })()`);
   await sleep(300);
   mt.phpHere = await ev("document.querySelectorAll('.puzzle')[3].querySelector('.puzzle-screen').textContent");

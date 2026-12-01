@@ -306,6 +306,18 @@
       "✏ **Your turn:** write the code, then press **▶ Run**. It says the first case that isn't right yet.",
       "```puzzle\nmatch: cases\ncode: score = int(input(\"Score? \"))\ntarget:\ninput 95 -> prints You passed!\ninput 60 -> prints You passed!\ninput 40 -> prints Try again\n```",
       "✓ Every branch, and the edge, right."),
+    "puzzle-order": puzzleSlide("🧩 Puzzle — Put the Lines in Order", "Every line of the program is here, mixed up. One doesn't belong.",
+      "✏ **Your turn:** click the lines into order to build the program, then press **▶ Check**.",
+      "```puzzle\nmatch: order\ninput: Ava\ntarget:\nname = input(\"Name? \")\nif name == \"Ava\":\n    print(\"Hi, Ava!\")\nelse:\n    print(\"Who are you?\")\nextra:\nif name = \"Ava\":\n```",
+      "✓ Every line in its place, and the one that didn't belong left out."),
+    "puzzle-grid": puzzleSlide("🎨 Puzzle — Paint the Grid", "Paint squares with `paint(row, col, \"red\")`, counting rows and cols from 0.",
+      "✏ **Your turn:** use loops to paint the target picture, then press **▶ Run**.",
+      "```puzzle\nmatch: grid\ntarget:\nR R R R\n. B . B\n```",
+      "✓ The loops painted every square, so you didn't have to."),
+    "puzzle-trace": puzzleSlide("🔍 Puzzle — Trace It", "Follow the program one step at a time.",
+      "✏ **Your turn:** fill in what `n` and `total` hold each time the marked line has run. Press **▶ Check**.",
+      "```puzzle\nmatch: trace\nwatch: n, total\nafter: 3\ntarget:\ntotal = 0\nfor n in [2, 5, 3]:\n    total = total + n\nprint(total)\n```",
+      "✓ Each time round, total took what it held and added n."),
     "puzzle-js": puzzleSlide("🤖 Puzzle — Only `<script>` Runs", "The robot reads the page's JavaScript: only what's inside `<script>`.",
       "✏ **Your turn:** add a `<script>` with `robot.right(3);` in it. Press **▶ Run**.",
       "```puzzle\nlang: js\ncode: <h1>Robot Run</h1>\nR . . G\n```", "✓ Only what's inside `<script>` ran."),
@@ -324,7 +336,7 @@
   };
   // Which puzzles fit which IDE's tutorials (bridge.js PM_SERVER.ide); the Mac app has them all.
   var PUZZLE_KINDS = {
-    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases"],
+    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases", "puzzle-order", "puzzle-grid", "puzzle-trace"],
     webide: ["puzzle-js", "puzzle-page"],
     flaskide: ["puzzle-sql", "puzzle-php", "puzzle-page"]
   };

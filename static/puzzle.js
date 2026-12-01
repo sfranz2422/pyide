@@ -72,7 +72,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   // JavaScript's names for the same (`lang: js`): robot.isWall("right").
   var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
-  var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order", "grid"];
+  var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order", "grid", "trace"];
 
   /* OBJECTS (`match: objects`; Programming 1's OOP lessons, Nov 2026, the
      teacher: the robot "seems a little strange" for objects). The target is
@@ -641,6 +641,73 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       });
     });
     return g;
+  }
+
+  /* TRACE (`match: trace`; variables and loops, Dec 2026): a program shown
+     read-only, numbered, its `after:` line marked; students fill in a table
+     of what the `watch:` variables hold each time that line has run — a
+     prediction stretched out step by step. The puzzle runs the program
+     itself (traceProgram: a snapshot taken right after that line) for the
+     rows and what's right; Check marks the wrong cells without showing
+     what goes in them. */
+  function traceProgram(program, after, watch) {
+    var lines = program.split("\n");
+    var indent = (/^\s*/.exec(lines[after - 1]) || [""])[0];
+    lines.splice(after, 0, indent + "_snap()");
+    return [
+      "import json, traceback",
+      "_rows = []",
+      "def _show(v):",
+      "    if v is None or isinstance(v, (bool, int, float, str)):",
+      "        return v",
+      "    return {'repr': repr(v)}",
+      "def _snap():",
+      "    import inspect",
+      "    f = inspect.currentframe().f_back",
+      "    _rows.append([_show(f.f_locals[w]) if w in f.f_locals else (_show(f.f_globals[w]) if w in f.f_globals else {'missing': True}) for w in " + JSON.stringify(watch) + "])",
+      "    if len(_rows) > 50:",
+      "        raise RuntimeError('that line ran more than 50 times: too many rows to trace')",
+      "_ns = {'__name__': '__main__', '_snap': _snap}",
+      "_err = ''",
+      "try:",
+      "    exec(compile(" + JSON.stringify(lines.join("\n")) + ", '<exec>', 'exec'), _ns)",
+      "except Exception as _e:",
+      "    _err = type(_e).__name__ + ': ' + str(_e)",
+      "print('@@PUZZLE-TRACE@@' + json.dumps({'rows': _rows, 'error': _err}))"
+    ].join("\n");
+  }
+  function traceAnswer(r) {
+    var m = /@@PUZZLE-TRACE@@(.*)/.exec((r && r.text) || "");
+    if (!m) return { rows: null, error: (r && r.error) || "the program couldn't run" };
+    try { return JSON.parse(m[1]); } catch (e) { return { rows: null, error: "the program couldn't run" }; }
+  }
+  // What a student typed against what the variable held: forgiving where it's only how it's written.
+  function sameTyped(typed, v) {
+    var t = String(typed == null ? "" : typed).trim();
+    if (v && typeof v === "object") return v.repr !== undefined && t === v.repr;
+    if (v === null) return t === "None";
+    if (typeof v === "boolean") return t.toLowerCase() === (v ? "true" : "false");
+    if (typeof v === "number") return t !== "" && !isNaN(+t) && Math.abs(+t - v) < 1e-9;
+    var q = /^(["'])(.*)\1$/.exec(t);
+    return (q ? q[2] : t) === v;
+  }
+  function judgeTrace(p, rows, typed) {
+    var no = function (say) { return { solved: false, say: say }; };
+    var wrong = [], blank = 0;
+    rows.forEach(function (row, r) {
+      row.forEach(function (v, c) {
+        var t = typed[r] && typed[r][c];
+        if (t == null || !String(t).trim()) blank++;
+        else if (!sameTyped(t, v)) wrong.push([r, c]);
+      });
+    });
+    if (wrong.length) {
+      var w = wrong[0], name = p.watch[w[1]];
+      return no("Row " + (w[0] + 1) + ": " + name + " isn't right yet." + (w[0] > 0 ? " What did " + name + " hold in the row before, and what happened on line " + p.after + "?" : " What has happened to " + name + " by the time line " + p.after + " has run?") +
+                (wrong.length > 1 ? " (" + wrong.length + " boxes to fix.)" : ""));
+    }
+    if (blank) return no(blank + " box" + (blank === 1 ? " is" : "es are") + " still empty: fill in every row.");
+    return { solved: true, say: "🔍 Solved! You traced it exactly, step by step." };
   }
 
   function judgeData(p, got, error) {
@@ -1258,12 +1325,15 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       // match: page|php|sql — make the page (or the query's result) match the target.
       if ((m = /^\s*match:\s*(\S+)\s*$/i.exec(line))) {
         p.match = m[1].toLowerCase();
-        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects, data, output, cases, order or grid, not “" + m[1] + "”.");
+        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects, data, output, cases, order, grid or trace, not “" + m[1] + "”.");
         return;
       }
       if (p.match && (m = /^\s*(setup|target|extra):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
       // indent: yes — an order puzzle's lines come without their indents, to be set.
       if (p.match && /^\s*indent:\s*yes\s*$/i.test(line)) { p.indent = true; return; }
+      // A trace puzzle's: which variables are columns, and after which line a row is taken.
+      if (p.match && (m = /^\s*watch:\s*(.+)$/i.exec(line))) { p.watch = m[1].split(",").map(function (w) { return w.trim(); }).filter(Boolean); return; }
+      if (p.match && (m = /^\s*after:\s*(\d+)\s*$/i.exec(line))) { p.after = +m[1]; return; }
       if (p.match && /^\s*order:\s*any\s*$/i.test(line)) { p.anyOrder = true; return; }
       // input: Ava, 3 — what an output puzzle's input() calls are answered, in turn.
       if (p.match && (m = /^\s*input:\s*(.*)$/i.exec(line))) { p.inputs = answersOf(m[1]); return; }
@@ -1301,6 +1371,18 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (p.match) {
       if (groups.length) throw new Error("A match puzzle has a target:, not a board. Put setup:/target: after the code: lines.");
       if (!sections.target || !sections.target.join("").trim()) throw new Error("A match puzzle needs a target: section: target: alone on a line, then the target under it.");
+      if (p.match === "trace") {
+        if (sections.setup || sections.extra) throw new Error("setup: and extra: aren't for a trace puzzle.");
+        p.program = (sections.target || []).join("\n").replace(/\s+$/, "");
+        var plines = p.program.split("\n");
+        if (!p.program.trim()) throw new Error("A trace puzzle's target: is the program to trace.");
+        if (!p.watch || !p.watch.length) throw new Error("A trace puzzle needs watch: the variables to fill in, like watch: n, total.");
+        p.watch.forEach(function (w) { if (!/^[A-Za-z_]\w*$/.test(w)) throw new Error("“" + w + "” in watch: isn't a variable name."); });
+        if (!p.after || p.after < 1 || p.after > plines.length) throw new Error("A trace puzzle needs after: a line number of the program (1 to " + plines.length + ").");
+        if (/:\s*(#.*)?$/.test(plines[p.after - 1])) throw new Error("after: line " + p.after + " starts a block (it ends with :). Pick a line that does something, inside it.");
+        return p;
+      }
+      if (p.watch || p.after) throw new Error("watch: and after: are for a trace puzzle (match: trace).");
       if (p.match === "grid") {
         if (sections.setup || sections.extra) throw new Error("setup: and extra: aren't for a grid puzzle.");
         p.target = parseGrid(sections.target);
@@ -1635,6 +1717,58 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     // A SQL puzzle: the tables it runs on, the target result, and theirs.
     // An objects puzzle: the target's objects as cards, and theirs beside them once run.
     var mineObjsEl = null;
+    // A trace puzzle: the program shown, and a table to fill in (rows from running it).
+    var traceEl = null, traceRows = null, traceInputs = [];
+    if (matchKind === "trace") {
+      traceEl = el("div", "puzzle-trace");
+      var listing = el("div", "puzzle-output puzzle-trace-code");
+      p.program.split("\n").forEach(function (l, i) {
+        var row = el("div", "puzzle-out-line" + (i + 1 === p.after ? " is-after" : ""));
+        row.appendChild(el("span", "puzzle-out-n", String(i + 1)));
+        row.appendChild(el("span", "puzzle-out-text", l));
+        listing.appendChild(row);
+      });
+      traceEl.appendChild(listing);
+      traceEl.appendChild(el("p", "puzzle-limit", "Fill in what " + p.watch.join(" and ") + " hold each time line " + p.after + " has run."));
+      var tableHost = el("div", "puzzle-trace-table");
+      tableHost.appendChild(el("p", "dim small", "Getting the program ready…"));
+      traceEl.appendChild(tableHost);
+      var keptTrace = null;
+      try { keptTrace = JSON.parse(load(key + ":trace") || "null"); } catch (e) { keptTrace = null; }
+      var S0 = window.IDESnippets;
+      if (!S0 || !S0.run) tableHost.firstChild.textContent = "Python can't run on this page.";
+      else S0.run(traceProgram(p.program, p.after, p.watch), p.inputs || null).then(function (r) {
+        var got = traceAnswer(r);
+        tableHost.textContent = "";
+        if (!got.rows || got.error) { tableHost.appendChild(el("p", "puzzle-broken small", "The program can't be traced: " + (got.error || "it didn't run"))); return; }
+        if (!got.rows.length) { tableHost.appendChild(el("p", "puzzle-broken small", "Line " + p.after + " never runs, so there's nothing to trace.")); return; }
+        traceRows = got.rows;
+        var t = el("table", "puzzle-table");
+        var head = el("tr");
+        head.appendChild(el("th", "", "Time"));
+        p.watch.forEach(function (w) { head.appendChild(el("th", "", w)); });
+        t.appendChild(head);
+        traceInputs = got.rows.map(function (row, r) {
+          var tr = el("tr");
+          tr.appendChild(el("td", "puzzle-out-n", String(r + 1)));
+          var ins = row.map(function (v, c) {
+            var td = el("td"), inp = el("input", "puzzle-answer puzzle-trace-in");
+            inp.type = "text"; inp.spellcheck = false; inp.setAttribute("autocomplete", "off");
+            inp.setAttribute("aria-label", "Row " + (r + 1) + ", " + p.watch[c]);
+            inp.value = keptTrace && keptTrace[r] && keptTrace[r][c] || "";
+            inp.addEventListener("input", function () {
+              inp.classList.remove("is-wrong");
+              keep(key + ":trace", JSON.stringify(traceInputs.map(function (rr) { return rr.map(function (x) { return x.value; }); })));
+            });
+            td.appendChild(inp); tr.appendChild(td);
+            return inp;
+          });
+          t.appendChild(tr);
+          return ins;
+        });
+        tableHost.appendChild(t);
+      });
+    }
     // A grid puzzle: the target picture, and theirs beside it once run.
     var mineGridEl = null;
     if (matchKind === "grid") {
@@ -1847,6 +1981,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     said.setAttribute("aria-live", "polite");
     var done = el("p", "puzzle-done", wrap.hasAttribute("data-solved") ? "💎 Solved!" : "");
     if (orderEl) { side.appendChild(orderEl); area.hidden = true; go.textContent = "▶ Check"; }
+    if (traceEl) { side.appendChild(traceEl); area.hidden = true; go.textContent = "▶ Check"; }
     side.appendChild(area);
     side.appendChild(bar);
     side.appendChild(screen);
@@ -1880,6 +2015,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       var S = window.IDESnippets;
       if (mineFig) mineFig.hidden = true;
       if (matchKind === "order") { screen.hidden = true; return matchOrder(run); }
+      if (matchKind === "trace") { screen.hidden = true; return matchTrace(); }
       if (matchKind === "php" && !window.PhpRuntime) { screen.textContent = "PHP can't run on this page: it runs in a PHP lesson's own editor."; return; }
       if ((matchKind === "sql" || matchKind === "objects" || matchKind === "data" || matchKind === "output" || matchKind === "cases" || matchKind === "grid") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
       if (!isJs && !matchKind && (!S || !(chartKind ? S.chart : robotKind ? S.drive : S.ask))) { screen.textContent = "Python can't run on this page."; return; }
@@ -1940,6 +2076,16 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         mineFig.hidden = !got.result;
         verdictSay(judgeTable(p, got.result, got.error));
       });
+    }
+
+    // ------------------------------------------------ TRACE
+    function matchTrace() {
+      if (!traceRows) { said.textContent = "The table isn't ready yet: wait a moment, then Check."; said.className = "puzzle-say"; return; }
+      var typed = traceInputs.map(function (row) { return row.map(function (x) { return x.value; }); });
+      traceInputs.forEach(function (row, r) { row.forEach(function (x, c) {
+        x.classList.toggle("is-wrong", !!x.value.trim() && !sameTyped(x.value, traceRows[r][c]));
+      }); });
+      verdictSay(judgeTrace(p, traceRows, typed));
     }
 
     // ------------------------------------------------ GRID
@@ -2162,6 +2308,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     go.addEventListener("click", start);
     if (chartKind || matchKind) reset.textContent = "↺ Clear";
     if (orderEl) reset.textContent = "↺ Start over";
+    if (traceEl) reset.hidden = true;
     reset.addEventListener("click", function () {
       if (orderEl) orderEl._reset();
       if (mineFig) mineFig.hidden = true;
@@ -2194,7 +2341,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
            _judgeObjects: judgeObjects, _objectsProgram: objectsProgram, _pyText: pyText,
            _judgeData: judgeData, _dataProgram: dataProgram, _liftImports: liftImports, _judgeOutput: judgeOutput,
            _judgeCases: judgeCases, _casesProgram: casesProgram, _judgeOrder: judgeOrder, _seededShuffle: seededShuffle,
-           _judgeGrid: judgeGrid, _gridProgram: gridProgram,
+           _judgeGrid: judgeGrid, _gridProgram: gridProgram, _judgeTrace: judgeTrace, _traceProgram: traceProgram, _sameTyped: sameTyped,
            _judgePage: judgePage, _sqlProgram: sqlProgram, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
            _judge: judge, _codeLines: codeLines };
 })();

@@ -258,6 +258,24 @@ try {
 out.gridBad = []; for (const t of ["match: grid\ntarget:\nR X", "match: grid\ntarget:\nR R\nR", "match: grid\ntarget:\n"]) {
   try { P._parse(t); out.gridBad.push(null); } catch (e) { out.gridBad.push(e.message); }
 }
+// TRACE: the program, the snapshot rows, and the judging.
+try {
+  const Tr = P._parse("match: trace\nwatch: n, total\nafter: 3\ntarget:\ntotal = 0\nfor n in [2, 5, 3]:\n    total = total + n\nprint(total)");
+  out.traceParse = { watch: Tr.watch, after: Tr.after, lines: Tr.program.split("\n").length };
+  const rows = [[2, 2], [5, 7], [3, 10]];
+  out.jt2 = {
+    ok: P._judgeTrace(Tr, rows, [["2", "2"], ["5", "7"], ["3", "10.0"]]),
+    wrong: P._judgeTrace(Tr, rows, [["2", "2"], ["5", "5"], ["3", "8"]]),
+    first: P._judgeTrace(Tr, rows, [["2", "0"], ["5", "7"], ["3", "10"]]),
+    blank: P._judgeTrace(Tr, rows, [["2", "2"], ["5", "7"], ["3", ""]])
+  };
+  out.traceProg = P._traceProgram(Tr.program, Tr.after, Tr.watch);
+  out.typed = [P._sameTyped('"Ava"', "Ava"), P._sameTyped("'Ava'", "Ava"), P._sameTyped("TRUE", true), P._sameTyped("7.0", 7), P._sameTyped("ava", "Ava"), P._sameTyped("", 0), P._sameTyped("None", null)];
+} catch (e) { out.traceParse = e.message; }
+out.traceBad = []; for (const t of ["match: trace\nwatch: n\nafter: 2\ntarget:\nx = 1\nfor n in []:\n    y = 1", "match: trace\nafter: 1\ntarget:\nx = 1",
+                                   "match: trace\nwatch: n\nafter: 9\ntarget:\nx = 1", "match: trace\nwatch: 2x\nafter: 1\ntarget:\nx = 1", "match: cases\nwatch: x\ntarget:\nf() -> 1"]) {
+  try { P._parse(t); out.traceBad.push(null); } catch (e) { out.traceBad.push(e.message); }
+}
 out.askLimits = [];
 for (const t of ["ask: Which way?\nR G G", "ask: Which way?\nR G\n\nR G", "ask:\nR G"]) {
   try { P._parse(t); out.askLimits.push(null); } catch (e) { out.askLimits.push(e.message); }
@@ -431,6 +449,20 @@ check("  the same picture: solved", (jg.get("ok") or {}).get("solved") is True, 
 check("  the first different square said by row and col, with how many differ; a picture too small; an error",
       "Row 1, col 1 should be blue. Yours is empty." in sg("one") and "(1" not in sg("one") and "Row 0, col 1 should be red. Yours is green. (2 squares are different.)" in sg("many")
       and "Your grid is 1 row by 3 cols. The target is 2 rows by 3 cols." in sg("small") and "off the grid" in sg("error"), [sg(k) for k in ("one", "many", "small", "error")])
+check("trace: watch:, after:, and the program", n.get("traceParse") == {"watch": ["n", "total"], "after": 3, "lines": 4}, n.get("traceParse"))
+check("  after: a block's line, no watch:, after: past the end, a watch that isn't a name, watch: on another kind: refused",
+      n.get("traceBad") and all(n["traceBad"]), n.get("traceBad"))
+_tp = subprocess.run([sys.executable, "-c", n.get("traceProg") or "print('none')"], capture_output=True, text=True, timeout=60).stdout
+check("  the snapshot is taken right AFTER the line (real Python: n and total each time line 3 has run)",
+      '@@PUZZLE-TRACE@@{"rows": [[2, 2], [5, 7], [3, 10]], "error": ""}' in _tp, _tp[-200:])
+check("  typed values: quotes optional, True any case, 7.0 is 7 — but capitals in words count, and empty is never 0",
+      n.get("typed") == [True, True, True, True, False, False, True], n.get("typed"))
+jt3 = n.get("jt2") or {}
+st3 = lambda k: (jt3.get(k) or {}).get("say", "")
+check("  the table right: solved; a wrong box said by row and name, never its value; empties counted",
+      (jt3.get("ok") or {}).get("solved") is True and st3("wrong").startswith("Row 2: total isn't right yet") and "(2 boxes to fix.)" in st3("wrong")
+      and "7" not in st3("wrong") and "by the time line 3 has run" in st3("first") and "1 box is still empty" in st3("blank"),
+      [st3(k) for k in ("wrong", "first", "blank")])
 check("commands: names the only commands allowed (robot. and () optional)", n.get("only") == ["follow", "gems_left"], n.get("only"))
 check("  a command that doesn't exist, or commands: on an ask: puzzle, is refused saying why",
       n.get("badOnly") and all(n["badOnly"]) and "jump" in n["badOnly"][0], n.get("badOnly"))
@@ -453,7 +485,7 @@ try:
     help_bad = json.loads(hr.stdout.strip())
 except ValueError:
     help_bad = [hr.stderr[-300:]]
-check("the help page's puzzle examples (eleven) can all be drawn", len(HELP) == 11 and not any(help_bad), (len(HELP), help_bad))
+check("the help page's puzzle examples (fourteen) can all be drawn", len(HELP) == 14 and not any(help_bad), (len(HELP), help_bad))
 
 
 def find_chrome():
@@ -640,6 +672,17 @@ target:
 R R R R
 . B . B
 ```
+
+```puzzle
+match: trace
+watch: n, total
+after: 3
+target:
+total = 0
+for n in [2, 5, 3]:
+    total = total + n
+print(total)
+```
 """ % (PAGE_T, SQL_SETUP, SQL_SETUP)
 db.add(accounts.Assignment(slug="match", app="pyide", teacher_id=t.id, title="Match", code="",
                            files=json.dumps({"notes.md": MATCH_NOTES})))
@@ -817,6 +860,13 @@ check("  a loop that paints the top row only: the first missing square said, and
       "Row 1, col 1 should be blue. Yours is empty. (2 squares are different.)" in (gr.get("top") or {}).get("say", "") and gr.get("topDiff") == 2, (gr.get("top"), gr.get("topDiff")))
 check("  painting off the grid: said in a sentence", "off the grid: rows go from 0 to 1" in (gr.get("off") or {}).get("say", ""), gr.get("off"))
 check("  two loops (or a 2D list called grid): solved", (gr.get("loops") or {}).get("solved") is True and (gr.get("list") or {}).get("solved") is True, (gr.get("loops"), gr.get("list")))
+tc = mt.get("trace") or {}
+check("a trace puzzle: the program numbered with line 3 marked, and a table of 3 rows (the program was run for them), no box to type in",
+      tc.get("drawn") == {"lines": 4, "marked": "3", "rows": 3, "cols": ["Time", "n", "total"], "typing": False}, tc.get("drawn"))
+check("  a wrong box marked and said; then right: solved; what was typed is kept over a reload",
+      "Row 2: total isn't right yet" in (tc.get("wrong") or {}).get("say", "") and tc.get("marked") == 1
+      and (tc.get("right") or {}).get("solved") is True and tc.get("kept") == ["2", "2", "5", "7", "3", "10"], tc)
+check("  the trace table never makes the notes scroll sideways", tc.get("fits") is True, tc.get("fits"))
 check("a PHP puzzle where there's no PHP: says where it runs", "PHP lesson" in (mt.get("phpHere") or ""), mt.get("phpHere"))
 ph = r.get("php") or {}
 check("a PHP puzzle in a PHP lesson's editor: its PHP runs, and the page it makes is matched: solved",

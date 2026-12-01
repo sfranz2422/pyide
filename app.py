@@ -10674,6 +10674,21 @@ NOTES_EXTRAS = [
      "greet(\"Ava\") -> prints Hello, Ava! (a function prints that), or input 95 -> prints You passed! "
      "(the whole program, input() answered). Each row turns green as the code gets it right.",
      "```puzzle\nmatch: cases\ntarget:\ngrade(95) -> \"A\"\ngrade(72) -> \"C\"\ninput 40 -> prints Try again\n```"),
+    ("puzzle-order", "Put the lines in order",
+     "match: order, then target: and a working program, and extra: with lines that don't belong. "
+     "Students get the lines shuffled and click them into order: no typing. indent: yes makes them "
+     "set the indents too.",
+     "```puzzle\nmatch: order\ninput: Ava\ntarget:\nname = input(\"Name? \")\nif name == \"Ava\":\n    print(\"Hi, Ava!\")\n"
+     "else:\n    print(\"Who are you?\")\nextra:\nif name = \"Ava\":\n```"),
+    ("puzzle-grid", "Paint the grid",
+     "match: grid, then target: and a picture in colour letters (R O Y G B P K W N I, . for empty). "
+     "The program paints with paint(row, col, \"red\"), counting from 0, or builds a 2D list called grid.",
+     "```puzzle\nmatch: grid\ntarget:\nR R R R\n. B . B\n```"),
+    ("puzzle-trace", "Trace it",
+     "match: trace, watch: the variables, after: a line number, then target: and the program. "
+     "Students fill in what the variables hold each time that line has run; Check marks wrong boxes "
+     "without saying what goes in them.",
+     "```puzzle\nmatch: trace\nwatch: n, total\nafter: 3\ntarget:\ntotal = 0\nfor n in [2, 5, 3]:\n    total = total + n\nprint(total)\n```"),
     ("puzzle-sql", "A query result to match",
      "match: sql, then setup: with the tables, then target: with the result, a row a line. Students "
      "see the tables and write the query whose result matches; order: any if the order doesn't matter.",

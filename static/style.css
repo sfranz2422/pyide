@@ -2026,6 +2026,13 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 /* Empty, not black: on a dark theme a filled empty square looked like K. */
 .puzzle-grid-sq.is-empty { background: transparent; border: 1px dashed color-mix(in srgb, var(--text) 35%, transparent); }
 .puzzle-grid-sq.is-diff { outline: 3px solid #d33; outline-offset: 1px; }
+/* A trace puzzle (puzzle.js, match: trace): the program, its after: line marked, and the table to fill in. */
+.puzzle-trace-code .is-after { background: color-mix(in srgb, var(--accent) 22%, transparent); font-weight: 700; }
+/* A wide table scrolls in its own box, never the slide. */
+.puzzle-trace-table { max-width: 100%; overflow-x: auto; }
+.puzzle-trace-table .puzzle-table td { padding: 2px 4px; }
+.puzzle-trace-in { width: 4.5em; margin: 0; box-sizing: border-box; }
+.puzzle-trace-in.is-wrong { border-color: #d33; background: color-mix(in srgb, #d33 14%, var(--bg)); }
 .puzzle-mine-img { display: block; max-width: 300px; width: 100%; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
 .puzzle-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .puzzle-answer { font: inherit; width: 9em; padding: 1px 6px; margin-left: 2px; border: 2px solid var(--accent);
