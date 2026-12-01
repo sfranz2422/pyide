@@ -302,6 +302,10 @@
       "✏ **Your turn:** write the program, then press **▶ Run**. It says the first line and character that differ.",
       "```puzzle\nmatch: output\ninput: Ava\ncode: name = input(\"Name? \")\ntarget:\nName? Ava\nHello, Ava!\n-----------\n```",
       "✓ Line for line, character for character."),
+    "puzzle-cases": puzzleSlide("✅ Puzzle — Every Case", "One program, every case right: each row turns green when your code gets it.",
+      "✏ **Your turn:** write the code, then press **▶ Run**. It says the first case that isn't right yet.",
+      "```puzzle\nmatch: cases\ncode: score = int(input(\"Score? \"))\ntarget:\ninput 95 -> prints You passed!\ninput 60 -> prints You passed!\ninput 40 -> prints Try again\n```",
+      "✓ Every branch, and the edge, right."),
     "puzzle-js": puzzleSlide("🤖 Puzzle — Only `<script>` Runs", "The robot reads the page's JavaScript: only what's inside `<script>`.",
       "✏ **Your turn:** add a `<script>` with `robot.right(3);` in it. Press **▶ Run**.",
       "```puzzle\nlang: js\ncode: <h1>Robot Run</h1>\nR . . G\n```", "✓ Only what's inside `<script>` ran."),
@@ -320,7 +324,7 @@
   };
   // Which puzzles fit which IDE's tutorials (bridge.js PM_SERVER.ide); the Mac app has them all.
   var PUZZLE_KINDS = {
-    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output"],
+    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases"],
     webide: ["puzzle-js", "puzzle-page"],
     flaskide: ["puzzle-sql", "puzzle-php", "puzzle-page"]
   };

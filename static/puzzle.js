@@ -72,7 +72,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   // JavaScript's names for the same (`lang: js`): robot.isWall("right").
   var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
-  var MATCHES = ["page", "php", "sql", "objects", "data", "output"];
+  var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases"];
 
   /* OBJECTS (`match: objects`; Programming 1's OOP lessons, Nov 2026, the
      teacher: the robot "seems a little strange" for objects). The target is
@@ -309,6 +309,160 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     });
     if (!lines.length) box.appendChild(el("div", "puzzle-out-line dim", "(nothing printed)"));
     return box;
+  }
+
+  /* CASES (`match: cases`; functions and if statements, Dec 2026): a table
+     of cases the code must get right, a row a line —
+       grade(95) -> "A"                 the call returns that (Python ==)
+       greet("Ava") -> prints Hello!    the call prints that line
+       input 95 -> prints You passed!   the whole program, input() answered
+     The last is for if statements in classes that haven't met functions.
+     Each row turns green as the code gets it; the first that doesn't is
+     said. Compared in Python (casesProgram), so 3 == 3.0 as Python says. */
+  function parseCases(lines) {
+    var rows = [];
+    lines.forEach(function (line) {
+      var m, t = line.trim();
+      if (!t || /^#/.test(t)) return;
+      if ((m = /^input\s+(.*?)\s*->\s*prints\s+(.*)$/i.exec(t)))
+        rows.push({ kind: "program", inputs: m[1].split(",").map(function (a) { return a.trim(); }), prints: m[2].trim() });
+      else if ((m = /^(.+?)\s*->\s*prints\s+(.*)$/.exec(t))) rows.push({ kind: "callprint", call: m[1].trim(), prints: m[2].trim() });
+      else if ((m = /^(.+?)\s*->\s*(.+)$/.exec(t))) rows.push({ kind: "call", call: m[1].trim(), want: m[2].trim() });
+      else throw new Error("“" + t + "” in target: is a case: grade(95) -> \"A\", greet(\"Ava\") -> prints Hello, or input 95 -> prints You passed!");
+    });
+    if (!rows.length) throw new Error("A cases puzzle's target: has at least one case: grade(95) -> \"A\".");
+    return rows;
+  }
+  function caseText(r) { return r.kind === "program" ? "input " + r.inputs.join(", ") : r.call; }
+  function caseWant(r) { return r.kind === "call" ? r.want : "prints " + r.prints; }
+  /* The rows' results ([{ok, got, error}]) against the cases: the first
+     that isn't right, said for its kind of case. */
+  function judgeCases(p, got, error) {
+    var no = function (say) { return { solved: false, say: say }; };
+    if (error && !got) return no("Your program stopped with an error: " + error);
+    var n = 0, first = -1;
+    p.target.forEach(function (r, i) { if (got[i] && got[i].ok) n++; else if (first < 0) first = i; });
+    if (first < 0) return { solved: true, say: "✅ Solved! Every case is right (" + n + " of " + n + ")." };
+    var r = p.target[first], g = got[first] || {}, count = " (" + n + " of " + p.target.length + " cases right.)";
+    var e = g.error || "";
+    var fn = r.kind !== "program" && (/^([A-Za-z_]\w*)\s*\(/.exec(r.call) || [])[1];
+    if (fn && new RegExp("name '" + fn + "' is not defined").test(e))
+      return no("There's no function " + fn + " yet: define it with def " + fn + "(…):" + count);
+    if (r.kind === "program") {
+      if (e) return no("With input " + r.inputs.join(", ") + ", your program stopped with an error: " + e + count);
+      return no("With input " + r.inputs.join(", ") + ", your program printed " + (g.got ? "“" + g.got + "”" : "nothing") + ". It should print “" + r.prints + "”." + count);
+    }
+    if (e) return no(r.call + " stopped with an error: " + e + count);
+    if (r.kind === "callprint") return no(r.call + " printed " + (g.got ? "“" + g.got + "”" : "nothing") + ". It should print “" + r.prints + "”." + count);
+    return no(r.call + " gave " + g.got + ". It should give " + r.want + "." + count);
+  }
+  /* The program run once for its functions, then every case: a call
+     evaluated (its return compared with Python's ==, floats with isclose;
+     or what it printed, line for line), or the whole program run again with
+     the case's answers to input(). A string it gave is shown in double
+     quotes, as the target writes it ("A", not Python's 'A'). Every run catches its own error, so one
+     case that crashes is that row's ✗, not the whole table. */
+  function casesProgram(code, rows) {
+    return [
+      "import json, io, contextlib, traceback, math"].concat(liftImports(code)).concat([
+      "_CODE = " + JSON.stringify(code),
+      "_ROWS = json.loads(" + JSON.stringify(JSON.stringify(rows)) + ")",
+      "def _err(e):",
+      "    if isinstance(e, SyntaxError) and e.filename == '<exec>':",
+      "        return 'Line %s: SyntaxError: %s' % (e.lineno, e.msg)",
+      "    at = [f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename == '<exec>']",
+      "    return ('Line %d: ' % at[-1] if at else '') + type(e).__name__ + ': ' + str(e)",
+      "def _program(answers):",
+      "    given = list(answers)",
+      "    out = io.StringIO()",
+      "    def _input(prompt=''):",
+      "        if not given:",
+      "            raise EOFError('input() asked for more answers than this case gives')",
+      "        a = given.pop(0)",
+      "        out.write(str(prompt) + a + '\\n')",
+      "        return a",
+      "    ns = {'__name__': '__main__', 'input': _input}",
+      "    err = ''",
+      "    with contextlib.redirect_stdout(out):",
+      "        try:",
+      "            exec(compile(_CODE, '<exec>', 'exec'), ns)",
+      "        except BaseException as e:",
+      "            err = _err(e)",
+      "    return ns, out.getvalue(), err",
+      // A program that asks input() at the top stops there in the run with no
+      // answers, so a function written UNDER that line was never defined: the
+      // program's defs, classes and imports are run again on their own after it.
+      "def _define(ns):",
+      "    import ast",
+      "    try:",
+      "        tree = ast.parse(_CODE)",
+      "    except SyntaxError:",
+      "        return",
+      "    keep = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Import, ast.ImportFrom))]",
+      "    try:",
+      "        exec(compile(ast.Module(body=keep, type_ignores=[]), '<exec>', 'exec'), ns)",
+      "    except BaseException:",
+      "        pass",
+      "def _lines(text, skip):",
+      "    return [l.strip() for l in text.splitlines() if l.strip() and l not in skip]",
+      "def _same(a, b):",
+      "    if isinstance(a, float) or isinstance(b, float):",
+      "        try:",
+      "            return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)",
+      "        except TypeError:",
+      "            return False",
+      "    return type(a) is type(b) and a == b if isinstance(a, bool) or isinstance(b, bool) else a == b",
+      "_base = None",
+      "_res = []",
+      "for _r in _ROWS:",
+      "    if _r['kind'] == 'program':",
+      "        _ns, _out, _e = _program(_r['inputs'])",
+      "        _said = [l.strip() for l in _out.splitlines() if l.strip()]",
+      "        _ok = not _e and _r['prints'].strip() in _said",
+      "        _shown = [l for l in _said if not any(l.endswith(a) and l != a for a in _r['inputs'])]",
+      "        _res.append({'ok': _ok, 'got': (_shown[-1] if _shown else ''), 'error': _e})",
+      "        continue",
+      "    if _base is None:",
+      "        _base = _program([])",
+      "        _define(_base[0])",
+      "    _ns = _base[0]",
+      "    _buf = io.StringIO()",
+      "    try:",
+      "        with contextlib.redirect_stdout(_buf):",
+      "            _v = eval(compile(_r['call'], '<case>', 'eval'), _ns)",
+      "        if _r['kind'] == 'callprint':",
+      "            _said = [l.strip() for l in _buf.getvalue().splitlines() if l.strip()]",
+      "            _res.append({'ok': _r['prints'].strip() in _said, 'got': ' / '.join(_said), 'error': ''})",
+      "        else:",
+      "            _want = eval(compile(_r['want'], '<case>', 'eval'), {})",
+      "            _res.append({'ok': _same(_v, _want), 'got': json.dumps(_v) if isinstance(_v, str) else repr(_v), 'error': ''})",
+      "    except BaseException as e:",
+      "        _res.append({'ok': False, 'got': '', 'error': _err(e) if not isinstance(e, NameError) else type(e).__name__ + ': ' + str(e)})",
+      "print('@@PUZZLE-CASES@@' + json.dumps({'rows': _res, 'error': _base[2] if _base else ''}))"
+    ]).join("\n");
+  }
+  function casesAnswer(r) {
+    var text = (r && r.text) || "", m = /@@PUZZLE-CASES@@(.*)/.exec(text);
+    if (!m) return { rows: null, error: (r && r.error) || "the program couldn't run" };
+    try { var d = JSON.parse(m[1]); return { rows: d.rows, error: d.error }; }
+    catch (e) { return { rows: null, error: "the program couldn't run" }; }
+  }
+  /* The table: a case a row — the case, what it should give, theirs, ✓/✗. */
+  function drawCases(p, got) {
+    var t = el("table", "puzzle-table puzzle-cases");
+    var head = el("tr");
+    ["Case", "Should give", "Yours", ""].forEach(function (h) { head.appendChild(el("th", "", h)); });
+    t.appendChild(head);
+    p.target.forEach(function (r, i) {
+      var tr = el("tr"), g = got && got[i];
+      tr.appendChild(el("td", "puzzle-case", caseText(r)));
+      tr.appendChild(el("td", "", caseWant(r)));
+      tr.appendChild(el("td", "puzzle-case-got", !g ? "" : g.error ? g.error : r.kind === "call" ? g.got : g.got ? "prints " + g.got : "(nothing)"));
+      tr.appendChild(el("td", "puzzle-case-mark", !g ? "○" : g.ok ? "✓" : "✗"));
+      if (g) tr.classList.add(g.ok ? "is-pass" : "is-fail");
+      t.appendChild(tr);
+    });
+    return t;
   }
 
   function judgeData(p, got, error) {
@@ -926,7 +1080,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       // match: page|php|sql — make the page (or the query's result) match the target.
       if ((m = /^\s*match:\s*(\S+)\s*$/i.exec(line))) {
         p.match = m[1].toLowerCase();
-        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects, data or output, not “" + m[1] + "”.");
+        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects, data, output or cases, not “" + m[1] + "”.");
         return;
       }
       if (p.match && (m = /^\s*(setup|target):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
@@ -967,12 +1121,18 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (p.match) {
       if (groups.length) throw new Error("A match puzzle has a target:, not a board. Put setup:/target: after the code: lines.");
       if (!sections.target || !sections.target.join("").trim()) throw new Error("A match puzzle needs a target: section: target: alone on a line, then the target under it.");
+      if (p.match === "cases") {
+        if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
+        if (p.inputs) throw new Error("A cases puzzle gives each row its own answers (input 95 -> prints …), not an input: line.");
+        p.target = parseCases(sections.target);
+        return p;
+      }
       if (p.match === "output") {
         if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
         p.target = outLines(sections.target.join("\n"));
         return p;
       }
-      if (p.inputs) throw new Error("input: is for an output puzzle (match: output).");
+      if (p.inputs) throw new Error("input: is for an output puzzle (match: output); a cases puzzle gives each row's: input 95 -> prints …");
       if (p.match === "data") {
         if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
         p.target = parseData(sections.target);
@@ -1282,6 +1442,13 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     // A SQL puzzle: the tables it runs on, the target result, and theirs.
     // An objects puzzle: the target's objects as cards, and theirs beside them once run.
     var mineObjsEl = null;
+    // A cases puzzle: one table, its Yours and ✓/✗ filled in by each run.
+    var casesEl = null;
+    if (matchKind === "cases") {
+      casesEl = el("div", "puzzle-cases-wrap");
+      casesEl.appendChild(drawCases(p, null));
+      boardsEl.appendChild(casesEl);
+    }
     // An output puzzle: the target printout, and theirs beside it once run.
     var mineOutEl = null;
     if (matchKind === "output") {
@@ -1365,7 +1532,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     area.setAttribute("autocapitalize", "off");
     area.setAttribute("autocomplete", "off");
     area.setAttribute("aria-label", "Your program");
-    area.placeholder = matchKind === "output" ? "print(…)" : matchKind === "data" ? p.target[0].name + " = …" : matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
+    area.placeholder = matchKind === "cases" ? "def …" : matchKind === "output" ? "print(…)" : matchKind === "data" ? p.target[0].name + " = …" : matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
     var saved = load(key);
     area.value = saved !== null ? saved : (p.start.length ? p.start.join("\n") + "\n" : "");
     function fit() { area.rows = Math.max(3, Math.min(14, area.value.split("\n").length + 1)); }
@@ -1441,7 +1608,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       var S = window.IDESnippets;
       if (mineFig) mineFig.hidden = true;
       if (matchKind === "php" && !window.PhpRuntime) { screen.textContent = "PHP can't run on this page: it runs in a PHP lesson's own editor."; return; }
-      if ((matchKind === "sql" || matchKind === "objects" || matchKind === "data" || matchKind === "output") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
+      if ((matchKind === "sql" || matchKind === "objects" || matchKind === "data" || matchKind === "output" || matchKind === "cases") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
       if (!isJs && !matchKind && (!S || !(chartKind ? S.chart : robotKind ? S.drive : S.ask))) { screen.textContent = "Python can't run on this page."; return; }
       screen.textContent = matchKind === "page" ? "Drawing your page…" : matchKind === "php" ? "Starting PHP… the first time takes a few seconds."
         : isJs ? "Running…" : "Starting Python… the first time takes a few seconds.";
@@ -1450,6 +1617,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       else if (matchKind === "objects") matchObjects(run);
       else if (matchKind === "data") matchData(run);
       else if (matchKind === "output") matchOutput(run);
+      else if (matchKind === "cases") matchCases(run);
       else if (chartKind) draw(run);
       else if (robotKind) drive(run);
       else { answers = []; prompts = []; notes = []; at = p.robot; next(run); }
@@ -1496,6 +1664,19 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         if (got.result) mineTableEl.appendChild(drawTable(got.result.cols, got.result.rows));
         mineFig.hidden = !got.result;
         verdictSay(judgeTable(p, got.result, got.error));
+      });
+    }
+
+    // ------------------------------------------------ CASES
+    function matchCases(mine) {
+      window.IDESnippets.run(casesProgram(code, p.target)).then(function (r) {
+        if (mine !== run) return;
+        var got = casesAnswer(r);
+        casesEl.textContent = "";
+        casesEl.appendChild(drawCases(p, got.rows));
+        screen.hidden = !(!got.rows && got.error);
+        if (!got.rows) output("", got.error);
+        verdictSay(judgeCases(p, got.rows, got.rows ? "" : got.error));
       });
     }
 
@@ -1706,6 +1887,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   return { renderBlocks: renderBlocks, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
            _judgeObjects: judgeObjects, _objectsProgram: objectsProgram, _pyText: pyText,
            _judgeData: judgeData, _dataProgram: dataProgram, _liftImports: liftImports, _judgeOutput: judgeOutput,
+           _judgeCases: judgeCases, _casesProgram: casesProgram,
            _judgePage: judgePage, _sqlProgram: sqlProgram, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
            _judge: judge, _codeLines: codeLines };
 })();

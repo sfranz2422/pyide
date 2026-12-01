@@ -10669,6 +10669,11 @@ NOTES_EXTRAS = [
      "it: every space counts. input: gives what input() is answered. Run says the first line and "
      "character that differ.",
      "```puzzle\nmatch: output\ninput: Ava\ncode: name = input(\"Name? \")\ntarget:\nName? Ava\nHello, Ava!\n```"),
+    ("puzzle-cases", "A table of cases",
+     "match: cases, then target: and a case a line: grade(95) -> \"A\" (a function returns that), "
+     "greet(\"Ava\") -> prints Hello, Ava! (a function prints that), or input 95 -> prints You passed! "
+     "(the whole program, input() answered). Each row turns green as the code gets it right.",
+     "```puzzle\nmatch: cases\ntarget:\ngrade(95) -> \"A\"\ngrade(72) -> \"C\"\ninput 40 -> prints Try again\n```"),
     ("puzzle-sql", "A query result to match",
      "match: sql, then setup: with the tables, then target: with the result, a row a line. Students "
      "see the tables and write the query whose result matches; order: any if the order doesn't matter.",

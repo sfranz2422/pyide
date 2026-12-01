@@ -212,7 +212,7 @@ try {
   // ---------------------------------------------------------- MATCH
   await send("Page.navigate", { url: cfg.base + cfg.match }, S);
   await sleep(500);
-  await until("document.querySelectorAll('.puzzle').length === 7", 15000);
+  await until("document.querySelectorAll('.puzzle').length === 8", 15000);
   const runMatch = async (n, code) => {
     await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[${n}]; w.removeAttribute('data-solved'); var a=w.querySelector('.puzzle-code'); a.value=${JSON.stringify(code)}; a.dispatchEvent(new Event('input')); w.querySelector('.puzzle-say').className='puzzle-say'; w.querySelector('.puzzle-run').click(); return true; })()`);
     await until(`/is-(solved|not)/.test(document.querySelectorAll('.puzzle')[${n}].querySelector('.puzzle-say').className)`, 60000);
@@ -269,6 +269,17 @@ try {
   op.right = await runMatch(6, NT + 'print(f"  Total:  ${n * 2}")\n');
   await ev(`${O7}.scrollIntoView(); true`);
   await shot("14-output");
+  // Cases: the eighth.
+  const cs = mt.cases = {};
+  const C8 = "document.querySelectorAll('.puzzle')[7]";
+  const MARKS = `[...${C8}.querySelectorAll('.puzzle-case-mark')].map(m => m.textContent).join('')`;
+  cs.table = { head: await ev(`[...${C8}.querySelectorAll('.puzzle-cases th')].map(h => h.textContent)`), marks: await ev(MARKS) };
+  cs.half = await runMatch(7, 'def grade(s):\n    return "A"\ns = int(input("Score? "))\nprint("You passed!")\n');
+  cs.half.marks = await ev(MARKS);
+  cs.right = await runMatch(7, 'def grade(s):\n    if s >= 90:\n        return "A"\n    return "C"\n\ndef greet(name):\n    print("Hello, " + name + "!")\n\ns = int(input("Score? "))\nif s >= 60:\n    print("You passed!")\nelse:\n    print("Try again")\n\ndef tenth(n):\n    return n * 0.1\n');
+  cs.right.marks = await ev(MARKS);
+  await ev(`${C8}.scrollIntoView(); true`);
+  await shot("15-cases");
   await ev(`(function(){ var w=document.querySelectorAll('.puzzle')[3]; var a=w.querySelector('.puzzle-code'); a.value='<h1>Menu</h1>'; w.querySelector('.puzzle-run').click(); return 1; })()`);
   await sleep(300);
   mt.phpHere = await ev("document.querySelectorAll('.puzzle')[3].querySelector('.puzzle-screen').textContent");

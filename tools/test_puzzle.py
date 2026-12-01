@@ -198,6 +198,24 @@ try {
 out.outBad = []; for (const t of ["match: output\ntarget:\n", "match: data\ninput: 1\ntarget:\nx = 1", "match: output\nsetup:\nx\ntarget:\nhi"]) {
   try { P._parse(t); out.outBad.push(null); } catch (e) { out.outBad.push(e.message); }
 }
+// CASES: a row a case, and the judging.
+try {
+  const K = P._parse('match: cases\ntarget:\ngrade(95) -> "A"\n# a comment\ngreet("Ava") -> prints Hello, Ava!\nINPUT 95, yes -> prints You passed!');
+  out.casesTarget = K.target;
+  const ok = { ok: true, got: "'A'", error: "" };
+  out.jc2 = {
+    all: P._judgeCases(K, [ok, { ok: true }, { ok: true }], ""),
+    wrong: P._judgeCases(K, [{ ok: false, got: "'B'", error: "" }, { ok: true }, { ok: true }], ""),
+    nofn: P._judgeCases(K, [{ ok: false, got: "", error: "NameError: name 'grade' is not defined" }, { ok: false, error: "NameError: name 'greet' is not defined" }, { ok: true }], ""),
+    printed: P._judgeCases(K, [ok, { ok: false, got: "Hi Ava", error: "" }, { ok: true }], ""),
+    prog: P._judgeCases(K, [ok, { ok: true }, { ok: false, got: "Try again", error: "" }], ""),
+    progErr: P._judgeCases(K, [ok, { ok: true }, { ok: false, got: "", error: "Line 2: ValueError: invalid literal" }], ""),
+    whole: P._judgeCases(K, null, "Line 1: SyntaxError: invalid syntax")
+  };
+} catch (e) { out.casesTarget = e.message; }
+out.casesBad = []; for (const t of ["match: cases\ntarget:\ngrade(95)", "match: cases\ntarget:\n# nothing", "match: cases\ninput: 3\ntarget:\ninput 3 -> prints x"]) {
+  try { P._parse(t); out.casesBad.push(null); } catch (e) { out.casesBad.push(e.message); }
+}
 out.askLimits = [];
 for (const t of ["ask: Which way?\nR G G", "ask: Which way?\nR G\n\nR G", "ask:\nR G"]) {
   try { P._parse(t); out.askLimits.push(null); } catch (e) { out.askLimits.push(e.message); }
@@ -332,6 +350,19 @@ check("  a missing line, an extra line, an error before the end, an error after 
       "your output stops after line 2" in su("short") and "a line 4, “Bye”" in su("long") and "error before line 2" in su("errBefore")
       and "matches, but then the program stopped" in su("errAfter") and not any((jo2.get(k) or {}).get("solved") for k in ("short", "long", "errBefore", "errAfter")),
       [su(k) for k in ("short", "long", "errBefore", "errAfter")])
+check("cases: a row a case — a call's value, a call's printing, a whole program with input() answered (INPUT any case); a # comment skipped",
+      n.get("casesTarget") == [{"kind": "call", "call": "grade(95)", "want": '"A"'}, {"kind": "callprint", "call": 'greet("Ava")', "prints": "Hello, Ava!"},
+        {"kind": "program", "inputs": ["95", "yes"], "prints": "You passed!"}], n.get("casesTarget"))
+check("  a row that isn't a case, no rows, input: (a row gives its own): refused", n.get("casesBad") and all(n["casesBad"]), n.get("casesBad"))
+jc2 = n.get("jc2") or {}
+sc = lambda k: (jc2.get(k) or {}).get("say", "")
+check("  every case right: solved, counted", (jc2.get("all") or {}).get("solved") is True and "3 of 3" in sc("all"), jc2.get("all"))
+check("  the first wrong case said for its kind, with how many are right",
+      "grade(95) gave 'B'. It should give \"A\". (2 of 3" in sc("wrong") and "There's no function grade yet" in sc("nofn")
+      and 'greet("Ava") printed “Hi Ava”. It should print “Hello, Ava!”' in sc("printed")
+      and "With input 95, yes, your program printed “Try again”. It should print “You passed!”" in sc("prog")
+      and "your program stopped with an error: Line 2: ValueError" in sc("progErr") and "SyntaxError" in sc("whole"),
+      [sc(k) for k in ("wrong", "nofn", "printed", "prog", "progErr", "whole")])
 check("commands: names the only commands allowed (robot. and () optional)", n.get("only") == ["follow", "gems_left"], n.get("only"))
 check("  a command that doesn't exist, or commands: on an ask: puzzle, is refused saying why",
       n.get("badOnly") and all(n["badOnly"]) and "jump" in n["badOnly"][0], n.get("badOnly"))
@@ -354,7 +385,7 @@ try:
     help_bad = json.loads(hr.stdout.strip())
 except ValueError:
     help_bad = [hr.stderr[-300:]]
-check("the help page's puzzle examples (ten) can all be drawn", len(HELP) == 10 and not any(help_bad), (len(HELP), help_bad))
+check("the help page's puzzle examples (eleven) can all be drawn", len(HELP) == 11 and not any(help_bad), (len(HELP), help_bad))
 
 
 def find_chrome():
@@ -497,6 +528,17 @@ Name? Ava
 Tickets? 3
 Hello, Ava!
   Total:  $6
+```
+
+```puzzle
+match: cases
+target:
+grade(95) -> "A"
+grade(72) -> "C"
+greet("Ava") -> prints Hello, Ava!
+input 95 -> prints You passed!
+input 40 -> prints Try again
+tenth(3) -> 0.3
 ```
 """ % (PAGE_T, SQL_SETUP, SQL_SETUP)
 db.add(accounts.Assignment(slug="match", app="pyide", teacher_id=t.id, title="Match", code="",
@@ -651,6 +693,12 @@ check("  real Python, input() answered from input:, one space missing: the line 
       "differ at character" in (op.get("off") or {}).get("say", "") and op.get("offMark") == {"line": "4", "char": "T"}, (op.get("off"), op.get("offMark")))
 check("  one question too many: said in the puzzle's words", "more questions than this puzzle answers (it answers 2: Ava, 3)" in (op.get("tooMany") or {}).get("say", ""), op.get("tooMany"))
 check("  the right program: solved", (op.get("right") or {}).get("solved") is True, op.get("right"))
+cs = mt.get("cases") or {}
+check("a cases puzzle: the table drawn (Case, Should give, Yours), every row ○", cs.get("table") == {"head": ["Case", "Should give", "Yours", ""], "marks": "○○○○○○"}, cs.get("table"))
+check("  real Python: grade only gets A, no greet, the program passes everyone — each row its own ✓/✗, the first wrong said",
+      cs.get("half", {}).get("marks") == "✓✗✗✓✗✗" and 'grade(72) gave "A". It should give "C".' in (cs.get("half") or {}).get("say", ""), cs.get("half"))
+check("  a whole-program row with its answer, and the function rows, in one program that asks input() at the top: all right, solved (3 * 0.1 is the target's 0.3)",
+      (cs.get("right") or {}).get("solved") is True and cs.get("right", {}).get("marks") == "✓✓✓✓✓✓", cs.get("right"))
 check("a PHP puzzle where there's no PHP: says where it runs", "PHP lesson" in (mt.get("phpHere") or ""), mt.get("phpHere"))
 ph = r.get("php") or {}
 check("a PHP puzzle in a PHP lesson's editor: its PHP runs, and the page it makes is matched: solved",
