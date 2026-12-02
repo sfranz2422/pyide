@@ -338,6 +338,38 @@
       "✏ **Your turn:** change `angle` and `power`, press **▶ Run**, and read how far off it landed.",
       "```puzzle\nmatch: launch\nwall: 5, 4\ntarget: 12\ncode: angle = 45\ncode: power = 10\ncode: launch(angle, power)\n```",
       "✓ A variable holds a number you can change in one place, and every line that uses it changes with it."),
+    "puzzle-keys": puzzleSlide("🔑 Puzzle — Keys and Locked Doors", "robot.pick_up() takes the key it's standing on. robot.open(\"down\") unlocks the door beside it.",
+      "✏ **Your turn:** get the key, open the locked door, and reach the gem, then press **▶ Run**.",
+      "```puzzle\nR . K\n# # X\nG . .\n```",
+      "✓ The order mattered: no key, no door."),
+    "puzzle-steps": puzzleSlide("🪜 Puzzle — Steps in Order", "Every step is here, shuffled, and one doesn't belong.",
+      "✏ **Your turn:** click the steps into the right order, then press **▶ Check**.",
+      "```puzzle\nmatch: steps\ntarget:\nShut down the computer\nUnplug the power cord\nPut on an anti-static wrist strap\nOpen the case\nextra:\nTouch the gold pins to check them\n```",
+      "✓ Power off and grounded before the case is open: that order protects you and the parts."),
+    "puzzle-label": puzzleSlide("🏷️ Puzzle — Label It", "Each piece has a name. One label belongs nowhere.",
+      "✏ **Your turn:** click a label, then the spot it belongs on. Press **▶ Check**.",
+      "```puzzle\nmatch: label\ntext: https:// | www.example.com | /shop/cart\ntarget:\nhttps:// -> protocol\nwww.example.com -> domain name\n/shop/cart -> path\nextra:\nIP address\n```",
+      "✓ Every web address is built from the same parts, in the same order."),
+    "puzzle-sort": puzzleSlide("🗂️ Puzzle — Sort Into Bins", "Every card belongs in one bin.",
+      "✏ **Your turn:** click a card, then its bin. Press **▶ Check** when every card is sorted.",
+      "```puzzle\nmatch: sort\nbins: Input, Output, Storage\ntarget:\nkeyboard -> Input\nmicrophone -> Input\nmonitor -> Output\nprinter -> Output\nSSD -> Storage\nUSB flash drive -> Storage\n```",
+      "✓ Input goes in, output comes out, and storage keeps it for later."),
+    "puzzle-spot": puzzleSlide("🔍 Puzzle — Spot the Problems", "This page has three problems. Find them all.",
+      "✏ **Your turn:** click each thing that's wrong.",
+      "```puzzle\nmatch: spot\ntarget:\n<h2 style=\"color:#c8c8c8\" data-flaw=\"Light gray on white is too hard to read.\">Create your account</h2>\n<p><input placeholder=\"Email\"></p>\n<p><input type=\"password\" data-flaw=\"No label: once you type, nothing says what this box is for.\"></p>\n<p><button style=\"font-size:9px;padding:1px 3px\" data-flaw=\"The button is far too small to tap.\">OK</button></p>\n```",
+      "✓ Each problem makes the page harder to use for somebody."),
+    "puzzle-bits": puzzleSlide("💡 Puzzle — Bit Switches", "Each switch is a bit. When it's on, its number counts.",
+      "✏ **Your turn:** flip switches until they add up to the number.",
+      "```puzzle\nmatch: bits\ntarget: 13, 200, \"A\"\n```",
+      "✓ Every number, and every letter, is stored as switches that are on or off."),
+    "puzzle-cards": puzzleSlide("🃏 Puzzle — Arrow Cards", "A program is steps in order. Here, each card is one step.",
+      "✏ **Your turn:** click cards to build the robot's program, then press **▶ Run**.",
+      "```puzzle\ncards: yes\nR . K\n# # X\nG . .\n```",
+      "✓ The robot did exactly what the cards said, in order: that's an algorithm."),
+    "puzzle-home": puzzleSlide("🏠 Puzzle — Smart-Home Rules", "A smart home reacts to its sensors. Each rule is WHEN … THEN ….",
+      "✏ **Your turn:** make rules so the house does the right thing all day, then press **▶ Check**.",
+      "```puzzle\nmatch: home\nactions: alarm on\ntarget:\n7:00 motion = yes -> lights on\n9:00 motion = no -> lights off\n14:00 temperature = 88 -> fan on\n18:00 temperature = 72 -> nothing\n```",
+      "✓ A sensor notices, a rule decides, and an actuator acts: that's IoT."),
     "puzzle-scale": puzzleSlide("⚖️ Puzzle — Balance Scales", "weigh(age >= 13) puts a comparison on a scale. It says True or False.",
       "✏ **Your turn:** fill in the sign so every scale says what it should, then press **▶ Run**.",
       "```puzzle\nmatch: scale\nfields: age\ncode: weigh(age _____ 13)\ntarget:\n15 -> True\n13 -> True\n12 -> False\n```",
@@ -388,9 +420,10 @@
   };
   // Which puzzles fit which IDE's tutorials (bridge.js PM_SERVER.ide); the Mac app has them all.
   var PUZZLE_KINDS = {
-    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases", "puzzle-order", "puzzle-grid", "puzzle-trace", "puzzle-moves", "puzzle-define", "puzzle-train", "puzzle-lights", "puzzle-conveyor", "puzzle-launch", "puzzle-scale", "puzzle-letters", "puzzle-street", "puzzle-stream", "puzzle-tank", "puzzle-kitchen", "puzzle-boss"],
-    webide: ["puzzle-js", "puzzle-page"],
-    flaskide: ["puzzle-sql", "puzzle-php", "puzzle-page"]
+    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases", "puzzle-order", "puzzle-grid", "puzzle-trace", "puzzle-moves", "puzzle-keys", "puzzle-define", "puzzle-train", "puzzle-lights", "puzzle-conveyor", "puzzle-launch", "puzzle-scale", "puzzle-letters", "puzzle-street", "puzzle-stream", "puzzle-tank", "puzzle-kitchen", "puzzle-boss", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"],
+    // The click kinds run nothing, so every IDE's tutorials (and lessons) can have them.
+    webide: ["puzzle-js", "puzzle-page", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"],
+    flaskide: ["puzzle-sql", "puzzle-php", "puzzle-page", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"]
   };
 
   // ------------------------------------------------------------- slides

@@ -10756,6 +10756,13 @@ NOTES_EXTRAS = [
      "robot.say(\"Hi!\") shows a speech bubble. define: stair asks for a function: it's solved only when "
      "the program makes def stair(): and uses it — with max lines: and a path that repeats, that's the way through.",
      "```puzzle\ndefine: stair\nmax lines: 6\nR . # # #\n# . . # #\n# # . . #\n# # # . G\n```"),
+    ("puzzle-items", "Keys, locked doors, switches, gates and coins",
+     "On any robot board: K a key (robot.pick_up() standing on it; robot.has_key() asks), X a locked door "
+     "(robot.open(\"down\") from beside it, with a key, which it uses up), S a switch that opens every gate "
+     "= when the robot steps on it, C a coin, collected by stepping on it (robot.coins() counts them). "
+     "Every coin is needed, or with coins: 3 at least that many. A run that walks into a lock or a shut "
+     "gate is told why.",
+     "```puzzle\nR . K\n# # X\nG . .\n```"),
     ("puzzle-train", "Train cars (lists)",
      "match: train, start: the cars, target: the train to end with. The program changes train with list "
      "methods — append, insert, pop, remove, sort — and every change is played back car by car, each car's "
@@ -10811,6 +10818,44 @@ NOTES_EXTRAS = [
      "right; it is never drawn on the slide. For a robot, a conveyor, a scale, letters, a street, a "
      "stream, a tank or a kitchen.",
      "```puzzle\nmatch: street\ngiven: houses = {1-99}*6\nrandom: 3\ncode: for house in houses:\nsolution:\nfor house in houses:\n    if house % 2 == 0:\n        deliver(house)\n```"),
+    ("puzzle-steps", "Steps in order (no code)",
+     "match: steps, then target: the steps in order, a line each, and extra: steps that don't belong. "
+     "Students click them into order; nothing runs. For any process: installing RAM, the boot process, "
+     "the design cycle, how a web page loads.",
+     "```puzzle\nmatch: steps\ntarget:\nShut down the computer\nUnplug the power cord\nPut on an anti-static wrist strap\n"
+     "Open the case\nextra:\nTouch the gold pins to check them\n```"),
+    ("puzzle-label", "Label the picture",
+     "match: label, image: a picture's address (Add picture gives one), then target: a spot a line, "
+     "x, y -> label in percent across and down; extra: labels that belong nowhere. Or text: pieces | split "
+     "| by bars, and target: piece -> label (the parts of a URL). Click a label, then its spot.",
+     "```puzzle\nmatch: label\ntext: https:// | www.example.com | /shop/cart\ntarget:\nhttps:// -> protocol\n"
+     "www.example.com -> domain name\n/shop/cart -> path\nextra:\nIP address\n```"),
+    ("puzzle-sort", "Sort into bins",
+     "match: sort, bins: the bins' names, then target: a card a line, card -> bin. Click a card, then a "
+     "bin; Check marks the wrong ones and says how many, never where they go. Any class.",
+     "```puzzle\nmatch: sort\nbins: Input, Output, Storage\ntarget:\nkeyboard -> Input\nmonitor -> Output\nSSD -> Storage\n```"),
+    ("puzzle-spot", "Spot the problems",
+     "match: spot, then target: a small page whose problems carry data-flaw=\"why it's a problem\"; or "
+     "image: and target: x, y -> why (x, y, r for a bigger circle), in percent. Every click is answered: "
+     "a problem found is listed with its reason, a miss shows ✗. Solved when every one is found.",
+     "```puzzle\nmatch: spot\ntarget:\n<h2 style=\"color:#c8c8c8\" data-flaw=\"Light gray on white is too hard to read.\">Sign up</h2>\n"
+     "<button style=\"font-size:9px\" data-flaw=\"Far too small to tap.\">OK</button>\n```"),
+    ("puzzle-bits", "Bit switches",
+     "match: bits, target: the numbers to make, a round each (13, 200, \"A\" — a letter in quotes is its "
+     "code); bits: 4 for fewer switches; {1-255} with random: 3 for numbers drawn every time. The "
+     "switches add up live, and a round made moves on.",
+     "```puzzle\nmatch: bits\ntarget: 13, \"A\"\n```"),
+    ("puzzle-cards", "The robot with arrow cards (no typing)",
+     "cards: yes on any robot board: the program is a row of cards, ⬆ ⬇ ⬅ ➡, and 🔑 💡 🚪 when the board "
+     "has keys, lamps or doors. max lines: caps the cards. It runs on the JavaScript robot, so nothing "
+     "has to load.",
+     "```puzzle\ncards: yes\nR . K\n# # X\nG . .\n```"),
+    ("puzzle-home", "Smart-home rules",
+     "match: home, then target: an event a line, time sensor = reading -> what should happen (-> nothing "
+     "when nothing should). actions: adds wrong choices, rules: caps how many. Students make WHEN … THEN … "
+     "rules (is, is above, is below); Check plays the day.",
+     "```puzzle\nmatch: home\nactions: alarm on\ntarget:\n7:00 motion = yes -> lights on\n14:00 temperature = 88 -> fan on\n"
+     "18:00 temperature = 72 -> nothing\n```"),
     ("puzzle-sql", "A query result to match",
      "match: sql, then setup: with the tables, then target: with the result, a row a line. Students "
      "see the tables and write the query whose result matches; order: any if the order doesn't matter.",

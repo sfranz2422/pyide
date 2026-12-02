@@ -113,11 +113,12 @@ else:
     check("a ```puzzle is drawn in the preview as its board, and runs: solved there",
           r.get("puzzleDrawn") is True and "Solved" in (r.get("puzzleSolved") or ""), (r.get("puzzleDrawn"), r.get("puzzleSolved")))
     check("Insert's puzzles in a Python tutorial: robot, robot by input(), chart, objects, data, output, cases, order, grid, the robot's moves, train, lights, conveyor, launch, trace — never SQL, PHP or a page",
-          r.get("puzzleMenu") == ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases", "puzzle-order", "puzzle-grid", "puzzle-moves", "puzzle-define", "puzzle-train", "puzzle-lights", "puzzle-conveyor", "puzzle-launch", "puzzle-scale", "puzzle-letters", "puzzle-street", "puzzle-stream", "puzzle-tank", "puzzle-kitchen", "puzzle-boss", "puzzle-trace"], r.get("puzzleMenu"))
+          r.get("puzzleMenu") == ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases", "puzzle-order", "puzzle-grid", "puzzle-moves", "puzzle-keys", "puzzle-define", "puzzle-train", "puzzle-lights", "puzzle-conveyor", "puzzle-launch", "puzzle-scale", "puzzle-letters", "puzzle-street", "puzzle-stream", "puzzle-tank", "puzzle-kitchen", "puzzle-boss", "puzzle-trace", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"], r.get("puzzleMenu"))
     pi = r.get("puzzleInserted") or {}
     check("  one inserted is a whole v16 puzzle slide, and the preview draws it",
           "## 🤖 Puzzle" in (pi.get("text") or "") and "```puzzle" in (pi.get("text") or "") and pi.get("drawn") is True, pi)
-    check("  in a web tutorial: the JavaScript robot and a page to match", r.get("webPuzzleMenu") == ["puzzle-js", "puzzle-page"], r.get("webPuzzleMenu"))
+    check("  in a web tutorial: the JavaScript robot, a page to match, and the click kinds (nothing runs, so any IDE)",
+          r.get("webPuzzleMenu") == ["puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home", "puzzle-js", "puzzle-page"], r.get("webPuzzleMenu"))
     w = r.get("web") or {}
     wi = w.get("inserted") or ""
     check("a web tutorial: a Try It step as a web page (an html block, has h1, its hints and code)",

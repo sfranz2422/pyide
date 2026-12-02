@@ -49,13 +49,13 @@ have = set()
 for d in D:
     b = d["block"]
     m = re.search(r"^match: (\w+)$", b, re.M)
-    have.add(m.group(1) if m else "chart" if "\nchart:" in b else "js" if "\nlang: js" in b else "ask" if "\nask:" in b
+    have.add(m.group(1) if m else "cards" if "\ncards: yes" in b else "chart" if "\nchart:" in b else "js" if "\nlang: js" in b else "ask" if "\nask:" in b
              else "boards" if "\n\n" in b else "robot")
-want = set(matches) | {"chart", "js", "ask", "boards", "robot"}
+want = set(matches) | {"chart", "js", "ask", "boards", "robot", "cards"}
 check("one sample of every kind (every match: puzzle.js has, the chart, the robot's commands, boards, ask and JavaScript)",
       want <= have, sorted(want - have))
 check("every sample is in a group the page shows, and has an answer of some kind",
-      all(d["group"] in puzzle_demos.GROUPS and (d.get("answer") or d.get("order") or d.get("cells")) for d in D),
+      all(d["group"] in puzzle_demos.GROUPS and any(d.get(k) for k in ("answer", "order", "cells", "place", "sort", "spot", "bits", "cards", "rules")) for d in D),
       [d["id"] for d in D if d["group"] not in puzzle_demos.GROUPS])
 pr = subprocess.run(["node", "-e", """
 global.window = {}; global.location = { pathname: "/x" };
@@ -126,6 +126,25 @@ check("every sample drawn as a puzzle", out.get("drawn") == len(D), out.get("dra
 for d in D:
     v = (out.get("solved") or {}).get(d["id"]) or {}
     check("%s: ✓ Fill in an answer solves it" % d["title"], v.get("solved") is True, v.get("say"))
+print("The click kinds, answered wrong")
+W = out.get("wrong") or {}
+check("steps: two swapped — which step is out of place, and nothing is run (steps aren't code)",
+      "Step 1, “Unplug the power cord”, is in the wrong place." in (W.get("steps") or "") and W.get("stepsRan") is True, (W.get("steps"), W.get("stepsRan")))
+check("label: two labels swapped — marked ✗, counted, the empty spots said; a placed label clicked goes back",
+      "2 labels are in the wrong place" in (W.get("label") or "") and "3 spots still need a label" in (W.get("label") or "")
+      and (W.get("labelMarks") or [])[:2] == ["no", "no"] and W.get("labelBack") is True, (W.get("label"), W.get("labelMarks"), W.get("labelBack")))
+check("sort: a monitor in Input — marked ✗ in its bin, and the rest still to sort",
+      "1 card is in the wrong bin" in (W.get("sort") or "") and "5 cards still to sort" in (W.get("sort") or "") and W.get("sortWrong") == 1, (W.get("sort"), W.get("sortWrong")))
+check("spot: a click on something fine is a miss, a ✗ where it was; a problem found is listed with its reason",
+      "Nothing wrong there" in (W.get("spotMiss") or "") and W.get("spotMark") == 1 and "Found 1 of 3" in (W.get("spotOne") or "")
+      and W.get("spotList") == ["Light gray on white is too hard to read."], (W.get("spotMiss"), W.get("spotOne"), W.get("spotList")))
+check("bits: the 128 switch for 13 — too big, and the sum shown", "Too big" in (W.get("bitsBig") or "") and (W.get("bitsSum") or "").startswith("128"), (W.get("bitsBig"), W.get("bitsSum")))
+check("arrow cards: straight at the locked door — the cards become JavaScript, and the lock is explained in cards",
+      "the 🔑 card" in (W.get("cards") or "") and "robot.right();\nrobot.right();\nrobot.down();" in (W.get("cardsCode") or ""), (W.get("cards"), W.get("cardsCode")))
+check("home: only a fan rule, above 70 — the first wrong time said (7:00, nothing happened), and the day marked: 14:00 right, 18:00's 72 wrongly on",
+      "At 7:00, motion was yes: nothing happened. The house should do lights on." in (W.get("home") or "") and "(1 of 4 right.)" in (W.get("home") or "")
+      and W.get("homeMarks") == ["no", "no", "ok", "no"], (W.get("home"), W.get("homeMarks")))
+check("  a rule half made: said which", "Rule 2 isn't finished" in (W.get("homeUnfinished") or ""), W.get("homeUnfinished"))
 check("↺ Start every puzzle over forgets what was solved", out.get("afterReset") == 0, out.get("afterReset"))
 
 server.shutdown()

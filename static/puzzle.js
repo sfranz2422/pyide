@@ -69,12 +69,12 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   var MAX_ANSWERS = 40;   // a program that asks forever (a loop) stops here
   // What a command puzzle's `commands:` line may name (snippet_worker.js ROBOT).
   var COMMANDS = ["right", "left", "up", "down", "move", "follow", "is_wall", "sees_gem", "gems_left",
-                  "light_on", "open", "say", "is_door", "on_lamp"];
+                  "light_on", "open", "say", "is_door", "on_lamp", "pick_up", "has_key", "coins"];
   // JavaScript's names for the same (`lang: js`): robot.isWall("right").
-  var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft", light_on: "lightOn", is_door: "isDoor", on_lamp: "onLamp" };
+  var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft", light_on: "lightOn", is_door: "isDoor", on_lamp: "onLamp", pick_up: "pickUp", has_key: "hasKey" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
   var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order", "grid", "trace", "train", "lights", "conveyor", "launch",
-                 "scale", "letters", "street", "stream", "tank", "kitchen"];
+                 "scale", "letters", "street", "stream", "tank", "kitchen", "steps", "label", "sort", "spot", "bits", "home"];
 
   /* OBJECTS (`match: objects`; Programming 1's OOP lessons, Nov 2026, the
      teacher: the robot "seems a little strange" for objects). The target is
@@ -520,19 +520,20 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   function judgeOrder(p, built) {
     var no = function (say) { return { solved: false, say: say }; };
     var want = p.target;
-    if (!built.length) return no("Click the lines to build the program, in order.");
+    var what = p.steps ? "step" : "line";
+    if (!built.length) return no(p.steps ? "Click the steps to put them in order." : "Click the lines to build the program, in order.");
     var bad = built.filter(function (b) { return b.extra; })[0];
-    if (bad) return no("“" + bad.text + "” isn't part of this program: take it out (✕).");
+    if (bad) return no("“" + bad.text + "” isn't " + (p.steps ? "one of the steps" : "part of this program") + ": take it out (✕).");
     for (var i = 0; i < Math.min(built.length, want.length); i++) {
       // Lines carry their own indents unless `indent: yes`: two with the same
       // words at different depths swapped are still in the wrong place.
       if (built[i].text !== want[i].text || (!p.indent && built[i].indent !== want[i].indent))
-        return no("Line " + (i + 1) + ", “" + built[i].text + "”, is in the wrong place.");
+        return no((p.steps ? "Step " : "Line ") + (i + 1) + ", “" + built[i].text + "”, is in the wrong place.");
       if (p.indent && built[i].indent !== want[i].indent)
         return no("Line " + (i + 1) + " needs " + (built[i].indent < want[i].indent ? "more indent: it belongs inside the line above it" : "less indent: it doesn't belong inside the line above it") + " (◀ ▶).");
     }
-    if (built.length < want.length) return no("Your program needs " + (want.length - built.length) + " more line" + (want.length - built.length === 1 ? "" : "s") + ".");
-    return { solved: true, say: "🧩 Solved! Every line is in its place." };
+    if (built.length < want.length) return no((p.steps ? "There " + (want.length - built.length === 1 ? "is" : "are") + " " : "Your program needs ") + (want.length - built.length) + " more " + what + (want.length - built.length === 1 ? "" : "s") + (p.steps ? " to place." : "."));
+    return { solved: true, say: p.steps ? "🪜 Solved! Every step is in order." : "🧩 Solved! Every line is in its place." };
   }
   function orderCode(built, p) {
     return built.map(function (b) { return new Array(b.indent + 1).join("    ") + b.text; }).join("\n") + "\n";
@@ -1480,11 +1481,16 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   function jsRobotWorker() {
     onmessage = function (e) {
       var d = e.data, logs = [], events = [], grid = d.grid, at = d.at.slice(), gems = {}, MAX = 500;
-      var lamps = {}, lit = {}, doors = {};
+      var lamps = {}, lit = {}, doors = {}, keys = {}, locks = {}, gates = {}, switches = {}, coins = {}, carry = 0, gotCoins = 0;
       grid.forEach(function (row, r) { row.forEach(function (k, c) {
         if (k === "G") gems[r + "," + c] = true;
         if (k === "L") lamps[r + "," + c] = true;
         if (k === "D") doors[r + "," + c] = true;
+        if (k === "K") keys[r + "," + c] = true;
+        if (k === "X") locks[r + "," + c] = true;
+        if (k === "=") gates[r + "," + c] = true;
+        if (k === "S") switches[r + "," + c] = true;
+        if (k === "C") coins[r + "," + c] = true;
       }); });
       var WAYS = { right: [0, 1], r: [0, 1], left: [0, -1], l: [0, -1], up: [-1, 0], u: [-1, 0], down: [1, 0], d: [1, 0] };
       function left() { return Object.keys(gems).length; }
@@ -1502,7 +1508,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       function free(r, c) {
         if (r < 0 || c < 0 || r >= grid.length || c >= grid[0].length) return "edge";
         if (grid[r][c] === "#") return "wall";
-        return doors[r + "," + c] ? "door" : "";
+        var k = r + "," + c;
+        return doors[k] ? "door" : locks[k] ? "locked" : gates[k] ? "gate" : "";
       }
       function tick() { if (events.length >= MAX) throw new Error("the robot has taken " + MAX + " steps. Is a loop running forever?"); }
       function dark() { return Object.keys(lamps).filter(function (k) { return !lit[k]; }).length; }
@@ -1513,9 +1520,11 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
           var r = at[0] + dd[0], c = at[1] + dd[1], bump = free(r, c);
           if (bump) { events.push({ at: at.slice(), bump: bump }); continue; }
           at = [r, c];
-          var got = !!gems[r + "," + c];
-          delete gems[r + "," + c];
-          events.push({ at: [r, c], gem: got });
+          var k = r + "," + c, got = !!gems[k], e = { at: [r, c], gem: got };
+          delete gems[k];
+          if (coins[k]) { delete coins[k]; gotCoins++; e.coin = true; }
+          if (switches[k] && Object.keys(gates).length) { gates = {}; e.press = true; }
+          events.push(e);
         }
       }
       function allow(name) {
@@ -1533,8 +1542,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
           if (!o || typeof o !== "object" || !("way" in o) || !("steps" in o)) throw new Error("robot.follow() needs an object with a .way and a .steps");
           walk(way(o.way), o.steps);
         },
-        isWall: function (w) { allow("isWall"); var dd = way(w), f = free(at[0] + dd[0], at[1] + dd[1]); return f === "wall" || f === "edge"; },
-        isDoor: function (w) { allow("isDoor"); var dd = way(w); return !!doors[(at[0] + dd[0]) + "," + (at[1] + dd[1])]; },
+        isWall: function (w) { allow("isWall"); var dd = way(w), f = free(at[0] + dd[0], at[1] + dd[1]); return f === "wall" || f === "edge" || f === "gate"; },
+        isDoor: function (w) { allow("isDoor"); var dd = way(w), k = (at[0] + dd[0]) + "," + (at[1] + dd[1]); return !!doors[k] || !!locks[k]; },
         onLamp: function () { allow("onLamp"); var k = at[0] + "," + at[1]; return !!lamps[k] && !lit[k]; },
         lightOn: function () {
           allow("lightOn"); tick();
@@ -1546,8 +1555,17 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
           allow("open"); tick();
           var dd = way(w), r = at[0] + dd[0], c = at[1] + dd[1];
           if (doors[r + "," + c]) { delete doors[r + "," + c]; events.push({ at: at.slice(), open: [r, c] }); }
-          else events.push({ at: at.slice(), bump: "nodoor" });
+          else if (locks[r + "," + c] && carry) { delete locks[r + "," + c]; carry--; events.push({ at: at.slice(), open: [r, c], unlock: true }); }
+          else events.push({ at: at.slice(), bump: locks[r + "," + c] ? "locked" : "nodoor" });
         },
+        pickUp: function () {
+          allow("pickUp"); tick();
+          var k = at[0] + "," + at[1];
+          if (keys[k]) { delete keys[k]; carry++; events.push({ at: at.slice(), key: true }); }
+          else events.push({ at: at.slice(), bump: "nokey" });
+        },
+        hasKey: function () { allow("hasKey"); return carry > 0; },
+        coins: function () { allow("coins"); return gotCoins; },
         say: function () {
           allow("say"); tick();
           events.push({ at: at.slice(), say: Array.prototype.map.call(arguments, String).join(" ").slice(0, 80) });
@@ -1566,7 +1584,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       var error = "";
       try { new Function("robot", "console", "alert", d.code)(robot, con, alertBox); }
       catch (err) { error = (err && err.name ? err.name + ": " : "") + (err && err.message || String(err)); }
-      postMessage({ text: logs.join("\n") + (logs.length ? "\n" : ""), error: error, trace: { events: events, left: left(), dark: dark(), end: at.slice() } });
+      postMessage({ text: logs.join("\n") + (logs.length ? "\n" : ""), error: error, trace: { events: events, left: left(), dark: dark(), end: at.slice(), coins: gotCoins, coinsLeft: Object.keys(coins).length } });
     };
   }
   var jsWorkerUrl = null;
@@ -1708,6 +1726,572 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     svg.setAttribute("aria-label", "Target: " + t.map(function (q) { return shown(q.x) + " → " + shown(q.y); }).join(", "));
     box.appendChild(svg);
     return box;
+  }
+
+  /* =====================================================================
+     CLICK KINDS (Dec 2026, the teacher: puzzles for the classes that don't
+     program — Computer Hardware, and Intro to Inf Sys's HCI, Basic
+     Technologies and IoT units — "lets build all of them"). Nothing runs:
+     the student clicks, and ▶ Check (or, for the live ones, every click)
+     says how it stands, never the answer. Each is a CLICK:
+
+       parse(p, sections, targetText)   the block's lines
+       make(p, ctx) -> {el, check() -> {solved, say}, reset(), live}
+         ctx: {key, source, say(v)}  — key for keeping state in localStorage
+
+     steps (`match: steps`) is the order puzzle with steps for lines (no
+     code, nothing run), so it lives with ORDER. */
+  function placeLines(lines) { return lines.filter(function (l) { return l.trim() && !/^\s*#/.test(l); }); }
+  function pct(t, what) {
+    var v = +String(t).trim().replace(/%$/, "");
+    if (isNaN(v) || v < 0 || v > 100) throw new Error("“" + t + "” in " + what + " is a percent from 0 to 100.");
+    return v;
+  }
+  function keepJson(k, v) { keep(k, JSON.stringify(v)); }
+  function loadJson(k) { try { return JSON.parse(load(k) || "null"); } catch (e) { return null; } }
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many || one + "s"); }
+
+  /* ---------------------------------------------------------------- LABEL
+     `match: label` (Hardware: the parts of a motherboard; Inf Sys: the parts
+     of a URL, an IoT system). A picture — `image: /img/…` — with spots on it,
+     `x, y -> label` in percent across and down; or a line of text —
+     `text: https:// | www.example.com | /shop` — whose pieces are the spots,
+     `www.example.com -> domain`. `extra:` lines are labels that belong
+     nowhere. Click a label, then its spot; click a placed label to take it
+     back. */
+  var LABEL = {
+    parse: function (p, sections) {
+      var lines = placeLines(sections.target || []);
+      if (!p.keys.image && !p.keys.text) throw new Error("A label puzzle needs image: (a picture's address) or text: (pieces split by |).");
+      if (p.keys.image && p.keys.text) throw new Error("A label puzzle has image: or text:, not both.");
+      p.pieces = p.keys.text ? p.keys.text.split("|").map(function (x) { return x.trim(); }).filter(Boolean) : null;
+      p.spots = lines.map(function (l) {
+        var m = /^(.*?)\s*->\s*(\S.*)$/.exec(l);
+        if (!m) throw new Error("“" + l.trim() + "” is a spot, then -> and its label.");
+        if (p.pieces) {
+          var at = p.pieces.indexOf(m[1].trim());
+          if (at < 0) throw new Error("“" + m[1].trim() + "” isn't one of text:'s pieces (" + p.pieces.join(" | ") + ").");
+          return { piece: at, label: m[2].trim() };
+        }
+        var xy = m[1].split(",");
+        if (xy.length !== 2) throw new Error("“" + m[1].trim() + "” is where the spot is, across and down in percent: 30, 45 -> CPU socket");
+        return { x: pct(xy[0], "a spot"), y: pct(xy[1], "a spot"), label: m[2].trim() };
+      });
+      if (p.spots.length < 2) throw new Error("A label puzzle needs at least two spots in target:.");
+      p.extraLabels = placeLines(sections.extra || []).map(function (l) { return l.trim(); });
+    },
+    make: function (p, ctx) {
+      var labels = p.spots.map(function (s, i) { return { id: "s" + i, text: s.label }; })
+        .concat(p.extraLabels.map(function (t, i) { return { id: "x" + i, text: t }; }));
+      var order = seededShuffle(labels.map(function (l) { return l.id; }), String(ctx.source)), byId = {};
+      labels.forEach(function (l) { byId[l.id] = l; });
+      var placed = loadJson(ctx.key + ":label") || {}, picked = null, marks = {};
+      var wrap = el("div", "pz-label"), stage = el("div", p.pieces ? "pz-label-text" : "pz-label-pic"), tray = el("div", "pz-tray");
+      var spotEls = [];
+      if (!p.pieces) {
+        var img = el("img", "pz-label-img");
+        img.src = p.keys.image;
+        img.alt = "The picture to label";
+        stage.appendChild(img);
+      }
+      p.spots.forEach(function (s, i) {
+        var spot = el("button", "pz-spot");
+        spot.type = "button";
+        if (p.pieces) spot.setAttribute("data-piece", p.pieces[s.piece]);
+        else { spot.style.left = s.x + "%"; spot.style.top = s.y + "%"; }
+        spot.addEventListener("click", function () {
+          if (picked) { placed[i] = picked; picked = null; }
+          else if (placed[i]) delete placed[i];
+          marks = {};
+          keepJson(ctx.key + ":label", placed);
+          draw();
+        });
+        spotEls.push(spot);
+      });
+      if (p.pieces) {
+        // The text, each piece in turn: a spot under the ones to label, plain text for the rest.
+        p.pieces.forEach(function (piece, n) {
+          var i = p.spots.findIndex(function (s) { return s.piece === n; });
+          var cell = el("span", "pz-piece");
+          cell.appendChild(el("code", "pz-piece-text", piece));
+          if (i >= 0) cell.appendChild(spotEls[i]);
+          stage.appendChild(cell);
+        });
+      } else spotEls.forEach(function (s) { stage.appendChild(s); });
+      wrap.appendChild(stage);
+      wrap.appendChild(el("p", "puzzle-cap", "Click a label, then the spot it belongs on."));
+      wrap.appendChild(tray);
+      function draw() {
+        var used = {};
+        Object.keys(placed).forEach(function (i) { used[placed[i]] = true; });
+        tray.textContent = "";
+        order.forEach(function (id) {
+          if (used[id]) return;
+          var chip = el("button", "pz-chip" + (picked === id ? " is-picked" : ""), byId[id].text);
+          chip.type = "button";
+          chip.addEventListener("click", function () { picked = picked === id ? null : id; draw(); });
+          tray.appendChild(chip);
+        });
+        if (!tray.children.length) tray.appendChild(el("span", "dim small", "Every label is placed."));
+        spotEls.forEach(function (s, i) {
+          s.textContent = placed[i] ? byId[placed[i]].text : (p.pieces ? "?" : String(i + 1));
+          s.classList.toggle("is-filled", !!placed[i]);
+          s.classList.toggle("is-wrong", marks[i] === "no");
+          s.classList.toggle("is-right", marks[i] === "ok");
+          s.title = placed[i] ? "Click to take this label back" : picked ? "Put the label here" : "Pick a label first";
+        });
+        wrap.classList.toggle("is-picking", !!picked);
+      }
+      draw();
+      return {
+        el: wrap,
+        check: function () {
+          var empty = 0, wrong = 0;
+          marks = {};
+          p.spots.forEach(function (s, i) {
+            if (!placed[i]) { empty++; return; }
+            var ok = byId[placed[i]].text === s.label;
+            marks[i] = ok ? "ok" : "no";
+            if (!ok) wrong++;
+          });
+          draw();
+          wrap.setAttribute("data-marks", JSON.stringify(p.spots.map(function (s, i) { return marks[i] || ""; })));
+          if (!wrong && !empty) return { solved: true, say: "🏷️ Solved! Every label is in the right place." };
+          var says = [];
+          if (wrong) says.push(plural(wrong, "label is", "labels are") + " in the wrong place (marked ✗): click one to take it back.");
+          if (empty) says.push(plural(empty, "spot") + " still need" + (empty === 1 ? "s" : "") + " a label.");
+          return { solved: false, say: says.join(" ") };
+        },
+        reset: function () { placed = {}; picked = null; marks = {}; keepJson(ctx.key + ":label", placed); draw(); }
+      };
+    }
+  };
+
+  /* ----------------------------------------------------------------- SORT
+     `match: sort` (any class: input / output / storage, sensor or actuator,
+     UI or UX, hardware or software). `bins: Input, Output, Storage`, then
+     target: a card a line, `keyboard -> Input`. Click a card, then a bin;
+     click a sorted card to take it back. ▶ Check marks the wrong ones and
+     says how many, never where they go. */
+  var SORT = {
+    parse: function (p, sections) {
+      if (!p.keys.bins) throw new Error("A sort puzzle needs bins: the bins' names, like bins: Input, Output, Storage.");
+      p.binNames = answersOf(p.keys.bins).filter(Boolean);
+      if (p.binNames.length < 2) throw new Error("A sort puzzle needs at least two bins.");
+      p.cards = placeLines(sections.target || []).map(function (l) {
+        var m = /^(.*?)\s*->\s*(\S.*)$/.exec(l);
+        if (!m) throw new Error("“" + l.trim() + "” is a card, then -> and its bin: keyboard -> Input");
+        var bin = m[2].trim();
+        if (p.binNames.indexOf(bin) < 0) throw new Error("“" + bin + "” isn't one of the bins (" + p.binNames.join(", ") + ").");
+        return { text: m[1].trim(), bin: bin };
+      });
+      if (p.cards.length < 3) throw new Error("A sort puzzle's target: has at least three cards.");
+    },
+    make: function (p, ctx) {
+      var order = seededShuffle(p.cards.map(function (c, i) { return i; }), String(ctx.source));
+      var where = loadJson(ctx.key + ":sort") || {}, picked = null, marks = {};
+      var wrap = el("div", "pz-sort"), tray = el("div", "pz-tray"), binsRow = el("div", "pz-sort-bins"), binEls = {};
+      p.binNames.forEach(function (b) {
+        var box = el("button", "pz-sort-bin");
+        box.type = "button";
+        box.setAttribute("data-bin", b);
+        box.appendChild(el("span", "pz-sort-bin-name", b));
+        box._cards = el("span", "pz-sort-bin-cards");
+        box.appendChild(box._cards);
+        box.addEventListener("click", function (e) {
+          if (e.target.closest(".pz-chip")) return;
+          if (picked === null) return;
+          where[picked] = b; picked = null; marks = {};
+          keepJson(ctx.key + ":sort", where); draw();
+        });
+        binEls[b] = box;
+        binsRow.appendChild(box);
+      });
+      wrap.appendChild(tray);
+      wrap.appendChild(el("p", "puzzle-cap", "Click a card, then the bin it belongs in."));
+      wrap.appendChild(binsRow);
+      function chip(i, inBin) {
+        var c = el("button", "pz-chip" + (picked === i ? " is-picked" : "") + (marks[i] === "no" ? " is-wrong" : marks[i] === "ok" ? " is-right" : ""), p.cards[i].text);
+        c.type = "button";
+        c.title = inBin ? "Click to take it back" : "Pick this card";
+        c.addEventListener("click", function () {
+          if (inBin) { delete where[i]; marks = {}; keepJson(ctx.key + ":sort", where); }
+          else picked = picked === i ? null : i;
+          draw();
+        });
+        return c;
+      }
+      function draw() {
+        tray.textContent = "";
+        Object.keys(binEls).forEach(function (b) { binEls[b]._cards.textContent = ""; });
+        order.forEach(function (i) {
+          if (where[i] && binEls[where[i]]) binEls[where[i]]._cards.appendChild(chip(i, true));
+          else tray.appendChild(chip(i, false));
+        });
+        if (!tray.children.length) tray.appendChild(el("span", "dim small", "Every card is sorted."));
+        wrap.classList.toggle("is-picking", picked !== null);
+      }
+      draw();
+      return {
+        el: wrap,
+        check: function () {
+          var left = 0, wrong = 0;
+          marks = {};
+          p.cards.forEach(function (c, i) {
+            if (!where[i]) { left++; return; }
+            marks[i] = where[i] === c.bin ? "ok" : "no";
+            if (marks[i] === "no") wrong++;
+          });
+          draw();
+          wrap.setAttribute("data-marks", JSON.stringify(p.cards.map(function (c, i) { return marks[i] || ""; })));
+          if (!left && !wrong) return { solved: true, say: "🗂️ Solved! Every card is in the right bin." };
+          var says = [];
+          if (wrong) says.push(plural(wrong, "card is", "cards are") + " in the wrong bin (marked ✗): click one to take it back.");
+          if (left) says.push(plural(left, "card") + " still to sort.");
+          return { solved: false, say: says.join(" ") };
+        },
+        reset: function () { where = {}; picked = null; marks = {}; keepJson(ctx.key + ":sort", where); draw(); }
+      };
+    }
+  };
+
+  /* ----------------------------------------------------------------- SPOT
+     `match: spot` (HCI: what's wrong with this interface; IoT security).
+     The target is a small page whose problems carry their reason —
+     `<button style="font-size:8px" data-flaw="Too small to tap.">OK</button>`
+     — drawn in a shadow root (the teacher's own markup, scripts and on…
+     attributes taken out, links that go nowhere), or a picture, `image:`
+     with target lines `x, y -> why` (`x, y, r -> why` for a bigger circle,
+     in percent). Every click is answered: a problem found lights up and its
+     reason is listed; a miss shows ✗ where it was. Solved when every one is
+     found. */
+  var SPOT = {
+    live: true,
+    parse: function (p, sections) {
+      if (p.keys.image) {
+        p.flaws = placeLines(sections.target || []).map(function (l) {
+          var m = /^(.*?)\s*->\s*(\S.*)$/.exec(l);
+          if (!m) throw new Error("“" + l.trim() + "” is where the problem is, then -> and why: 30, 45 -> No password");
+          var xy = m[1].split(",");
+          if (xy.length < 2 || xy.length > 3) throw new Error("“" + m[1].trim() + "” is across, down (and how big), in percent: 30, 45 or 30, 45, 10");
+          return { x: pct(xy[0], "a problem"), y: pct(xy[1], "a problem"), r: xy[2] ? pct(xy[2], "a problem") : 8, why: m[2].trim() };
+        });
+      } else {
+        p.html = (sections.target || []).join("\n");
+        var n = (p.html.match(/data-flaw\s*=/gi) || []).length;
+        if (!n) throw new Error("A spot puzzle's page marks each problem with data-flaw=\"why it's a problem\" (or use image: and spots).");
+        p.flawCount = n;
+      }
+      if (p.flaws && !p.flaws.length) throw new Error("A spot puzzle needs at least one problem in target:.");
+    },
+    make: function (p, ctx) {
+      var wrap = el("div", "pz-spotter"), found = loadJson(ctx.key + ":spot") || [], misses = 0, total, stage, flawEls = [];
+      var list = el("ol", "pz-found");
+      if (p.keys.image) {
+        stage = el("div", "pz-spot-pic");
+        var img = el("img", "pz-label-img");
+        img.src = p.keys.image; img.alt = "Find the problems in this picture";
+        stage.appendChild(img);
+        total = p.flaws.length;
+        stage.addEventListener("click", function (e) {
+          var box = stage.getBoundingClientRect();
+          var x = 100 * (e.clientX - box.left) / box.width, y = 100 * (e.clientY - box.top) / box.height;
+          var hit = -1;
+          p.flaws.forEach(function (f, i) { if (hit < 0 && Math.hypot(f.x - x, (f.y - y) * box.height / box.width) <= f.r) hit = i; });
+          clicked(hit, x, y);
+        });
+      } else {
+        stage = el("div", "pz-spot-page");
+        var root = stage.attachShadow ? stage.attachShadow({ mode: "open" }) : stage;
+        var holder = document.createElement("div");
+        holder.innerHTML = p.html;
+        // The teacher's markup, made inert: no scripts, no on… handlers, no javascript: links.
+        Array.prototype.forEach.call(holder.querySelectorAll("script, iframe, object, embed"), function (n) { n.remove(); });
+        Array.prototype.forEach.call(holder.querySelectorAll("*"), function (n) {
+          Array.prototype.slice.call(n.attributes).forEach(function (a) {
+            if (/^on/i.test(a.name) || (/^(href|src|action)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) n.removeAttribute(a.name);
+          });
+        });
+        var style = document.createElement("style");
+        style.textContent = ":host{display:block;color-scheme:light}input,select,textarea,button{color-scheme:light}.pz-hit{outline:3px solid #2da44e!important;outline-offset:2px}" +
+          ".pz-miss{position:absolute;color:#d33;font:700 18px/1 sans-serif;pointer-events:none;transform:translate(-50%,-50%)}";
+        root.appendChild(style);
+        root.appendChild(holder);
+        flawEls = Array.prototype.slice.call(holder.querySelectorAll("[data-flaw]"));
+        total = flawEls.length;
+        holder.addEventListener("click", function (e) {
+          e.preventDefault();
+          var t = e.target.closest ? e.target.closest("[data-flaw]") : null;
+          var box = stage.getBoundingClientRect();
+          clicked(t ? flawEls.indexOf(t) : -1, 100 * (e.clientX - box.left) / box.width, 100 * (e.clientY - box.top) / box.height);
+        });
+        holder.addEventListener("submit", function (e) { e.preventDefault(); });
+      }
+      wrap.appendChild(stage);
+      var count = el("p", "pz-spot-count");
+      wrap.appendChild(count);
+      wrap.appendChild(list);
+      function why(i) { return p.flaws ? p.flaws[i].why : flawEls[i].getAttribute("data-flaw"); }
+      function clicked(i, x, y) {
+        if (i >= 0 && found.indexOf(i) < 0) { found.push(i); keepJson(ctx.key + ":spot", found); }
+        else if (i < 0) {
+          misses++;
+          var m = el("span", "pz-miss", "✗");
+          m.style.left = x + "%"; m.style.top = y + "%";
+          (stage.shadowRoot || stage).appendChild(m);
+          setTimeout(function () { m.remove(); }, 900);
+        }
+        draw();
+        ctx.say(state(i < 0));
+      }
+      function draw() {
+        list.textContent = "";
+        found.forEach(function (i) { list.appendChild(el("li", "", why(i))); });
+        if (p.flaws) {
+          Array.prototype.forEach.call(stage.querySelectorAll(".pz-ring"), function (r) { r.remove(); });
+          found.forEach(function (i) {
+            var ring = el("span", "pz-ring");
+            ring.style.left = p.flaws[i].x + "%"; ring.style.top = p.flaws[i].y + "%";
+            ring.style.width = ring.style.height = (2 * p.flaws[i].r) + "%";
+            stage.appendChild(ring);
+          });
+        } else flawEls.forEach(function (f, i) { f.classList.toggle("pz-hit", found.indexOf(i) >= 0); });
+        count.textContent = "Found " + found.length + " of " + total + " problem" + (total === 1 ? "" : "s") + ".";
+        wrap.setAttribute("data-found", String(found.length));
+      }
+      function state(missed) {
+        if (found.length >= total) return { solved: true, say: "🔍 Solved! You found every problem." };
+        return { solved: false, say: (missed ? "Nothing wrong there. " : "") + "Found " + found.length + " of " + total + ": keep looking." };
+      }
+      draw();
+      return {
+        el: wrap, live: true,
+        check: function () { return state(false); },
+        reset: function () { found = []; misses = 0; keepJson(ctx.key + ":spot", found); draw(); },
+        _click: clicked
+      };
+    }
+  };
+
+  /* ----------------------------------------------------------------- BITS
+     `match: bits` (Basic Technologies: bits and bytes). A row of switches,
+     each with its place value over it (128 … 1), flipped by clicking; the
+     number they make is added up under them. `target: 13` (or several,
+     13, 200, 65 — a round each; a letter in quotes, "A", is its character
+     code; {1-255} with random: N draws N). `bits: 4` for fewer switches.
+     Live: a round matched moves on to the next. */
+  var BITS = {
+    live: true,
+    parse: function (p, sections, targetText) {
+      p.bitCount = p.keys.bits ? +p.keys.bits : 8;
+      if (!(p.bitCount >= 1 && p.bitCount <= 16 && p.bitCount === Math.floor(p.bitCount))) throw new Error("bits: is how many switches, from 1 to 16.");
+      if (targetText === null) throw new Error("A bits puzzle needs target: the number to make, like target: 13 (or several: 13, 200).");
+      p.bitTargets = targetText;
+      bitRounds(p);   // refuses a target that can't be made
+    },
+    make: function (p, ctx) {
+      var rounds = bitRounds(p), round = 0, on = [], wrap = el("div", "pz-bits"), max = Math.pow(2, p.bitCount) - 1;
+      var goal = el("p", "pz-bits-goal"), row = el("div", "pz-bits-row"), sum = el("p", "pz-bits-sum");
+      wrap.appendChild(goal); wrap.appendChild(row); wrap.appendChild(sum);
+      var sw = [];
+      for (var i = 0; i < p.bitCount; i++) {
+        var place = Math.pow(2, p.bitCount - 1 - i), b = el("button", "pz-bit");
+        b.type = "button";
+        b.appendChild(el("span", "pz-bit-place", String(place)));
+        b.appendChild(el("span", "pz-bit-lamp", ""));
+        b._v = el("span", "pz-bit-v", "0");
+        b.appendChild(b._v);
+        b.addEventListener("click", (function (k) { return function () { on[k] = !on[k]; draw(); after(); }; })(i));
+        sw.push(b); row.appendChild(b);
+      }
+      function value() { return sw.reduce(function (a, b, k) { return a + (on[k] ? Math.pow(2, p.bitCount - 1 - k) : 0); }, 0); }
+      function draw() {
+        var v = value(), r = rounds[round];
+        sw.forEach(function (b, k) { b.classList.toggle("is-on", !!on[k]); b._v.textContent = on[k] ? "1" : "0"; b.setAttribute("aria-pressed", on[k] ? "true" : "false"); });
+        var parts = sw.map(function (b, k) { return on[k] ? Math.pow(2, p.bitCount - 1 - k) : 0; }).filter(Boolean);
+        sum.textContent = (parts.length > 1 ? parts.join(" + ") + " = " : "") + v + (r && r.letter ? "  →  " + (v >= 32 && v < 127 ? "“" + String.fromCharCode(v) + "”" : "no letter") : "");
+        goal.textContent = r ? (rounds.length > 1 ? "Round " + (round + 1) + " of " + rounds.length + ": " : "") +
+          (r.letter ? "make the letter “" + r.letter + "” (its code is " + r.n + ")" : "make " + r.n) : "";
+        wrap.setAttribute("data-value", String(v));
+      }
+      function after() {
+        var r = rounds[round];
+        if (!r || value() !== r.n) return ctx.say({ solved: false, say: value() > r.n ? "Too big: switch something off." : "" });
+        if (round + 1 < rounds.length) {
+          ctx.say({ solved: false, say: "✓ " + r.n + "! On to the next one." });
+          setTimeout(function () { round++; on = []; draw(); }, 900);
+        } else ctx.say({ solved: true, say: "💡 Solved! " + (rounds.length > 1 ? "Every number made" : r.n + " made") + " from switches." });
+      }
+      draw();
+      return {
+        el: wrap, live: true,
+        check: function () { var r = rounds[round]; return value() === r.n && round === rounds.length - 1 ? { solved: true, say: "💡 Solved!" } : { solved: false, say: "Your switches make " + value() + "; " + (r.letter ? "“" + r.letter + "” is " : "the target is ") + r.n + "." }; },
+        reset: function () { rounds = bitRounds(p); round = 0; on = []; draw(); ctx.say({ solved: false, say: "" }); },
+        _max: max
+      };
+    }
+  };
+  function bitRounds(p) {
+    var text = p.random ? Array.apply(null, Array(p.random)).map(function () { return p.bitTargets; }).join(", ") : p.bitTargets;
+    var max = Math.pow(2, p.bitCount) - 1;
+    return answersOf(drawRandom(text)).filter(function (t) { return t !== ""; }).map(function (t) {
+      var n, letter = null;
+      if (/^-?\d+$/.test(t)) n = +t;
+      else if (t.length === 1) { letter = t; n = t.charCodeAt(0); }
+      else throw new Error("“" + t + "” in target: is a number, or one letter in quotes.");
+      if (n < 0 || n > max) throw new Error(n + " can't be made with " + p.bitCount + " switches: they make 0 to " + max + ".");
+      return { n: n, letter: letter };
+    });
+  }
+
+  /* ----------------------------------------------------------------- HOME
+     `match: home` (IoT: sensors, actuators, if-this-then-that). A day in a
+     smart home: target: an event a line, `7:00 motion = yes -> lights on`
+     (`-> nothing` when nothing should happen); `actions:` adds actions
+     that are never right, `rules: 3` caps how many rules. Students build
+     rules — WHEN [sensor] [is / is above / is below] [value] THEN [action]
+     — and ▶ Check plays the day: each event, the rules it set off, ✓ or ✗,
+     the house's devices switching on and off. */
+  var HOME = {
+    parse: function (p, sections) {
+      p.events = placeLines(sections.target || []).map(function (l) {
+        var m = /^\s*(\d{1,2}:\d\d)\s+(.+?)\s*=\s*(.+?)\s*->\s*(\S.*)$/.exec(l);
+        if (!m) throw new Error("“" + l.trim() + "” is a time, a sensor = its reading, then -> and what should happen: 7:00 motion = yes -> lights on");
+        var act = m[4].trim();
+        return { time: m[1], sensor: m[2].trim(), reading: valueOf(m[3].trim()), action: /^nothing$/i.test(act) ? null : act };
+      });
+      if (p.events.length < 2) throw new Error("A home puzzle's target: has at least two events.");
+      p.sensors = [];
+      p.actions = [];
+      p.events.forEach(function (e) {
+        if (p.sensors.indexOf(e.sensor) < 0) p.sensors.push(e.sensor);
+        if (e.action && p.actions.indexOf(e.action) < 0) p.actions.push(e.action);
+      });
+      if (p.keys.actions) answersOf(p.keys.actions).forEach(function (a) { if (a && p.actions.indexOf(a) < 0) p.actions.push(a); });
+      p.maxRules = p.keys.rules ? +p.keys.rules : 0;
+      if (p.keys.rules && !(p.maxRules >= 1 && p.maxRules <= 10)) throw new Error("rules: is how many rules are allowed, from 1 to 10.");
+    },
+    make: function (p, ctx) {
+      var rules = loadJson(ctx.key + ":home") || [{ sensor: "", test: "is", value: "", action: "" }];
+      var wrap = el("div", "pz-home"), ruleBox = el("div", "pz-rules"), add = el("button", "btn pz-rule-add", "+ Add a rule");
+      add.type = "button";
+      var house = el("div", "pz-house-devices"), day = el("table", "puzzle-table pz-day");
+      wrap.appendChild(ruleBox); wrap.appendChild(add);
+      wrap.appendChild(el("p", "puzzle-cap", "The house"));
+      wrap.appendChild(house);
+      wrap.appendChild(el("p", "puzzle-cap", "The day"));
+      wrap.appendChild(day);
+      var devices = [];
+      p.actions.forEach(function (a) { var d = deviceOf(a); if (devices.indexOf(d) < 0) devices.push(d); });
+      var devEls = {};
+      devices.forEach(function (d) { var x = el("span", "pz-device", d); devEls[d] = x; house.appendChild(x); });
+      function save() { keepJson(ctx.key + ":home", rules); }
+      function select(opts, val, onChange, ph) {
+        var s = el("select", "pz-select");
+        if (ph) { var o0 = el("option", "", ph); o0.value = ""; s.appendChild(o0); }
+        opts.forEach(function (o) { var x = el("option", "", o); x.value = o; s.appendChild(x); });
+        s.value = val;
+        s.addEventListener("change", function () { onChange(s.value); save(); });
+        return s;
+      }
+      function drawRules() {
+        ruleBox.textContent = "";
+        rules.forEach(function (r, i) {
+          var row = el("div", "pz-rule");
+          row.appendChild(el("span", "pz-rule-n", "When"));
+          row.appendChild(select(p.sensors, r.sensor, function (v) { r.sensor = v; }, "sensor…"));
+          row.appendChild(select(["is", "is above", "is below"], r.test, function (v) { r.test = v; }));
+          var inp = el("input", "pz-rule-value");
+          inp.value = r.value; inp.placeholder = "value"; inp.setAttribute("aria-label", "value");
+          inp.addEventListener("input", function () { r.value = inp.value; save(); });
+          row.appendChild(inp);
+          row.appendChild(el("span", "pz-rule-n", "then"));
+          row.appendChild(select(p.actions, r.action, function (v) { r.action = v; }, "action…"));
+          var x = el("button", "btn puzzle-order-btn", "✕");
+          x.type = "button"; x.title = "Remove this rule"; x.setAttribute("aria-label", "Remove this rule");
+          x.addEventListener("click", function () { rules.splice(i, 1); if (!rules.length) rules.push({ sensor: "", test: "is", value: "", action: "" }); save(); drawRules(); });
+          row.appendChild(x);
+          ruleBox.appendChild(row);
+        });
+        add.hidden = !!(p.maxRules && rules.length >= p.maxRules);
+      }
+      add.addEventListener("click", function () { rules.push({ sensor: "", test: "is", value: "", action: "" }); save(); drawRules(); });
+      function drawDay(res) {
+        day.textContent = "";
+        var head = el("tr");
+        ["Time", "What happened", "Your house did", ""].forEach(function (h) { head.appendChild(el("th", "", h)); });
+        day.appendChild(head);
+        p.events.forEach(function (e, i) {
+          var tr = el("tr", res && res[i] ? (res[i].ok ? "is-ok" : "is-no") : "");
+          tr.appendChild(el("td", "", e.time));
+          tr.appendChild(el("td", "", e.sensor + " = " + e.reading));
+          tr.appendChild(el("td", "", res && res[i] ? (res[i].fired.join(", ") || "nothing") : ""));
+          tr.appendChild(el("td", "", res && res[i] ? (res[i].ok ? "✓" : "✗") : ""));
+          day.appendChild(tr);
+        });
+      }
+      drawRules(); drawDay(null);
+      return {
+        el: wrap,
+        check: function () {
+          var v = judgeHome(p, rules);
+          drawDay(v.rows);
+          // The house as the day ends: each device on or off by the last action that touched it.
+          devices.forEach(function (d) { devEls[d].classList.remove("is-on"); });
+          (v.rows || []).forEach(function (r) { r.fired.forEach(function (a) { var d = deviceOf(a); if (devEls[d]) devEls[d].classList.toggle("is-on", !/\boff$|\bclose[sd]?$|\block(ed)?$/i.test(a)); }); });
+          wrap.setAttribute("data-marks", JSON.stringify((v.rows || []).map(function (r) { return r.ok ? "ok" : "no"; })));
+          return v;
+        },
+        reset: function () { rules = [{ sensor: "", test: "is", value: "", action: "" }]; save(); drawRules(); drawDay(null); },
+        _rules: function (r) { rules = r; save(); drawRules(); }
+      };
+    }
+  };
+  // "lights on" -> "lights": the device an action is about, for the house's picture.
+  function deviceOf(action) { return String(action).replace(/\s+(on|off|open|opens|close|closed|closes|lock|locked|unlock|unlocked|up|down|start|starts|stop|stops)$/i, "").trim() || action; }
+  function ruleFires(r, e) {
+    if (r.sensor !== e.sensor) return false;
+    var v = String(r.value).trim(), num = /^-?\d+(\.\d+)?$/.test(v) && typeof e.reading === "number";
+    if (r.test === "is above") return num && e.reading > +v;
+    if (r.test === "is below") return num && e.reading < +v;
+    return num ? e.reading === +v : String(e.reading).toLowerCase() === v.toLowerCase();
+  }
+  function judgeHome(p, rules) {
+    var no = function (say) { return { solved: false, say: say, rows: null }; };
+    var made = rules.filter(function (r) { return r.sensor || r.action || String(r.value).trim(); });
+    if (!made.length) return no("Make a rule: pick a sensor, a test and a value, then what the house should do.");
+    for (var i = 0; i < rules.length; i++) {
+      var r = rules[i];
+      if (!(r.sensor || r.action || String(r.value).trim())) continue;
+      if (!r.sensor || !r.action || !String(r.value).trim()) return no("Rule " + (i + 1) + " isn't finished: it needs a sensor, a value and an action.");
+      if (r.test !== "is" && !/^-?\d+(\.\d+)?$/.test(String(r.value).trim())) return no("Rule " + (i + 1) + ": “" + r.test + "” compares numbers, and “" + r.value + "” isn't one.");
+    }
+    if (p.maxRules && made.length > p.maxRules) return no("This house allows " + plural(p.maxRules, "rule") + ", and you made " + made.length + ".");
+    var rows = p.events.map(function (e) {
+      var fired = [];
+      made.forEach(function (r) { if (ruleFires(r, e) && fired.indexOf(r.action) < 0) fired.push(r.action); });
+      var want = e.action ? [e.action] : [];
+      return { fired: fired, ok: fired.length === want.length && fired.every(function (a) { return want.indexOf(a) >= 0; }) };
+    });
+    var bad = rows.findIndex(function (x) { return !x.ok; });
+    if (bad < 0) return { solved: true, rows: rows, say: "🏠 Solved! The house did the right thing all day." };
+    var e = p.events[bad], f = rows[bad].fired, at = "At " + e.time + ", " + e.sensor + " was " + e.reading + ": ", say;
+    if (!e.action) say = at + "your rules made the house do " + f.join(", ") + ". Nothing should happen then. Is a number or a test (is above / is below) off?";
+    else if (!f.length) say = at + "nothing happened. The house should do " + e.action + ".";
+    else say = at + "your rules made the house do " + f.join(", ") + ". It should do " + e.action + " only.";
+    var right = rows.filter(function (x) { return x.ok; }).length;
+    return { solved: false, rows: rows, say: say + " (" + right + " of " + rows.length + " right.)" };
+  }
+
+  var CLICKS = { label: LABEL, sort: SORT, spot: SPOT, bits: BITS, home: HOME };
+  function parseClick(p, sections, targetText, groups) {
+    if (groups.length) throw new Error("A " + p.match + " puzzle has no board.");
+    if (p.inputs || p.define || p.maxLines || p.fields || p.watch || p.given.length || p.solution || p.start.length)
+      throw new Error("A " + p.match + " puzzle is clicked, not programmed: its lines are " + ({ label: "image: or text:, target: and extra:", sort: "bins: and target:", spot: "image: or a page, under target:", bits: "bits: and target:", home: "target:, actions: and rules:" })[p.match] + ".");
+    if (p.random && p.match !== "bits") throw new Error("random: is for a bits puzzle here.");
+    if (sections.extra && p.match !== "label") throw new Error("extra: is for a label puzzle or an order puzzle.");
+    CLICKS[p.match].parse(p, sections, targetText);
+    return p;
   }
 
   /* =====================================================================
@@ -2753,7 +3337,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
   /* One board's rows -> the board, or throws saying what's wrong with it. */
   function board(rows, n, many) {
-    var b = { grid: rows, robot: null, gems: [], lamps: [], doors: [], flag: null, maybe: [] }, at = many ? "Board " + n + " " : "The board ";
+    var b = { grid: rows, robot: null, gems: [], lamps: [], doors: [], flag: null, maybe: [], keys: [], locks: [], switches: [], gates: [], coins: [] }, at = many ? "Board " + n + " " : "The board ";
     var cols = rows[0].length;
     rows.forEach(function (row, r) {
       if (row.length !== cols) throw new Error((many ? "Board " + n + ", row " : "Row ") + (r + 1) + " has " + row.length + " squares, not " + cols + ".");
@@ -2765,12 +3349,19 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         else if (k === "D") b.doors.push([r, c]);
         else if (k === "F") { if (b.flag) throw new Error(at + "has two flags."); b.flag = [r, c]; }
         else if (k === "?") b.maybe.push([r, c]);   // a gem or floor: drawn every Run (random boards)
-        else if (k !== "#" && k !== ".") throw new Error("“" + cell + "” isn't a square: use R, G, L (a lamp), D (a door), F (the flag), ? (maybe a gem), # or .");
+        else if (k === "K") b.keys.push([r, c]);
+        else if (k === "X") b.locks.push([r, c]);
+        else if (k === "S") b.switches.push([r, c]);
+        else if (k === "=") b.gates.push([r, c]);
+        else if (k === "C") b.coins.push([r, c]);
+        else if (k !== "#" && k !== ".") throw new Error("“" + cell + "” isn't a square: use R, G, L (a lamp), D (a door), F (the flag), K (a key), X (a locked door), S (a switch), = (a gate), C (a coin), ? (maybe a gem), # or .");
         row[c] = k;
       });
     });
     if (!b.robot) throw new Error(at + "has no robot (R).");
-    if (!b.gems.length && !b.lamps.length && !b.flag && !b.maybe.length) throw new Error(at + "has nothing to do: add a gem (G), a lamp (L) or the flag (F).");
+    if (!b.gems.length && !b.lamps.length && !b.flag && !b.maybe.length && !b.coins.length) throw new Error(at + "has nothing to do: add a gem (G), a coin (C), a lamp (L) or the flag (F).");
+    if (b.gates.length && !b.switches.length) throw new Error(at + "has a gate (=) and no switch (S) to open it.");
+    if (b.locks.length > b.keys.length) throw new Error(at + "has " + b.locks.length + " locked door(s) (X) and " + b.keys.length + " key(s) (K): each locked door takes a key.");
     b.rows = rows.length;
     b.cols = cols;
     return b;
@@ -2805,7 +3396,10 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         return;
       }
       // The newer kinds' lines: word:, size:, bucket:, count:, bins:, foods: — and given: (any number).
-      if (p.match && (m = /^\s*(word|size|bucket|count|bins|foods):\s*(.*)$/i.exec(line))) { p.keys[m[1].toLowerCase()] = m[2].trim(); return; }
+      if (p.match && (m = /^\s*(word|size|bucket|count|bins|foods|image|text|bits|rules|actions):\s*(.*)$/i.exec(line))) { p.keys[m[1].toLowerCase()] = m[2].trim(); return; }
+      /* cards: yes — a robot puzzle built from arrow cards, no typing (the
+         non-programming classes): run on the JavaScript robot, no Python to load. */
+      if (!p.match && /^\s*cards:\s*yes\s*$/i.test(line)) { p.cards = true; return; }
       if (p.match && (m = /^\s*given:\s*([A-Za-z_]\w*)\s*=\s*(.+)$/i.exec(line))) {
         var gt = m[2].trim();
         var isList = /^\[|,|\}\*\d/.test(gt);
@@ -2840,6 +3434,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       if (p.match && (m = /^\s*start:\s*(.*)$/i.exec(line))) { p.trainStart = carsOf(m[1]); return; }
       if ((m = /^\s*ask:\s?(.*)$/i.exec(line))) { p.ask = m[1].trim(); return; }
       if ((m = /^\s*max\s+lines:\s*(\d+)\s*$/i.exec(line))) { p.maxLines = +m[1]; return; }
+      // coins: 3 — a robot needs at least that many coins (every coin, without it).
+      if (!p.match && (m = /^\s*coins:\s*(\d+)\s*$/i.exec(line))) { p.coinsGoal = +m[1]; return; }
       /* define: stair — a function the program has to make and use: the
          robot's new move (functions lessons; Dec 2026, the teacher). */
       if ((m = /^\s*define:\s*(.*)$/i.exec(line))) {
@@ -2878,12 +3474,17 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (rows.length) groups.push(rows);
     p.solution = sections.solution ? sections.solution.join("\n").replace(/\s+$/, "") : null;
     if (sections.solution && !p.solution) throw new Error("solution: is the teacher's program that gets it right, under solution: alone on a line.");
+    if (p.cards) {
+      if (p.ask !== null || p.lang === "js" || p.define || p.says !== undefined || p.inputs || p.start.length || p.only)
+        throw new Error("cards: yes builds the program from arrow cards: no ask:, lang:, define:, says:, input:, commands: or code: lines.");
+      p.lang = "js";   // cards run on the JavaScript robot: nothing for a Chromebook to load
+    }
     if ((p.match || p.chart) && p.define && p.match !== "kitchen") throw new Error("define: is for a robot puzzle: the robot's new move.");
     if ((p.match || p.chart) && p.says !== undefined) throw new Error("says: is for a robot puzzle: what the robot has to say.");
     if (!p.match && p.inputs && (p.chart || p.ask !== null || p.lang === "js"))
       throw new Error("input: answers a Python program's input() — in a robot puzzle driven by commands, an output puzzle or an order puzzle.");
     if (p.match === "launch" && (p.random || p.solution)) throw new Error("A launch puzzle's target stays put: a different one every Run would need a formula, not trying numbers.");
-    if (p.random && (p.chart || p.ask !== null || (p.match && !PLUGS[p.match] && p.match !== "conveyor")))
+    if (p.random && (p.chart || p.ask !== null || (p.match && !PLUGS[p.match] && !CLICKS[p.match] && p.match !== "conveyor")))
       throw new Error("random: is for a robot, a conveyor, a scale, letters, a street, a stream, a tank or a kitchen.");
     if (p.solution && !(p.match === "conveyor" || PLUGS[p.match])) throw new Error("solution: is for a puzzle whose cases change (random:): a conveyor, a scale, letters, a street or a stream.");
     if (p.match === "launch") {
@@ -2905,6 +3506,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       return p;
     }
     if (p.trainStart) throw new Error("start: is for a train puzzle (match: train).");
+    if (CLICKS[p.match]) return parseClick(p, sections, targetText, groups);
     if (PLUGS[p.match]) return parsePlug(p, sections, targetText, groups);
     if (p.given.length) throw new Error("given: is for a street or a stream.");
     Object.keys(p.keys).forEach(function (k) {
@@ -2972,6 +3574,15 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         p.target = parseGrid(sections.target);
         return p;
       }
+      if (p.match === "steps") {
+        if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
+        if (p.indent || p.inputs || p.start.length) throw new Error("A steps puzzle is steps in order: no indent:, input: or code: lines.");
+        p.target = orderLines(sections.target).map(function (t) { return { text: t.text, indent: 0 }; });
+        p.extra = orderLines(sections.extra || []).map(function (t) { return { text: t.text, indent: 0 }; });
+        if (p.target.length < 3) throw new Error("A steps puzzle's target: is at least three steps, one a line.");
+        p.steps = true;
+        return p;
+      }
       if (p.match === "order") {
         if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
         p.target = orderLines(sections.target);
@@ -2979,7 +3590,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         if (p.target.length < 2) throw new Error("An order puzzle's target: is the program, at least two lines.");
         return p;
       }
-      if (sections.extra) throw new Error("extra: is for an order puzzle (match: order).");
+      if (sections.extra) throw new Error("extra: is for an order, steps or label puzzle.");
       if (p.match === "cases") {
         if (sections.setup) throw new Error("setup: is for a SQL puzzle.");
         if (p.inputs) throw new Error("A cases puzzle gives each row its own answers (input 95 -> prints …), not an input: line.");
@@ -3033,7 +3644,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       if (p.boards.length > 1) throw new Error("A puzzle with ask: has one board.");
       if (p.boards[0].maybe.length) throw new Error("A puzzle with ask: has its gem where it is: ? squares are for a robot the program drives.");
       if (p.boards[0].gems.length !== 1) throw new Error("A puzzle with ask: has one gem.");
-      if (p.boards[0].lamps.length || p.boards[0].doors.length || p.boards[0].flag) throw new Error("A puzzle with ask: has a gem to reach, not lamps, doors or a flag: those need robot commands.");
+      if (p.boards[0].lamps.length || p.boards[0].doors.length || p.boards[0].flag || p.boards[0].keys.length || p.boards[0].locks.length || p.boards[0].gates.length || p.boards[0].coins.length) throw new Error("A puzzle with ask: has a gem to reach, not lamps, doors or a flag: those need robot commands.");
       if (p.only || p.maxLines || p.define || p.says !== undefined) throw new Error("A puzzle with ask: is steered by its answers: commands:, max lines: and define: are for a robot the program drives.");
       if (p.lang === "js") throw new Error("A puzzle with ask: is a Python one: input() answers it.");
     }
@@ -3109,6 +3720,26 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     return { made: made, used: calls - declared > 0 };
   }
 
+  /* Coins: every coin on the board, or with `coins: N` at least N. What's
+     missing, said for the end-of-run sentence; "" when there's enough. */
+  function coinsMissing(p, b, t) {
+    if (!b.coins.length) return "";
+    var got = t ? (t.coins || 0) : 0, left = t ? (t.coinsLeft === undefined ? b.coins.length : t.coinsLeft) : b.coins.length;
+    if (p.coinsGoal) return got >= p.coinsGoal ? "" : got + " coin" + (got === 1 ? "" : "s") + " of the " + p.coinsGoal + " it needs";
+    return left > 0 ? left + " coin" + (left === 1 ? "" : "s") + " still to get" : "";
+  }
+  /* Why the robot got stuck, when it walked into something it could have
+     dealt with: the first such bump in the run, in a student's words. */
+  function bumpTip(t, lang) {
+    var js = lang === "js", cards = lang === "cards", b = (t && t.events || []).filter(function (e) { return e.bump === "locked" || e.bump === "nokey" || e.bump === "gate"; })[0];
+    if (!b) return "";
+    if (cards && b.bump === "locked") return " The robot ran into a locked door 🔒: it needs a key first (the 🔑 card, standing on one), then a 🚪 card pointing at the door.";
+    if (cards && b.bump === "nokey") return " The 🔑 card picks up a key only where there is one.";
+    if (b.bump === "locked") return " The robot ran into a locked door 🔒: it needs a key first (robot." + (js ? "pickUp" : "pick_up") + "() on a 🔑), then robot.open( ) it.";
+    if (b.bump === "nokey") return " robot." + (js ? "pickUp" : "pick_up") + "() picks up a key only where there is one 🔑.";
+    return " A gate 🚧 is shut: stepping on the switch 🔘 opens it.";
+  }
+
   /* COMMANDS: what a finished run means. `runs`, one per board, are what
      snippets.js drive resolved: {error, trace: {events, left, dark, end}}.
      Done is every gem got, every lamp (L) on, and — with a flag (F) on the
@@ -3125,8 +3756,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     var n = codeLines(p.lang === "js" ? scriptsOf(code).join("\n") : code);
     if (p.maxLines && n > p.maxLines) {
       solved = false;
-      says.push("Your program is " + n + " lines, and this puzzle allows " + p.maxLines +
-        ". A loop can do the same line again and again.");
+      says.push(p.cards ? "Your program is " + n + " cards, and this puzzle allows " + p.maxLines + "." :
+        "Your program is " + n + " lines, and this puzzle allows " + p.maxLines + ". A loop can do the same line again and again.");
     }
     runs.forEach(function (run, i) {
       var on = many ? "Board " + (i + 1) + ": " : "";
@@ -3134,13 +3765,15 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       var dark = t ? (t.dark || 0) : b.lamps.length, offFlag = b.flag && !(t && t.end && t.end[0] === b.flag[0] && t.end[1] === b.flag[1]);
       if (run && run.noScript) { solved = false; says.push(on + "nothing ran: a page runs only the JavaScript inside <script> and </script>."); }
       else if (run && run.error) { solved = false; says.push(on + "your program stopped with an error, so the robot stopped too. Fix the line it names."); }
-      else if (!t || !t.events.length) { solved = false; says.push(on + "the robot didn't move. Tell it where to go, like robot.right()."); }
+      else if (!t || !t.events.length) { solved = false; says.push(on + (p.cards ? "the robot didn't move: click arrow cards to give it steps." : "the robot didn't move. Tell it where to go, like robot.right().")); }
       else {
         var todo = [];
         if (left > 0) todo.push(left + " gem" + (left === 1 ? "" : "s") + " still to get");
         if (dark > 0) todo.push(dark + " lamp" + (dark === 1 ? "" : "s") + " still off (stand on it: robot." + (p.lang === "js" ? "lightOn" : "light_on") + "())");
         if (offFlag) todo.push("the robot not on the flag 🏁");
-        if (todo.length) { solved = false; says.push(on + "the program ended with " + todo.join(", and ") + "."); }
+        var coinsShort = coinsMissing(p, b, t);
+        if (coinsShort) todo.push(coinsShort);
+        if (todo.length) { solved = false; says.push(on + "the program ended with " + todo.join(", and ") + "." + bumpTip(t, p.cards ? "cards" : p.lang)); }
         else if (p.says !== undefined) {
           var said = t.events.filter(function (e) { return e.say !== undefined; }).map(function (e) { return e.say; });
           if (said.indexOf(p.says) < 0) {
@@ -3154,19 +3787,20 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     var cleared = function (r, i) {
       var b = p.boards[i], t = r && r.trace;
       if (p.says !== undefined && !(t && t.events.some(function (e) { return e.say === p.says; }))) return false;
-      return r && !r.error && t && t.events.length && t.left === 0 && !(t.dark || 0)
+      return r && !r.error && t && t.events.length && t.left === 0 && !(t.dark || 0) && !coinsMissing(p, b, t)
         && (!b.flag || (t.end && t.end[0] === b.flag[0] && t.end[1] === b.flag[1]));
     };
     // One board: no "Board 1: " in front, so the sentence starts with a capital.
     says = says.map(function (t) { return t.charAt(0).toUpperCase() + t.slice(1); });
     if (solved) {
-      var all = p.boards.reduce(function (a, b) { return { g: a.g + b.gems.length, l: a.l + b.lamps.length, f: a.f || !!b.flag }; }, { g: 0, l: 0, f: false });
+      var all = p.boards.reduce(function (a, b) { return { g: a.g + b.gems.length, l: a.l + b.lamps.length, f: a.f || !!b.flag, c: a.c + b.coins.length }; }, { g: 0, l: 0, f: false, c: 0 });
       var done = [];
       if (all.g) done.push("got every gem");
+      if (all.c) done.push(p.coinsGoal ? "collected " + p.coinsGoal + " coin" + (p.coinsGoal === 1 ? "" : "s") : "collected every coin");
       if (all.l) done.push("switched on every lamp");
       if (all.f) done.push("finished on the flag");
       if (p.says !== undefined) done.push("said “" + p.says + "”");
-      var icon = all.g ? "💎" : all.l ? "💡" : "🏁";
+      var icon = all.g ? "💎" : all.c ? "🪙" : all.l ? "💡" : "🏁";
       // Joined as a list ("a, b and c") — never by rewriting the text, which can hold a comma itself (says: Right 2, down 3).
       var list = done.length > 1 ? done.slice(0, -1).join(", ") + " and " + done[done.length - 1] : done[0];
       says = [icon + " Solved! " + (many ? "The same program " : "The robot ") + list + (many ? " on every board." : ".")];
@@ -3294,7 +3928,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
   /* One board on the page: its squares, its gems, its robot. */
   function drawBoard(b, label) {
-    var view = { el: el("div", "puzzle-board"), gems: {}, lamps: {}, doors: {}, b: b };
+    var view = { el: el("div", "puzzle-board"), gems: {}, lamps: {}, doors: {}, keys: {}, coins: {}, gates: [], switches: [], b: b };
     view.el.style.setProperty("--puzzle-cols", b.cols);
     view.el.style.setProperty("--puzzle-rows", b.rows);
     if (label) view.el.setAttribute("aria-label", label);
@@ -3307,6 +3941,11 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         else if (k === "D") { cell.appendChild(el("span", "puzzle-door", "🚪")); cell.title = "a door: open it from the square beside it"; view.doors[r + "," + c] = cell; }
         else if (k === "F") { cell.appendChild(el("span", "puzzle-flag", "🏁")); cell.title = "the flag: finish here"; }
         else if (k === "?") { cell.appendChild(el("span", "puzzle-maybe", "❔")); cell.title = "a gem, or nothing: it changes every Run"; }
+        else if (k === "K") { var ky = el("span", "puzzle-key", "🔑"); view.keys[r + "," + c] = ky; cell.appendChild(ky); cell.title = "a key: stand on it and pick it up"; }
+        else if (k === "X") { cell.classList.add("is-door", "is-locked"); cell.appendChild(el("span", "puzzle-door", "🔒")); cell.title = "a locked door: open it with a key"; view.doors[r + "," + c] = cell; }
+        else if (k === "S") { cell.appendChild(el("span", "puzzle-switch", "🔘")); cell.title = "a switch: step on it to open the gates"; view.switches.push(cell); }
+        else if (k === "=") { cell.classList.add("is-gate"); cell.appendChild(el("span", "puzzle-gate", "🚧")); cell.title = "a gate: a switch opens it"; view.gates.push(cell); }
+        else if (k === "C") { var cn = el("span", "puzzle-coin", "🪙"); view.coins[r + "," + c] = cn; cell.appendChild(cn); }
         view.el.appendChild(cell);
       });
     });
@@ -3337,6 +3976,9 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       Object.keys(view.gems).forEach(function (k) { view.gems[k].classList.remove("is-got"); });
       Object.keys(view.lamps).forEach(function (k) { view.lamps[k].classList.remove("is-on"); });
       Object.keys(view.doors).forEach(function (k) { view.doors[k].classList.remove("is-open"); });
+      Object.keys(view.keys).forEach(function (k) { view.keys[k].classList.remove("is-got"); });
+      Object.keys(view.coins).forEach(function (k) { view.coins[k].classList.remove("is-got"); });
+      view.gates.concat(view.switches).forEach(function (x) { x.classList.remove("is-open", "is-pressed"); });
       view.bubble.hidden = true;
     };
     view.reset();
@@ -3534,7 +4176,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     }
     // An order puzzle: the lines to use, and the program being built.
     var orderEl = null, orderState = null;
-    if (matchKind === "order") {
+    if (matchKind === "order" || matchKind === "steps") {
       var all = p.target.map(function (t, i) { return { id: "t" + i, text: t.text, indent: t.indent, extra: false }; })
         .concat(p.extra.map(function (t, i) { return { id: "x" + i, text: t.text, indent: t.indent, extra: true }; }));
       var byId = {};
@@ -3546,10 +4188,10 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         if (keptOrder && keptOrder.pool && keptOrder.built &&
             keptOrder.pool.concat(keptOrder.built.map(function (b) { return b.id; })).sort().join() === start0.slice().sort().join()) orderState = keptOrder;
       } catch (e) { /* a fresh start */ }
-      orderEl = el("div", "puzzle-order");
+      orderEl = el("div", "puzzle-order" + (p.steps ? " is-steps" : ""));
       var poolCol = el("div", "puzzle-order-col"), builtCol = el("div", "puzzle-order-col");
-      poolCol.appendChild(el("div", "puzzle-order-head", "Lines to use"));
-      builtCol.appendChild(el("div", "puzzle-order-head", "Your program"));
+      poolCol.appendChild(el("div", "puzzle-order-head", p.steps ? "Steps to use" : "Lines to use"));
+      builtCol.appendChild(el("div", "puzzle-order-head", p.steps ? "Your order" : "Your program"));
       var poolList = el("div", "puzzle-order-list"), builtList = el("div", "puzzle-order-list puzzle-order-built");
       poolCol.appendChild(poolList); builtCol.appendChild(builtList);
       orderEl.appendChild(poolCol); orderEl.appendChild(builtCol);
@@ -3564,7 +4206,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         orderState.pool.forEach(function (id, n) {
           var x = byId[id], line = el("button", "puzzle-order-line", p.indent ? x.text : new Array(x.indent + 1).join("    ") + x.text);
           line.type = "button";
-          line.title = "Add this line to your program";
+          line.title = p.steps ? "Add this step" : "Add this line to your program";
           line.addEventListener("click", function () {
             orderState.pool.splice(n, 1);
             orderState.built.push({ id: id, indent: p.indent ? 0 : x.indent });
@@ -3572,10 +4214,10 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
           });
           poolList.appendChild(line);
         });
-        if (!orderState.pool.length) poolList.appendChild(el("p", "dim small", "Every line is used."));
+        if (!orderState.pool.length) poolList.appendChild(el("p", "dim small", p.steps ? "Every step is used." : "Every line is used."));
         orderState.built.forEach(function (b, n) {
           var x = byId[b.id], row = el("div", "puzzle-order-row");
-          var code = el("code", "puzzle-order-code", x.text);
+          var code = el(p.steps ? "span" : "code", "puzzle-order-code", x.text);
           code.style.paddingLeft = (b.indent * 1.6) + "em";
           row.appendChild(el("span", "puzzle-out-n", String(n + 1)));
           row.appendChild(code);
@@ -3590,7 +4232,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
           row.appendChild(tools);
           builtList.appendChild(row);
         });
-        if (!orderState.built.length) builtList.appendChild(el("p", "dim small", "Click a line in “Lines to use” to start."));
+        if (!orderState.built.length) builtList.appendChild(el("p", "dim small", p.steps ? "Click a step in “Steps to use” to start." : "Click a line in “Lines to use” to start."));
       };
       drawOrder();
       orderEl._built = function () { return orderState.built.map(function (b) { var x = byId[b.id]; return { text: x.text, indent: b.indent, extra: x.extra }; }); };
@@ -3695,6 +4337,12 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       boardsEl.appendChild(plugView.el);
       if (p.random) wrap.setAttribute("data-random", String(p.random));
     }
+    // A click kind (label, sort, spot, bits, home): drawn and checked by its own code, nothing run.
+    var click = CLICKS[matchKind] || null, clickView = null;
+    if (click) {
+      clickView = click.make(p, { key: key, source: source, say: function (v) { if (v.say || v.solved) verdictSay(v); else { said.textContent = ""; said.className = "puzzle-say"; } } });
+      boardsEl.appendChild(clickView.el);
+    }
     if (p.templates) {
       wrap.setAttribute("data-random", String(p.random || 1));
       boardsEl.appendChild(el("p", "puzzle-cap puzzle-random-note", "❔ The boards change every Run: one program has to solve them all."));
@@ -3702,7 +4350,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
     // The program and its run.
     var side = el("div", "puzzle-side");
-    if (robotKind && p.maxLines) side.appendChild(el("p", "puzzle-limit", "At most " + p.maxLines + " line" + (p.maxLines === 1 ? "" : "s") + " of code."));
+    if (robotKind && p.maxLines) side.appendChild(el("p", "puzzle-limit", "At most " + p.maxLines + (p.cards ? " card" + (p.maxLines === 1 ? "" : "s") + "." : " line" + (p.maxLines === 1 ? "" : "s") + " of code.")));
     // define: — the new move it wants, said before they start, not only after a run.
     if (robotKind && p.define) side.appendChild(el("p", "puzzle-limit", "Teach the robot a new move: " + p.define.map(function (n) {
       return p.lang === "js" ? "function " + n + "()" : "def " + n + "():";
@@ -3720,6 +4368,56 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     function fit() { area.rows = Math.max(3, Math.min(14, area.value.split("\n").length + 1)); }
     fit();
     area.addEventListener("input", function () { keep(key, area.value); fit(); });
+    /* ARROW CARDS (`cards: yes`; Dec 2026, for the classes that don't
+       program): the program is a row of cards — ⬆ ⬇ ⬅ ➡, and 🔑 💡 🚪
+       when the board has keys, lamps or doors — clicked in, clicked out.
+       The box behind them holds the same program as JavaScript for the
+       JS robot, so running and judging are a lang: js puzzle's. */
+    var cardsEl = null;
+    if (robotKind && p.cards) {
+      var CARD = { up: ["⬆", "robot.up();", "Up"], down: ["⬇", "robot.down();", "Down"], left: ["⬅", "robot.left();", "Left"], right: ["➡", "robot.right();", "Right"],
+                   pick: ["🔑", "robot.pickUp();", "Pick up the key"], light: ["💡", "robot.lightOn();", "Switch on the lamp"],
+                   oup: ["🚪⬆", "robot.open(\"up\");", "Open the door above"], odown: ["🚪⬇", "robot.open(\"down\");", "Open the door below"],
+                   oleft: ["🚪⬅", "robot.open(\"left\");", "Open the door to the left"], oright: ["🚪➡", "robot.open(\"right\");", "Open the door to the right"] };
+      var hasAny = function (f) { return p.boards.concat(p.templates || []).some(f); };
+      var palette = ["up", "down", "left", "right"];
+      if (hasAny(function (b) { return b.keys.length; })) palette.push("pick");
+      if (hasAny(function (b) { return b.lamps.length; })) palette.push("light");
+      if (hasAny(function (b) { return b.doors.length || b.locks.length; })) palette.push("oup", "odown", "oleft", "oright");
+      var deck = [];
+      try { deck = (JSON.parse(load(key + ":cards") || "[]") || []).filter(function (c) { return CARD[c]; }); } catch (e) { deck = []; }
+      cardsEl = el("div", "pz-cards");
+      var pal = el("div", "pz-card-palette"), prog = el("div", "pz-card-program");
+      cardsEl.appendChild(el("div", "puzzle-order-head", "Cards: click one to add it"));
+      cardsEl.appendChild(pal);
+      cardsEl.appendChild(el("div", "puzzle-order-head", "Your program"));
+      cardsEl.appendChild(prog);
+      var clearCards = el("button", "btn puzzle-order-btn pz-cards-clear", "Clear the cards");
+      clearCards.type = "button";
+      cardsEl.appendChild(clearCards);
+      var syncCards = function () {
+        area.value = "<script>\n" + deck.map(function (c) { return CARD[c][1]; }).join("\n") + "\n</script>\n";
+        keep(key + ":cards", JSON.stringify(deck));
+        prog.textContent = "";
+        deck.forEach(function (c, n) {
+          var b = el("button", "pz-card is-in", CARD[c][0]);
+          b.type = "button";
+          b.title = (n + 1) + ". " + CARD[c][2] + " (click to take it out)";
+          b.setAttribute("aria-label", b.title);
+          b.addEventListener("click", function () { deck.splice(n, 1); syncCards(); });
+          prog.appendChild(b);
+        });
+        if (!deck.length) prog.appendChild(el("span", "dim small", "No cards yet."));
+      };
+      palette.forEach(function (c) {
+        var b = el("button", "pz-card", CARD[c][0]);
+        b.type = "button"; b.title = CARD[c][2]; b.setAttribute("aria-label", CARD[c][2]);
+        b.addEventListener("click", function () { if (deck.length < 60) deck.push(c); syncCards(); });
+        pal.appendChild(b);
+      });
+      clearCards.addEventListener("click", function () { deck = []; syncCards(); });
+      syncCards();
+    }
     /* Paste and drop are ALLOWED here, unlike a Try It box (the teacher,
        Nov 2026: "lets allow copy and paste in the puzzle input boxes"): the
        puzzle is working out what to write, not typing a line, and copying
@@ -3758,6 +4456,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     said.setAttribute("aria-live", "polite");
     var done = el("p", "puzzle-done", wrap.hasAttribute("data-solved") ? "💎 Solved!" : "");
     if (orderEl) { side.appendChild(orderEl); area.hidden = true; go.textContent = "▶ Check"; }
+    if (cardsEl) { side.appendChild(cardsEl); area.hidden = true; }
+    if (clickView) { area.hidden = true; go.textContent = "▶ Check"; go.hidden = !!clickView.live; }
     if (traceEl) { side.appendChild(traceEl); area.hidden = true; go.textContent = "▶ Check"; }
     side.appendChild(area);
     side.appendChild(bar);
@@ -3791,7 +4491,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       screen.hidden = false;
       var S = window.IDESnippets;
       if (mineFig) mineFig.hidden = true;
-      if (matchKind === "order") { screen.hidden = true; return matchOrder(run); }
+      if (matchKind === "order" || matchKind === "steps") { screen.hidden = true; return matchOrder(run); }
+      if (clickView) { screen.hidden = true; return verdictSay(clickView.check()); }
       if (matchKind === "trace") { screen.hidden = true; return matchTrace(); }
       if (matchKind === "php" && !window.PhpRuntime) { screen.textContent = "PHP can't run on this page: it runs in a PHP lesson's own editor."; return; }
       if ((plug || matchKind === "sql" || matchKind === "objects" || matchKind === "data" || matchKind === "output" || matchKind === "cases" || matchKind === "grid" || matchKind === "train" || matchKind === "lights" || matchKind === "conveyor" || matchKind === "launch") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
@@ -4030,6 +4731,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       var built = orderEl._built(), v = judgeOrder(p, built);
       verdictSay(v);
       var S = window.IDESnippets;
+      if (p.steps) return;   // steps aren't code: nothing to run
       if (!built.length || built.some(function (b) { return b.extra; }) || !S || !S.run) return;
       screen.hidden = false;
       screen.textContent = "Running what you built…";
@@ -4166,6 +4868,9 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
             if (e.gem && v.gems[here]) v.gems[here].classList.add("is-got");
             if (e.light && v.lamps[here]) v.lamps[here].classList.add("is-on");
             if (e.open && v.doors[e.open[0] + "," + e.open[1]]) v.doors[e.open[0] + "," + e.open[1]].classList.add("is-open");
+            if (e.key && v.keys[here]) v.keys[here].classList.add("is-got");
+            if (e.coin && v.coins[here]) v.coins[here].classList.add("is-got");
+            if (e.press) { v.gates.forEach(function (x) { x.classList.add("is-open"); }); v.switches.forEach(function (x) { x.classList.add("is-pressed"); }); }
             if (e.say !== undefined) v.say(e.at, e.say);
           });
           i++;
@@ -4236,10 +4941,11 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
     go.addEventListener("click", start);
     if (chartKind || matchKind) reset.textContent = "↺ Clear";
-    if (orderEl) reset.textContent = "↺ Start over";
+    if (orderEl || clickView) reset.textContent = "↺ Start over";
     if (traceEl) reset.hidden = true;
     reset.addEventListener("click", function () {
       if (orderEl) orderEl._reset();
+      if (clickView) clickView.reset();
       if (mineFig) mineFig.hidden = true;
       if (mineTrainEl) { mineFig.hidden = false; mineTrainEl.textContent = ""; mineTrainEl.appendChild(drawTrain(p.trainStart, null, null)); trainOpEl.textContent = ""; }
       if (plug) plugView.show(plugFirst);
@@ -4276,5 +4982,5 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
            _judgeGrid: judgeGrid, _gridProgram: gridProgram, _judgeTrain: judgeTrain, _trainProgram: trainProgram, _judgeLights: judgeLights, _lightsProgram: lightsProgram, _judgeConveyor: judgeConveyor, _conveyorProgram: conveyorProgram, _judgeLaunch: judgeLaunch, _flight: flight, _judgeTrace: judgeTrace, _traceProgram: traceProgram, _sameTyped: sameTyped,
            _judgePage: judgePage, _sqlProgram: sqlProgram, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
            _judge: judge, _codeLines: codeLines,
-           _plugs: PLUGS, _plugProgram: plugProgram, _plugAnswer: plugAnswer, _drawRandom: drawRandom, _robotBoards: robotBoards, _conveyorCrates: conveyorCrates };
+           _judgeHome: judgeHome, _bitRounds: bitRounds, _plugs: PLUGS, _jsRobotWorkerSrc: jsRobotWorker.toString(), _plugProgram: plugProgram, _plugAnswer: plugAnswer, _drawRandom: drawRandom, _robotBoards: robotBoards, _conveyorCrates: conveyorCrates };
 })();

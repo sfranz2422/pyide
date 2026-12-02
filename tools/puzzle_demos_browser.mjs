@@ -55,6 +55,63 @@ try {
     out.solved[pid] = await ev(`({solved: /is-solved/.test(${C}.querySelector('.puzzle-say').className), say: ${C}.querySelector('.puzzle-say').textContent})`);
     await shot("demo-" + pid);
   }
+  // The click kinds, answered wrong: what each says, and what it marks.
+  {
+    const W = out.wrong = {};
+    const P = (id) => `document.getElementById('p-${id}').querySelector('.puzzle')`;
+    const say = (id) => ev(`${P(id)}.querySelector('.puzzle-say').textContent`);
+    const check = async (id) => { await ev(`${P(id)}.querySelector('.puzzle-run').click(); true`); await sleep(200); return say(id); };
+    const reset = (id) => ev(`${P(id)}.querySelector('.puzzle-reset').click(); true`);
+    // steps: two swapped
+    await reset("steps");
+    await ev(`(function(){ var pz=${P("steps")}, want=["Unplug the power cord","Shut down the computer"];
+      want.forEach(function(t){ Array.prototype.find.call(pz.querySelectorAll('.puzzle-order-line'), function(b){ return b.textContent.trim()===t; }).click(); }); return 1; })()`);
+    W.steps = await check("steps");
+    W.stepsRan = await ev(`${P("steps")}.querySelector('.puzzle-screen').hidden`);
+    // label: two swapped, one left empty
+    await reset("label");
+    await ev(`(function(){ var pz=${P("label")}, chip=function(t){ return Array.prototype.find.call(pz.querySelectorAll('.pz-tray .pz-chip'), function(c){ return c.textContent===t; }); }, spots=pz.querySelectorAll('.pz-spot');
+      chip('RAM slots').click(); spots[0].click(); chip('CPU socket').click(); spots[1].click(); return 1; })()`);
+    W.label = await check("label");
+    W.labelMarks = await ev(`JSON.parse(${P("label")}.querySelector('.pz-label').getAttribute('data-marks'))`);
+    await ev(`${P("label")}.querySelectorAll('.pz-spot')[0].click(); true`);
+    W.labelBack = await ev(`${P("label")}.querySelector('.pz-tray').textContent.indexOf('RAM slots') >= 0`);
+    // sort: a monitor in Input
+    await reset("sort");
+    await ev(`(function(){ var pz=${P("sort")}; Array.prototype.find.call(pz.querySelectorAll('.pz-tray .pz-chip'), function(c){ return c.textContent==='monitor'; }).click();
+      pz.querySelector('.pz-sort-bin[data-bin="Input"]').click(); return 1; })()`);
+    W.sort = await check("sort");
+    W.sortWrong = await ev(`${P("sort")}.querySelectorAll('.pz-sort-bin[data-bin="Input"] .pz-chip.is-wrong').length`);
+    // spot: a miss, then one found
+    await reset("spot");
+    await ev(`(function(){ var h=${P("spot")}.querySelector('.pz-spot-page'), r=h.shadowRoot; r.querySelector('input[placeholder]').click(); return 1; })()`);
+    W.spotMiss = await say("spot");
+    W.spotMark = await ev(`${P("spot")}.querySelector('.pz-spot-page').shadowRoot.querySelectorAll('.pz-miss').length`);
+    await ev(`(function(){ var r=${P("spot")}.querySelector('.pz-spot-page').shadowRoot; r.querySelector('h2').click(); return 1; })()`);
+    W.spotOne = await say("spot");
+    W.spotList = await ev(`[...${P("spot")}.querySelectorAll('.pz-found li')].map(l=>l.textContent)`);
+    W.spotScripts = await ev(`${P("spot")}.querySelector('.pz-spot-page').shadowRoot.querySelectorAll('script').length`);
+    // bits: too big
+    await reset("bits");
+    await ev(`(function(){ var s=${P("bits")}.querySelectorAll('.pz-bit'); s[0].click(); return 1; })()`);
+    W.bitsBig = await say("bits");
+    W.bitsSum = await ev(`${P("bits")}.querySelector('.pz-bits-sum').textContent`);
+    // cards: straight into the locked door
+    await ev(`(function(){ var pz=${P("cards")}; pz.querySelector('.pz-cards-clear').click();
+      ['Right','Right','Down'].forEach(function(t){ pz.querySelector('.pz-card-palette .pz-card[aria-label="'+t+'"]').click(); }); pz.querySelector('.puzzle-run').click(); return 1; })()`);
+    await until(`/is-(solved|not)/.test(${P("cards")}.querySelector('.puzzle-say').className)`, 20000);
+    W.cards = await say("cards");
+    W.cardsCode = await ev(`${P("cards")}.querySelector('.puzzle-code').value`);
+    // home: > 70 for the fan turns it on at 72 too
+    await reset("home");
+    await ev(`(function(){ var row=${P("home")}.querySelector('.pz-rule'), sel=row.querySelectorAll('select'), inp=row.querySelector('input');
+      sel[0].value='temperature'; sel[0].dispatchEvent(new Event('change')); sel[1].value='is above'; sel[1].dispatchEvent(new Event('change'));
+      inp.value='70'; inp.dispatchEvent(new Event('input')); sel[2].value='fan on'; sel[2].dispatchEvent(new Event('change')); return 1; })()`);
+    W.home = await check("home");
+    W.homeMarks = await ev(`JSON.parse(${P("home")}.querySelector('.pz-home').getAttribute('data-marks'))`);
+    W.homeUnfinished = await (async () => { await ev(`(function(){ ${P("home")}.querySelector('.pz-rule-add').click(); var r=${P("home")}.querySelectorAll('.pz-rule')[1]; var s=r.querySelectorAll('select'); s[0].value='motion'; s[0].dispatchEvent(new Event('change')); return 1; })()`); return check("home"); })();
+    await shot("demo-wrong-home");
+  }
   await ev("document.getElementById('pd-reset').click(); true");
   await sleep(1500);
   await until(`document.querySelectorAll('.pd-card .puzzle').length === ${cfg.ids.length}`, 20000);

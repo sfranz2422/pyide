@@ -296,6 +296,150 @@ check("random: 3 with ? squares: three boards, every ? drawn, each with a gem, a
 check("a random conveyor: random: 5 crates, its bins from bins:, where they go left to the solution",
       n.get("conveyor") == {"n": 5, "bins": ["left", "right"], "unbinned": True, "drawn": True}, n.get("conveyor"))
 
+# ----------------------------------------- the robot's keys, switches, coins
+ROBOT_NODE = r"""
+const fs = require("fs"), vm = require("vm"), { execFileSync } = require("child_process");
+const root = process.argv[1], src = fs.readFileSync(root + "/static/snippet_worker.js", "utf8");
+const at = src.indexOf("var ROBOT"), ROBOT = vm.runInNewContext(src.slice(at, src.indexOf("].join", at) + 13).replace("var ROBOT =", ""));
+global.window = {}; global.location = { pathname: "/x" };
+require(root + "/static/puzzle.js");
+const P = window.IDEPuzzle;
+// The Python robot (snippet_worker.js ROBOT) in this machine's Python; the JavaScript one (jsRobotWorker) in a vm.
+function py(block, code) {
+  const p = P._parse(block), b = p.boards[0];
+  const prog = ROBOT + "\n_pyide_robot = robot = _PyIDERobot(" + JSON.stringify(b.grid) + ", " + JSON.stringify(b.robot) + ")\nerr = ''\ntry:\n" +
+    code.split("\n").map(l => "    " + l).join("\n") + "\nexcept Exception as e:\n    err = str(e)\nprint('@@' + _pyide_trace())\nprint('ERR', err)";
+  const out = execFileSync(process.argv[2], ["-c", prog], { encoding: "utf8" });
+  const trace = JSON.parse(/@@(.*)/.exec(out)[1]), err = (/ERR (.*)/.exec(out) || [])[1] || "";
+  const v = P._judge(p, code, [{ error: err, trace }]);
+  return { solved: v.solved, say: v.say, printed: out.split("@@")[0] };
+}
+function js(block, code) {
+  const p = P._parse(block), b = p.boards[0];
+  let posted;
+  vm.runInNewContext("(" + P._jsRobotWorkerSrc + ")(); onmessage({data: " + JSON.stringify({ code, grid: b.grid, at: b.robot }) + "})", { postMessage: (m) => { posted = m; } });
+  const v = P._judge(p, code, [posted]);
+  return { solved: v.solved, say: v.say, printed: posted.text };
+}
+const out = {};
+const T = JSON.parse(process.argv[3]);
+for (const k of Object.keys(T)) { try { out[k] = (T[k][0] === "js" ? js : py)(T[k][1], T[k][2]); } catch (e) { out[k] = { say: String(e.message) }; } }
+out.bad = ["R = G", "R X X K G", "ask: Which way?\nR K G"].map(t => { try { P._parse(t); return null; } catch (e) { return e.message; } });
+console.log(JSON.stringify(out));
+"""
+RT = {
+    "key": ["py", "R K X G", "robot.right()\nrobot.pick_up()\nrobot.open('right')\nrobot.right(2)"],
+    "noKey": ["py", "R K X G", "robot.right(3)"],
+    "openNoKey": ["py", "R K X G", "robot.right()\nrobot.open('right')\nrobot.right(2)"],
+    "pickNothing": ["py", "R . X K G", "robot.pick_up()\nrobot.right(4)"],
+    "gate": ["py", "R S = G", "robot.right(3)"],
+    "gateShut": ["py", "R = S G", "robot.right(3)"],
+    "coins": ["py", "R C C C", "robot.right(3)\nrobot.say(robot.coins())"],
+    "coinsShort": ["py", "R C C C", "robot.right(1)"],
+    "coinsGoal": ["py", "coins: 2\nR C C C", "robot.right(2)"],
+    "asks": ["py", "R . X\nK . G", "robot.down()\nprint(robot.has_key())\nrobot.pick_up()\nprint(robot.has_key())\nrobot.right()\nrobot.up()\n"
+             "print(robot.is_door('right'), robot.is_wall('right'))\nrobot.open('right')\nprint(robot.has_key())\nrobot.right()\nrobot.down()"],
+    "gateWall": ["py", "R = S\n. . G", "print(robot.is_wall('right'))\nrobot.down()\nrobot.right(2)\nrobot.up()\nrobot.left()\nprint(robot.is_wall('left'))"],
+    "jsKey": ["js", "lang: js\nR K X G", "robot.right(); robot.pickUp(); console.log(robot.hasKey()); robot.open('right'); robot.right(2);"],
+    "jsCoins": ["js", "lang: js\nR S = C", "robot.right(3); robot.say(robot.coins());"],
+    "jsLocked": ["js", "lang: js\nR K X G", "robot.right(3);"],
+}
+rr = subprocess.run(["node", "-e", ROBOT_NODE, ROOT, sys.executable, json.dumps(RT)], capture_output=True, text=True, timeout=300)
+try:
+    rb = json.loads(rr.stdout.strip().splitlines()[-1])
+except (ValueError, IndexError):
+    rb = {"error": rr.stdout[-300:] + rr.stderr[-500:]}
+print("The robot's keys, locked doors, switches, gates and coins")
+R = lambda k: rb.get(k) or {}
+check("the robot run finished", "error" not in rb, rb.get("error"))
+check("pick up the key 🔑, open the locked door 🔒, reach the gem: solved", R("key").get("solved") is True, R("key"))
+check("  walking into a locked door: not solved, and told it needs a key, then open( )",
+      R("noKey").get("solved") is False and "locked door" in R("noKey").get("say", "") and "pick_up()" in R("noKey").get("say", ""), R("noKey"))
+check("  open( ) with no key in hand: the door stays locked, said the same way", "it needs a key first" in R("openNoKey").get("say", ""), R("openNoKey"))
+check("  pick_up() where there's no key: said", "picks up a key only where there is one" in R("pickNothing").get("say", ""), R("pickNothing"))
+check("stepping on the switch 🔘 opens the gate 🚧: solved; the gate first: shut, and why",
+      R("gate").get("solved") is True and "A gate 🚧 is shut: stepping on the switch" in R("gateShut").get("say", ""), (R("gate"), R("gateShut")))
+check("coins 🪙: every one collected solves it, robot.coins() counts them; one short: how many are left",
+      R("coins").get("solved") is True and "2 coins still to get" in R("coinsShort").get("say", ""), (R("coins"), R("coinsShort")))
+check("  coins: 2 — two of three is enough", R("coinsGoal").get("solved") is True and "collected 2 coins" in R("coinsGoal").get("say", ""), R("coinsGoal"))
+check("has_key() before and after; a locked door is a door, not a wall; the key is used up opening it",
+      R("asks").get("printed") == "False\nTrue\nTrue False\nFalse\n" and R("asks").get("solved") is True, R("asks"))
+check("a shut gate is a wall to is_wall( ), an open one isn't", R("gateWall").get("printed") == "True\nFalse\n" and R("gateWall").get("solved") is True, R("gateWall"))
+check("JavaScript: robot.pickUp(), robot.hasKey(), robot.coins() and the gate, the same",
+      R("jsKey").get("solved") is True and R("jsKey").get("printed") == "true\n" and R("jsCoins").get("solved") is True
+      and "robot.pickUp()" in R("jsLocked").get("say", ""), (R("jsKey"), R("jsCoins"), R("jsLocked")))
+bad = rb.get("bad") or [None, None, None]
+check("refused: a gate with no switch, more locked doors than keys, keys on an ask: puzzle",
+      "no switch" in (bad[0] or "") and "each locked door takes a key" in (bad[1] or "") and "lamps, doors or a flag" in (bad[2] or ""), bad)
+
+# ------------------------------------------- the click kinds (no code)
+CLICK_NODE = r"""
+global.window = {}; global.location = { pathname: "/x" };
+require(process.argv[1]);
+const P = window.IDEPuzzle, out = {};
+const bad = (t) => { try { P._parse(t); return null; } catch (e) { return e.message; } };
+const st = P._parse("match: steps\ntarget:\nShut down\nUnplug\nGround yourself\nextra:\nLick the pins");
+const S = (xs) => P._judgeOrder(st, xs.map(t => ({ text: t, indent: 0, extra: t === "Lick the pins" })));
+out.steps = [S(["Shut down", "Unplug", "Ground yourself"]), S(["Unplug", "Shut down"]), S(["Shut down", "Lick the pins"]), S(["Shut down"]), S([])].map(v => v.say);
+const home = P._parse("match: home\nrules: 2\nactions: alarm on\ntarget:\n7:00 motion = yes -> lights on\n14:00 temperature = 88 -> fan on\n18:00 temperature = 72 -> nothing");
+const R = (rs) => P._judgeHome(home, rs.map(r => ({ sensor: r[0], test: r[1], value: r[2], action: r[3] })));
+out.home = {
+  right: R([["motion", "is", "YES", "lights on"], ["temperature", "is above", "80", "fan on"]]),
+  low: R([["motion", "is", "yes", "lights on"], ["temperature", "is above", "70", "fan on"]]),
+  none: R([["temperature", "is above", "80", "fan on"]]),
+  wrongAction: R([["motion", "is", "yes", "alarm on"], ["temperature", "is above", "80", "fan on"]]),
+  words: R([["motion", "is", "yes", "lights on"], ["temperature", "is above", "hot", "fan on"]]),
+  tooMany: R([["motion", "is", "yes", "lights on"], ["temperature", "is above", "80", "fan on"], ["motion", "is", "no", "alarm on"]]),
+  empty: R([["", "is", "", ""]]),
+};
+out.homeActions = home.actions;
+out.bits = { rounds: P._bitRounds(P._parse('match: bits\ntarget: 13, "A", 255')), four: bad("match: bits\nbits: 4\ntarget: 16") };
+P._rand = (() => { let x = 3; return () => { x = (x * 16807) % 2147483647; return x / 2147483647; }; })();
+out.bitsRandom = P._bitRounds(P._parse("match: bits\nrandom: 3\ntarget: {1-255}")).map(r => r.n);
+out.refused = ["match: steps\ntarget:\na\nb", "match: label\ntarget:\n1, 2 -> a\n3, 4 -> b", "match: label\nimage: x.png\ntarget:\n120, 4 -> a\n3, 4 -> b",
+  "match: label\ntext: a | b\ntarget:\nc -> x\na -> y", "match: sort\ntarget:\na -> X\nb -> Y\nc -> X", "match: sort\nbins: X, Y\ntarget:\na -> X\nb -> Z\nc -> X",
+  "match: spot\ntarget:\n<p>fine</p>", "match: bits\ntarget: hello", "match: home\ntarget:\n7:00 motion yes -> lights on\n8:00 motion = no -> nothing",
+  "match: sort\nbins: X, Y\ncode: x\ntarget:\na -> X\nb -> Y\nc -> X", "match: label\ntext: a | b\nrandom: 2\ntarget:\na -> x\nb -> y",
+  "cards: yes\nask: Which way?\nR G", "cards: yes\nlang: js\nR G"].map(bad);
+out.accepted = ["match: spot\nimage: a.png\ntarget:\n10, 20 -> x\n30, 40, 12 -> y", "match: label\ntext: https:// | ex.com\ntarget:\nhttps:// -> protocol\nex.com -> domain",
+  "cards: yes\nmax lines: 4\nR . G"].map(bad);
+console.log(JSON.stringify(out));
+"""
+cr = subprocess.run(["node", "-e", CLICK_NODE, os.path.join(ROOT, "static", "puzzle.js")], capture_output=True, text=True, timeout=60)
+try:
+    cn = json.loads(cr.stdout.strip().splitlines()[-1])
+except (ValueError, IndexError):
+    cn = {"error": cr.stdout[-300:] + cr.stderr[-500:]}
+print("The click kinds (no code)")
+check("the node run finished", "error" not in cn, cn.get("error"))
+st = cn.get("steps") or [""] * 5
+check("steps: in order solved; a step out of place, one that doesn't belong, steps still to place, none: each said in steps' words",
+      st[0].startswith("🪜 Solved") and "Step 1, “Unplug”, is in the wrong place." in st[1] and "isn't one of the steps" in st[2]
+      and "There are 2 more steps to place." in st[3] and "Click the steps" in st[4], st)
+H = cn.get("home") or {}
+hs = lambda k: (H.get(k) or {}).get("say", "")
+check("home: the right rules solve the day (a word reading any case)", (H.get("right") or {}).get("solved") is True, hs("right"))
+check("  above 70 sets the fan off at 72 too: the time, the reading, and that nothing should happen",
+      "At 18:00, temperature was 72: your rules made the house do fan on. Nothing should happen then." in hs("low") and "(2 of 3 right.)" in hs("low"), hs("low"))
+check("  no rule for motion: nothing happened, and what should", "At 7:00, motion was yes: nothing happened. The house should do lights on." in hs("none"), hs("none"))
+check("  the wrong action: what it did, and what it should do only", "made the house do alarm on. It should do lights on only." in hs("wrongAction"), hs("wrongAction"))
+check("  above a word: is above / is below compare numbers", "compares numbers, and “hot” isn't one" in hs("words"), hs("words"))
+check("  rules: 2 — a third rule is too many", "allows 2 rules, and you made 3" in hs("tooMany"), hs("tooMany"))
+check("  no rule at all: how to make one", "Make a rule" in hs("empty"), hs("empty"))
+check("  actions: adds an action that's never right to the choices", cn.get("homeActions") == ["lights on", "fan on", "alarm on"], cn.get("homeActions"))
+B = cn.get("bits") or {}
+check("bits: rounds — numbers, a letter in quotes as its code, 255; 16 on 4 switches refused",
+      [r.get("n") for r in B.get("rounds") or []] == [13, 65, 255] and (B.get("rounds") or [{}, {}])[1].get("letter") == "A"
+      and "0 to 15" in (B.get("four") or ""), B)
+check("  random: 3 with {1-255} — three numbers in range", len(cn.get("bitsRandom") or []) == 3 and all(1 <= n <= 255 for n in cn.get("bitsRandom") or []), cn.get("bitsRandom"))
+rf = cn.get("refused") or []
+names = ["steps with two", "label with no image or text", "a spot off the picture", "a text label not among the pieces", "sort with no bins",
+         "a card for a bin that isn't there", "spot with no data-flaw", "bits target a word", "home event without =", "code: on a sort",
+         "random: on a label", "cards on an ask:", "cards with lang: js"]
+for i, nm in enumerate(names):
+    check("refused, saying why: " + nm, i < len(rf) and rf[i], rf[i] if i < len(rf) else "missing")
+check("and read: spot on a picture (with a radius), a text label, cards with max lines:", cn.get("accepted") and not any(cn["accepted"]), cn.get("accepted"))
+
 failed = results.count(False)
 print("\n%s (%d checks, %d failed)" % ("ALL PASSED" if not failed else "SOME FAILED", len(results), failed))
 sys.exit(1 if failed else 0)

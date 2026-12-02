@@ -16,7 +16,7 @@ replaces them). Kinds with no box to type in say how they're answered:
 each input() question after `answer` runs.
 """
 
-GROUPS = ["Starting out", "Decisions", "Loops", "Functions", "Strings", "Lists, objects and data", "Boss levels", "Web pages", "Databases"]
+GROUPS = ["Starting out", "Decisions", "Loops", "Functions", "Strings", "Lists, objects and data", "Boss levels", "No code: Hardware and Inf Sys", "Web pages", "Databases"]
 
 DEMOS = [
     # ------------------------------------------------------------ Starting out
@@ -50,6 +50,14 @@ DEMOS = [
          block="```puzzle\nR . L\n# D #\n. . F\n```",
          answer='robot.right(2)\nrobot.light_on()\nrobot.left()\nrobot.open("down")\nrobot.down(2)\nrobot.right()\nrobot.say("Lights on!")\n'),
     # ------------------------------------------------------------------- Loops
+    dict(id="keys", group="Starting out", title="Keys and locked doors", icon="🔑",
+         good="Commands in order: pick up the key, unlock the door from beside it, then go round to the gem. Walking into the lock first is said.",
+         block="```puzzle\nR . K\n# # X\nG . .\n```",
+         answer='robot.right(2)\nrobot.pick_up()\nrobot.open("down")\nrobot.down(2)\nrobot.left(2)\n'),
+    dict(id="switch", group="Starting out", title="A switch, a gate and coins", icon="🔘",
+         good="Sequencing: the switch opens the gate, but only once the robot has stepped on it, and every coin counts.",
+         block="```puzzle\nR C C S\n= # # #\nG C C .\n```",
+         answer="robot.right(3)\nrobot.left(3)\nrobot.down(2)\nrobot.right(2)\n"),
     dict(id="robot", group="Loops", title="Robot commands, few lines", icon="🤖",
          good="for loops: max lines: makes a loop the only way down a long corridor.",
          block="```puzzle\nmax lines: 2\nR . . . . G\n```",
@@ -140,6 +148,47 @@ DEMOS = [
          good="Letter tiles with a word drawn every Run (solution: is the teacher's program, never shown): word[4] gets OCEAN's last letter and no other word's.",
          block="```puzzle\nmatch: letters\nword: {OCEAN|PLANET|ROBOT|GALAXY|MOON}\nrandom: 3\ncode: print(word[_____])\nsolution:\nprint(word[-1])\n```",
          answer="print(word[-1])\n"),
+    # ------------------------------- Dec 2026: clicked, not typed (no code)
+    dict(id="steps", group="No code: Hardware and Inf Sys", title="Steps in order", icon="🪜",
+         good="Any process: installing RAM, the boot process, the design cycle, how a web page loads. Click the steps into order; one doesn't belong.",
+         block="```puzzle\nmatch: steps\ntarget:\nShut down the computer\nUnplug the power cord\nPut on an anti-static wrist strap\n"
+               "Open the case\nPush the RAM slot's clips open\nLine up the notch and press the stick in\nClose the case and power on\n"
+               "extra:\nTouch the gold pins to check them\n```",
+         order=True),
+    dict(id="label", group="No code: Hardware and Inf Sys", title="Label the picture", icon="🏷️",
+         good="The parts of a motherboard (or any diagram): click a label, then its spot. One label belongs nowhere.",
+         block="```puzzle\nmatch: label\nimage: /static/lab/img/board-atx.jpg\ntarget:\n57, 32 -> CPU socket\n81, 31 -> RAM slots\n"
+               "94, 29 -> 24-pin power\n39, 59 -> PCIe x16 slot\n25, 67 -> CMOS battery\nextra:\nPower supply\n```",
+         place=[["CPU socket", 0], ["RAM slots", 1], ["24-pin power", 2], ["PCIe x16 slot", 3], ["CMOS battery", 4]]),
+    dict(id="labeltext", group="No code: Hardware and Inf Sys", title="Label the parts of a URL", icon="🔗",
+         good="Label the picture, made of text: the pieces of a URL (or an email address, a file path) are the spots.",
+         block="```puzzle\nmatch: label\ntext: https:// | www.example.com | /shop/cart\ntarget:\nhttps:// -> protocol\n"
+               "www.example.com -> domain name\n/shop/cart -> path\nextra:\nIP address\n```",
+         place=[["protocol", 0], ["domain name", 1], ["path", 2]]),
+    dict(id="sort", group="No code: Hardware and Inf Sys", title="Sort into bins", icon="🗂️",
+         good="Any class: input or output, sensor or actuator, UI or UX, hardware or software. Click a card, then its bin.",
+         block="```puzzle\nmatch: sort\nbins: Input, Output, Storage\ntarget:\nkeyboard -> Input\nmicrophone -> Input\n"
+               "monitor -> Output\nprinter -> Output\nSSD -> Storage\nUSB flash drive -> Storage\n```",
+         sort=[["keyboard", "Input"], ["microphone", "Input"], ["monitor", "Output"], ["printer", "Output"], ["SSD", "Storage"], ["USB flash drive", "Storage"]]),
+    dict(id="spot", group="No code: Hardware and Inf Sys", title="Spot the problems", icon="🔍",
+         good="HCI and accessibility: click what's wrong with this sign-up form. Each problem found says why it's a problem.",
+         block="```puzzle\nmatch: spot\ntarget:\n<h2 style=\"color:#c8c8c8\" data-flaw=\"Light gray on white is too hard to read.\">Create your account</h2>\n"
+               "<p><input placeholder=\"Email\"></p>\n<p><input type=\"password\" data-flaw=\"No label: once you type, nothing says what this box is for.\"></p>\n"
+               "<p><button style=\"font-size:9px;padding:1px 3px\" data-flaw=\"The button is far too small to tap.\">OK</button></p>\n```",
+         spot=True),
+    dict(id="bits", group="No code: Hardware and Inf Sys", title="Bit switches", icon="💡",
+         good="Bits and bytes: flip the switches to make each number; a letter in quotes is its character code.",
+         block="```puzzle\nmatch: bits\ntarget: 13, \"A\"\n```",
+         bits=True),
+    dict(id="cards", group="No code: Hardware and Inf Sys", title="The robot with arrow cards", icon="🃏",
+         good="Algorithms without typing: the program is a row of cards. Keys and locked doors work as they do in code.",
+         block="```puzzle\ncards: yes\nR . K\n# # X\nG . .\n```",
+         cards=["Right", "Right", "Pick up the key", "Open the door below", "Down", "Down", "Left", "Left"]),
+    dict(id="home", group="No code: Hardware and Inf Sys", title="Smart-home rules", icon="🏠",
+         good="IoT: sensors and actuators. Make WHEN … THEN … rules, and the day plays out: the fan only when it's hot.",
+         block="```puzzle\nmatch: home\nactions: alarm on\ntarget:\n7:00 motion = yes -> lights on\n9:00 motion = no -> lights off\n"
+               "14:00 temperature = 88 -> fan on\n18:00 temperature = 72 -> nothing\n```",
+         rules=[["motion", "is", "yes", "lights on"], ["motion", "is", "no", "lights off"], ["temperature", "is above", "80", "fan on"]]),
     # --------------------------------------------------------------- Web pages
     dict(id="page", group="Web pages", title="A page to match", icon="🖼",
          good="HTML and CSS: elements, words and styles compared, however they're written.",

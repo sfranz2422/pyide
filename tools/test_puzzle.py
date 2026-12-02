@@ -279,7 +279,7 @@ out.traceBad = []; for (const t of ["match: trace\nwatch: n\nafter: 2\ntarget:\n
 }
 // MOVES: lamps, doors, the flag, define:.
 out.movesBad = [];
-for (const t of ["ask: Which way?\nR L G", "R . .", "R F F", "define: 2go\nR G", "match: output\ndefine: x\ntarget:\nHi", "R X G"]) {
+for (const t of ["ask: Which way?\nR L G", "R . .", "R F F", "define: 2go\nR G", "match: output\ndefine: x\ntarget:\nHi", "R Z G"]) {
   try { P._parse(t); out.movesBad.push(null); } catch (e) { out.movesBad.push(e.message); }
 }
 try {
@@ -539,7 +539,7 @@ try:
     help_bad = json.loads(hr.stdout.strip())
 except ValueError:
     help_bad = [hr.stderr[-300:]]
-check("the help page's puzzle examples (twenty-six) can all be drawn", len(HELP) == 26 and not any(help_bad), (len(HELP), help_bad))
+check("the help page's puzzle examples (thirty-four) can all be drawn", len(HELP) == 34 and not any(help_bad), (len(HELP), help_bad))
 
 
 def find_chrome():

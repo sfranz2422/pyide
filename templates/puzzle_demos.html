@@ -114,6 +114,55 @@
           function (x) { return x.textContent.trim() === want[i].text; });
         if (b) { b.click(); await sleep(250); }
       }
+    } else if (d.place || d.sort) {
+      // Click each label (card), then its spot (bin), as a student would.
+      pz.querySelector(".puzzle-reset").click();
+      var pairs = d.place || d.sort;
+      for (var j = 0; j < pairs.length; j++) {
+        var chip = Array.prototype.find.call(pz.querySelectorAll(".pz-tray .pz-chip"), function (x) { return x.textContent.trim() === pairs[j][0]; });
+        if (!chip) continue;
+        chip.click(); await sleep(250);
+        var to = d.place ? pz.querySelectorAll(".pz-spot")[pairs[j][1]] : pz.querySelector('.pz-sort-bin[data-bin="' + pairs[j][1] + '"]');
+        if (to) { to.click(); await sleep(250); }
+      }
+    } else if (d.spot) {
+      pz.querySelector(".puzzle-reset").click();
+      var host = pz.querySelector(".pz-spot-page"), flaws = host.shadowRoot ? host.shadowRoot.querySelectorAll("[data-flaw]") : [];
+      for (var f = 0; f < flaws.length; f++) { flaws[f].click(); await sleep(600); }
+      return;   // live: every click is answered, there's no Check to press
+    } else if (d.bits) {
+      pz.querySelector(".puzzle-reset").click();
+      for (var round = 0; round < 8; round++) {
+        await sleep(400);
+        if (/is-solved/.test(pz.querySelector(".puzzle-say").className)) return;
+        var m = /(?:code is |make )(\d+)/.exec(pz.querySelector(".pz-bits-goal").textContent);
+        if (!m) return;
+        var want = +m[1], sws = pz.querySelectorAll(".pz-bit");
+        for (var b = 0; b < sws.length; b++) {
+          var place = +sws[b].querySelector(".pz-bit-place").textContent;
+          var lit = sws[b].classList.contains("is-on");
+          if (((want & place) !== 0) !== lit) { sws[b].click(); await sleep(200); }
+        }
+        await sleep(900);
+      }
+      return;
+    } else if (d.cards) {
+      pz.querySelector(".pz-cards-clear").click();
+      for (var c = 0; c < d.cards.length; c++) {
+        var card = pz.querySelector('.pz-card-palette .pz-card[aria-label="' + d.cards[c] + '"]');
+        if (card) { card.click(); await sleep(200); }
+      }
+    } else if (d.rules) {
+      pz.querySelector(".puzzle-reset").click();
+      for (var r = 0; r < d.rules.length; r++) {
+        if (r > 0) { pz.querySelector(".pz-rule-add").click(); await sleep(150); }
+        var row = pz.querySelectorAll(".pz-rule")[r], sel = row.querySelectorAll("select"), inp = row.querySelector("input");
+        sel[0].value = d.rules[r][0]; sel[0].dispatchEvent(new Event("change"));
+        sel[1].value = d.rules[r][1]; sel[1].dispatchEvent(new Event("change"));
+        inp.value = d.rules[r][2]; inp.dispatchEvent(new Event("input"));
+        sel[2].value = d.rules[r][3]; sel[2].dispatchEvent(new Event("change"));
+        await sleep(300);
+      }
     } else if (d.cells) {
       var ins = await until(function () { var x = pz.querySelectorAll(".puzzle-trace-in"); return x.length ? x : null; }, 30000);
       if (!ins) { state.textContent = "The table isn't ready yet."; return; }

@@ -1,2 +1,2 @@
 Copied from ~/presMaker/web by tools/sync_presmaker.py. Edit PresMaker, then sync.
-e0aa133 2026-12-02 Insert: the six new puzzle kinds and a boss level
+ed50a7e 2026-12-02 Sync puzzle.js from PyIDE
