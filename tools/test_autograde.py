@@ -231,6 +231,15 @@ out.made = await window.PyIDETests.run(py, { "main.py": 'print("hay" + "ride")\n
   + 'clean = " Ava ".strip()\nscore = 1\nscore += 2\nprint(crop, clean, score)\n' }, window.PyIDETests.parse(MADE).tests);
 out.notmade = await window.PyIDETests.run(py, { "main.py": 'print("hay" + "ride")\ncrop = "pump" "kin"\n'
   + 'label = "a + b"\nclean = " Ava "\nscore = 3\nprint(crop + clean, label, score)\n' }, window.PyIDETests.parse(MADE).tests);
+// Answers typed for the whole of main.py, warm-up first (100 Days Variables
+// Hold Answers, Dec 2026): a student who commented out the warm-up still
+// passes the exercise; one who got it wrong doesn't; and a warm-up check
+// isn't passed by skipping its own answer.
+const SHIFT = "```tests\ninput oak, Ava, apple -> prints Name: Ava\ninput oak, Ava, apple -> prints Pie: apple\ninput oak, Ava, apple -> prints Favorite tree? oak\n```";
+const EXERCISE = 'first_name = input("First name? ")\npie = input("Favorite pie? ")\nprint("Name:", first_name)\nprint("Pie:", pie)\n';
+out.shiftKept = await window.PyIDETests.run(py, { "main.py": 'tree = input("Favorite tree? ")\nprint(tree)\n' + EXERCISE }, window.PyIDETests.parse(SHIFT).tests);
+out.shiftNoWarmup = await window.PyIDETests.run(py, { "main.py": '# tree = input("Favorite tree? ")\n# print(tree)\n' + EXERCISE }, window.PyIDETests.parse(SHIFT).tests);
+out.shiftWrong = await window.PyIDETests.run(py, { "main.py": EXERCISE.replace('print("Name:", first_name)', 'print("Name:", "first_name")') }, window.PyIDETests.parse(SHIFT).tests);
 process.stdout.write(JSON.stringify(out));
 """ % {"pyodide": json.dumps(PYODIDE), "runtime": json.dumps(RUNTIME),
        "autograde": json.dumps(AUTOGRADE), "notes": json.dumps(NOTES),
@@ -243,13 +252,22 @@ try:
     ran = json.loads(out.stdout)
 except ValueError:
     ran = {}
-check("Pyodide ran every program", len(ran) == len(PROGRAMS) + 7, out.stderr[-400:])
+check("Pyodide ran every program", len(ran) == len(PROGRAMS) + 10, out.stderr[-400:])
 
 
 def lines(name):
     return {r["label"]: r for r in ran.get(name, {}).get("results", [])}
 
 
+def oks(name):
+    return [x["ok"] for x in ran.get(name, {}).get("results", [])]
+
+
+check("answers typed for the whole of main.py: with the warm-up kept, everything passes",
+      oks("shiftKept") == [True, True, True], ran.get("shiftKept"))
+check("  the warm-up commented out: the exercise still passes (its answers come after the warm-up's), the warm-up's own check doesn't",
+      oks("shiftNoWarmup") == [True, True, False], ran.get("shiftNoWarmup"))
+check("  a wrong exercise isn't passed by skipping answers: Name: prints the word first_name", oks("shiftWrong")[:2] == [False, True], ran.get("shiftWrong"))
 r = ran.get("right", {})
 check("the right program passes everything: 9 of 9",
       r.get("earned") == 9 and r.get("possible") == 9,

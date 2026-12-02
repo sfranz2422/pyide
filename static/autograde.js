@@ -230,8 +230,10 @@ window.PyIDETests = (function () {
     "    w.begin(0)",
     "    return w",
     "",
+    "_ag_asked = [0]   # how many input() questions the last run asked",
     "def _ag_run(source, inputs, seconds, turns=''):",
     "    '''Run main.py once, typing `inputs`. (output, problem, scope).'''",
+    "    _ag_asked[0] = 0",
     "    w = _ag_turns_begin(turns)",
     "    # A Pi or world program that is still going (its `while True:`) is",
     "    # stopped as Stop would stop it, and checked on what it did by then.",
@@ -241,6 +243,7 @@ window.PyIDETests = (function () {
     "    feed = list(inputs)",
     "    out = _ag_io.StringIO()",
     "    def fake_input(prompt=''):",
+    "        _ag_asked[0] += 1",
     "        out.write(str(prompt))",
     "        if not feed:",
     "            raise _AgNoInput()",
@@ -400,14 +403,30 @@ window.PyIDETests = (function () {
     "            if unreadable:",
     "                detail = unreadable",
     "            elif t['kind'] == 'output':",
+    "                def _ag_matches(out):",
+    "                    if t['exact']:",
+    "                        return '\\n'.join(l.rstrip() for l in out.strip().splitlines()) == t['expect'].strip()",
+    "                    return _ag_norm(t['expect']) in _ag_norm(out)",
     "                out, problem, _ = _ag_run(source, t['inputs'], seconds, turns)",
     "                if problem:",
     "                    detail = problem",
-    "                elif t['exact']:",
-    "                    got = '\\n'.join(l.rstrip() for l in out.strip().splitlines())",
-    "                    ok = got == t['expect'].strip()",
     "                else:",
-    "                    ok = _ag_norm(t['expect']) in _ag_norm(out)",
+    "                    ok = _ag_matches(out)",
+    // A lesson's answers are typed for the whole of main.py, warm-up first:
+    // `input oak, Ava, apple` answers the warm-up with oak and the exercise
+    // with Ava and apple. A student who deleted or commented out the warm-up
+    // had the exercise answered oak and Ava, and failed every check on
+    // correct code (100 Days Variables Hold Answers, Dec 2026). So when the
+    // program asked FEWER questions than the test has answers, it's tried
+    // again with the first answers left out, as if the missing step had
+    // taken them.
+    "                    asked = _ag_asked[0]",
+    "                    for skip in range(1, len(t['inputs']) - asked + 1):",
+    "                        if ok:",
+    "                            break",
+    "                        out2, problem2, _ = _ag_run(source, t['inputs'][skip:], seconds, turns)",
+    "                        if not problem2 and _ag_matches(out2):",
+    "                            ok, out = True, out2",
     "                if not ok and not detail:",
     "                    detail = 'It printed: ' + (_ag_short(out) or '(nothing)')",
     "            elif t['kind'] == 'call':",
