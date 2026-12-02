@@ -81,7 +81,8 @@ prints hi
 """
 # The same, played a part at a time (animate:): a caption is read as its part plays.
 PLAYED = "animate: words\n" + NOTES.replace("A variable keeps the answer.\n", "A variable keeps the answer.\n\n...\n")
-LESSON = """# Form factors
+LESSON = """animate: words
+# Form factors
 
 ---
 
@@ -134,7 +135,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
-    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "student": sign.dumps({"uid": sid}),
+    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "student": sign.dumps({"uid": sid}), "teacher": sign.dumps({"uid": tid}),
                "page": "/a/lecnotes", "played": "/a/lecplay", "lesson": "/a/leclesson", "live": "/live/lec01"}, f)
 run = subprocess.run(["node", os.path.join(HERE, "lecture_browser.mjs"), setup, chrome],
                      cwd=ROOT, capture_output=True, text=True, timeout=300)
@@ -162,8 +163,16 @@ p = r.get("played") or {}
 check("played a part at a time (animate:): the caption is read when its part plays, not before",
       p.get("before") == [] and p.get("after") == ["The answer goes in a box called name, and every line can open it."], p)
 le = r.get("lesson") or {}
-check("a lesson's page (Hardware, Inf Sys): the lecture look, the caption and Read to me",
+check("a lesson's page (Hardware, Inf Sys; the teacher's student preview): the lecture look, the caption and Read to me",
       le.get("lecture") is True and le.get("say") == 1 and le.get("readShown") is True, le)
+al = r.get("lessonAlign") or {}
+check("a lesson's ▶ Play and its Press-Play line sit in the slide's centered column, not at the screen's left edge (Hardware, Dec 2026)",
+      al.get("more") is not None and al.get("part") is not None and abs(al["more"] - al["part"]) <= 2
+      and al.get("start") is not None and abs(al["start"] - al["part"]) <= 2 and al["part"] > 100, al)
+j = r.get("jump") or {}
+check("the lesson's Student preview has Go to slide: every slide by its heading; picking one goes there, locks off, slide whole",
+      j.get("menu") is True and j.get("opts") == ["slide…", "1. Form factors", "2. 📺 Sizes", "3. Check"]
+      and j.get("pos") == "3 / 3" and j.get("free") is True and j.get("whole") is True, j)
 lv = r.get("live") or {}
 check("the class's live page: the lecture slide is there, the same for everyone, and no Read to me (the teacher is the voice)",
       lv.get("lecture") is True and lv.get("readShown") is False, lv)

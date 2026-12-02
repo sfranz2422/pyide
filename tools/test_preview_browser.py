@@ -177,6 +177,10 @@ check("nor anyone signed out", nobody.get("/teacher/prevcode/preview").status_co
 lesson_page = teacher.get("/teacher/prevless").get_data(as_text=True)
 check("a lesson's assignment page has 👁 Student preview too (no Edit project: a lesson has no code)",
       'id="student-preview"' in lesson_page and "/teacher/prevless/preview" in lesson_page and 'id="edit-project"' not in lesson_page)
+lp = teacher.get("/a/prevless?preview=1").get_data(as_text=True)
+check("the lesson's student view, opened by its teacher, has Go to slide and Exit preview; a student's doesn't",
+      'id="preview-jump"' in lp and "Exit preview" in lp and "teacherPreview: true" in lp
+      and 'id="preview-jump"' not in kid.get("/a/prevless").get_data(as_text=True), "")
 check("a lesson goes to its own student view", teacher.get("/teacher/prevless/preview").headers.get("Location", "").endswith("/a/prevless?preview=1"))
 
 server = make_server("127.0.0.1", 0, P.app, threaded=True)

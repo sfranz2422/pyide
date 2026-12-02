@@ -588,6 +588,8 @@ window.PyIDENotes = (function () {
     var lastSlide = null;
     function lectureLook(text) {
       body.classList.toggle("is-lecture", isLecture(text));
+      // A scene's ⏭ Skip is the teacher's (their editor, the assignment's preview), never a student's.
+      if (body.setAttribute && body.removeAttribute) { if (skippable()) body.setAttribute("data-skippable", ""); else body.removeAttribute("data-skippable"); }
       readBtn.hidden = !ownReading || !/^ {0,3}:::\s*say\s*$/im.test(String(md || ""));
       paintRead();
       var here = at + "\n" + text;
@@ -1897,10 +1899,11 @@ window.PyIDENotes = (function () {
       // board: — words, not code, written on the board the same way (a class that doesn't program).
       if ((m = /^\s*board:\s?(.*)$/i.exec(t))) { beats.push({ kind: "board", text: m[1] }); return; }
       if ((m = /^\s*output:\s?(.*)$/i.exec(t))) { beats.push({ kind: "output", text: m[1] }); return; }
-      if ((m = /^\s*([A-Za-z][\w .'-]{0,20}?)(\s+thinks)?:\s*(.+)$/.exec(t))) {
+      // `Ava (confused): …` asks for a pose by name (SCENE_POSES); thinks: is the thought cloud.
+      if ((m = /^\s*([A-Za-z][\w.'-]*(?: (?!thinks\b)[A-Za-z][\w.'-]*)?)(\s+thinks)?(?:\s*\((talk|point|think|confused|happy)\))?:\s*(.+)$/i.exec(t))) {
         var who = m[1].trim();
         if (names.indexOf(who) < 0) names.push(who);
-        beats.push({ kind: m[2] ? "think" : "talk", who: who, text: m[3] });
+        beats.push({ kind: m[2] ? "think" : "talk", who: who, text: m[4], pose: m[3] ? m[3].toLowerCase() : null });
         return;
       }
       beats.push({ kind: "bad", text: t });
@@ -1924,6 +1927,27 @@ window.PyIDENotes = (function () {
       '<circle cx="50" cy="42" r="26" fill="#f2c9a0"/><path d="M24 40 Q26 12 50 14 Q76 12 76 40 Q70 26 50 26 Q32 26 24 40Z" fill="' + hair + '"/>' +
       '<circle cx="41" cy="44" r="3.5" fill="#222"/><circle cx="59" cy="44" r="3.5" fill="#222"/><path d="M41 55 Q50 62 59 55" stroke="#222" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
   }
+  /* The cast's pictures (static/scene/<who>-<pose>.webp; the teacher's
+     Gemini art, cut out by tools/build_scene_art.py). A pose a character
+     has no picture for takes the nearest one it has; a name with no
+     pictures at all is drawn (actorSvg), as is anyone where the pictures
+     can't be loaded (PresMaker's own copy). */
+  var SCENE_POSES = { robo: ["talk", "point", "think", "happy"], ava: ["talk", "think", "confused", "happy"], sam: ["talk", "think", "confused", "happy"] };
+  var SCENE_NEAR = { think: ["think", "confused", "talk"], confused: ["confused", "think", "talk"], point: ["point", "talk"], happy: ["happy", "talk"], talk: ["talk"] };
+  var SCENE_BASE = (function () {
+    // Guarded: the tests load this file with no page at all.
+    var me = typeof document !== "undefined" && document.currentScript && document.currentScript.src;
+    return me ? me.replace(/notes\.js(\?.*)?$/, "") : "/static/";
+  })();
+  function castOf(name) {
+    var k = /^robo(t)?$/i.test(name) ? "robo" : String(name).toLowerCase();
+    return SCENE_POSES[k] ? k : null;
+  }
+  function poseSrc(cast, pose) {
+    var have = SCENE_POSES[cast], want = SCENE_NEAR[pose] || [pose, "talk"];
+    for (var i = 0; i < want.length; i++) if (have.indexOf(want[i]) >= 0) return SCENE_BASE + "scene/" + cast + "-" + want[i] + ".webp";
+    return SCENE_BASE + "scene/" + cast + "-talk.webp";
+  }
   function enhanceScenes(root) {
     Array.prototype.forEach.call(root.querySelectorAll("pre > code.language-scene"), function (code) {
       var sc = parseScene(code.textContent);
@@ -1945,12 +1969,22 @@ window.PyIDENotes = (function () {
         var bubble = el("div", "scene-bubble");
         bubble.hidden = true;
         var fig = el("div", "scene-figure");
-        fig.innerHTML = actorSvg(name, i);
+        var cast = castOf(name), img = null;
+        if (cast) {
+          img = el("img", "scene-art");
+          img.alt = "";
+          img.src = poseSrc(cast, "talk");
+          img.onerror = function () { fig.innerHTML = actorSvg(name, i); fig.classList.remove("has-art"); };
+          fig.classList.add("has-art");
+          fig.appendChild(img);
+          // Every pose fetched now, so a change of pose mid-scene never flickers.
+          SCENE_POSES[cast].forEach(function (p) { var pre = new Image(); pre.src = SCENE_BASE + "scene/" + cast + "-" + p + ".webp"; });
+        } else fig.innerHTML = actorSvg(name, i);
         a.appendChild(bubble);
         a.appendChild(fig);
         a.appendChild(el("span", "scene-name", name));
         floor.appendChild(a);
-        actors[name] = { el: a, bubble: bubble };
+        actors[name] = { el: a, bubble: bubble, cast: cast, img: img, fig: fig };
       });
       wrap.appendChild(stage);
       var bar = el("div", "scene-bar");
@@ -1959,6 +1993,8 @@ window.PyIDENotes = (function () {
       var skipBtn = button("btn scene-skip", "⏭ Skip to the end", "Show the whole scene");
       bar.appendChild(playBtn); bar.appendChild(replayBtn); bar.appendChild(skipBtn);
       wrap.appendChild(bar);
+      // A line still being typed when ⏸ was pressed: ▶ finishes it before going on (it was left cut off).
+      var pendingType = null;
       var at = 0, playing = false, timer = null, still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       function seen() {
         if (wrap.hasAttribute("data-seen")) return;
@@ -1972,13 +2008,23 @@ window.PyIDENotes = (function () {
         playBtn.textContent = playing ? "⏸ Pause" : at >= sc.beats.length ? "▶ Play" : at ? "▶ Keep going" : "▶ Play";
         playBtn.hidden = at >= sc.beats.length && !playing;
         replayBtn.hidden = !at;
-        skipBtn.hidden = at >= sc.beats.length;
+        skipBtn.hidden = at >= sc.beats.length || !canSkip();
         wrap.setAttribute("data-beat", String(at));
       }
+      function pose(a, p) {
+        if (!a || !a.cast || !a.img || !a.fig.classList.contains("has-art")) return;
+        var src = poseSrc(a.cast, p);
+        if (a.img.getAttribute("src") !== src) a.img.setAttribute("src", src);
+        a.el.setAttribute("data-pose", p);
+      }
+      function everyone(p) { Object.keys(actors).forEach(function (k) { pose(actors[k], p); }); }
       function reset() {
         codeEl.textContent = ""; outEl.textContent = "";
         Object.keys(actors).forEach(function (k) { actors[k].bubble.hidden = true; actors[k].el.classList.remove("is-talking"); });
+        everyone("talk");
       }
+      // The robot points while the board is written on (the teacher's art: "robo pointing up at the board").
+      function teacherPoints() { Object.keys(actors).forEach(function (k) { if (actors[k].cast === "robo") pose(actors[k], "point"); }); }
       function say(b, instant) {
         Object.keys(actors).forEach(function (k) { actors[k].el.classList.remove("is-talking"); actors[k].bubble.hidden = true; });
         var a = actors[b.who] || actors[sc.names[1]] || actors[sc.names[0]];
@@ -1987,6 +2033,7 @@ window.PyIDENotes = (function () {
         a.bubble.className = "scene-bubble " + shape;
         md(a.bubble, b.text, true);
         a.bubble.hidden = false;
+        pose(a, b.pose || (b.kind === "think" ? "think" : "talk"));
         if (!instant) { void a.bubble.offsetWidth; a.bubble.classList.add("is-new"); a.el.classList.add("is-talking"); }
       }
       // One beat: shown, then `done` after the time it takes to read or type it.
@@ -1998,14 +2045,18 @@ window.PyIDENotes = (function () {
           return done(instant ? 0 : 1100);
         }
         if (b.kind === "code" || b.kind === "board") {
+          teacherPoints();
           var line = el("span", (b.kind === "board" ? "scene-code-line scene-text-line" : "scene-code-line") + " is-typing", "");
           codeEl.appendChild(line);
           if (instant) { line.textContent = b.text; line.classList.remove("is-typing"); return done(0); }
           var i = 0;
           (function type() {
-            if (!playing || !wrap.isConnected) return;
+            if (!wrap.isConnected) return;
+            if (!playing) { pendingType = type; return; }
             line.textContent = b.text.slice(0, ++i);
-            if (i < b.text.length) { timer = setTimeout(type, 38); return; }
+            // Kept as what's still to do, so a ⏸ (which cancels the timer) can be picked up here.
+            if (i < b.text.length) { pendingType = type; timer = setTimeout(type, 38); return; }
+            pendingType = null;
             line.classList.remove("is-typing");
             done(500);
           })();
@@ -2017,38 +2068,50 @@ window.PyIDENotes = (function () {
       }
       function step() {
         if (!playing || !wrap.isConnected) return;
-        if (at >= sc.beats.length) { playing = false; Object.keys(actors).forEach(function (k) { actors[k].el.classList.remove("is-talking"); }); paint(); seen(); return; }
+        if (at >= sc.beats.length) {
+          playing = false;
+          Object.keys(actors).forEach(function (k) { actors[k].el.classList.remove("is-talking"); });
+          everyone("happy");   // the end of a scene: everyone pleased with it
+          paint(); seen(); return;
+        }
         var b = sc.beats[at++];
         paint();
         beat(b, still, function (wait) { timer = setTimeout(step, wait); });
       }
       function showAll() {
-        clearTimeout(timer); playing = false; reset();
+        clearTimeout(timer); playing = false; pendingType = null; reset();
         var lastTalk = null;
         sc.beats.forEach(function (b) {
           if (b.kind === "talk" || b.kind === "think") lastTalk = b;
           else beat(b, true, function () {});
         });
         if (lastTalk) say(lastTalk, true);
+        everyone("happy");
         at = sc.beats.length;
         paint(); seen();
       }
       playBtn.addEventListener("click", function () {
-        if (playing) { playing = false; clearTimeout(timer); paint(); return; }
-        if (at >= sc.beats.length) { at = 0; reset(); }
+        if (playing) { playing = false; clearTimeout(timer); paint(); return; }   // pendingType: the line, if one was typing
+        if (at >= sc.beats.length) { at = 0; reset(); pendingType = null; }
         playing = true;
         paint();
-        step();
+        if (pendingType) { var go = pendingType; pendingType = null; go(); }
+        else step();
       });
-      replayBtn.addEventListener("click", function () { clearTimeout(timer); at = 0; reset(); playing = true; paint(); step(); });
+      replayBtn.addEventListener("click", function () { clearTimeout(timer); pendingType = null; at = 0; reset(); playing = true; paint(); step(); });
       skipBtn.addEventListener("click", showAll);
+      /* ⏭ Skip only where the teacher reads (the slide viewer marks it,
+         data-skippable): students watched nothing and skipped to the end
+         (Dec 2026, the teacher: "kids can skip the movie now, we don't want
+         to allow that"). They can still pause and replay. */
+      var canSkip = function () { return !!(wrap.closest && wrap.closest("[data-skippable]")); };
       // A line it can't read is said under the stage, for whoever wrote it.
       sc.beats.filter(function (b) { return b.kind === "bad"; }).forEach(function (b) {
         wrap.appendChild(el("p", "scene-bad small", "This line isn't a scene line (Name: words, Name thinks: words, code:, board:, output:, clear): " + b.text));
       });
       reset();
-      paint();
       code.parentNode.parentNode.replaceChild(wrap, code.parentNode);
+      paint();   // after it's on the slide: canSkip looks at where it sits
     });
   }
 

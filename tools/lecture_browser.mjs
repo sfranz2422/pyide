@@ -36,12 +36,12 @@ try {
   const send = (method, params = {}, sessionId) => new Promise((r) => {
     const i = ++id; waiting[i] = (d) => r(d.result || {}); ws.send(JSON.stringify({ id: i, method, params, sessionId }));
   });
-  async function open(page) {
+  async function open(page, width, cookie) {
     const { targetId } = await send("Target.createTarget", { url: "about:blank" });
     const { sessionId: S } = await send("Target.attachToTarget", { targetId, flatten: true });
     await send("Network.enable", {}, S);
-    await send("Network.setCookie", { name: "session", value: cfg.student, url: cfg.base }, S);
-    await send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 900, deviceScaleFactor: 1, mobile: false }, S);
+    await send("Network.setCookie", { name: "session", value: cookie || cfg.student, url: cfg.base }, S);
+    await send("Emulation.setDeviceMetricsOverride", { width: width || 1300, height: 900, deviceScaleFactor: 1, mobile: false }, S);
     await send("Page.enable", {}, S);
     await send("Page.addScriptToEvaluateOnNewDocument", { source: VOICE }, S);
     await send("Page.navigate", { url: cfg.base + page }, S);
@@ -108,10 +108,32 @@ try {
   }
   // ------------------------------------------------------------ a lesson
   {
-    const ev = await open(cfg.lesson);
+    // A wide screen, as the teacher's (2280px): there a lesson's parts are a centered column.
+    const ev = await open(cfg.lesson + "?preview=1", 2280, cfg.teacher);
     await sleep(800);
-    await ev(MOVE("▶")); await sleep(800);
+    // "Press ▶ Play to start", then the first part played: the Play row sits in the same centered column as the part.
+    // The slide made as wide as the teacher's screen gives it (2280px there; this page puts a pane beside it).
+    await ev("document.querySelector('.notes-body').style.width = '2000px'; document.querySelector('.notes-body').style.maxWidth = 'none'; true");
+    const unplayed = await ev("(function(){ var p = document.querySelector('.reveal-start'); return p ? Math.round(p.getBoundingClientRect().left) : null; })()");
+    await ev("document.querySelector('.reveal-more button').click(); true");
+    await sleep(1500);
+    out.lessonAlign = await ev(`(function(){ var m = document.querySelector('.reveal-more'), p = document.querySelector('.reveal-part');
+      return { more: m ? Math.round(m.getBoundingClientRect().left) : null, part: p ? Math.round(p.getBoundingClientRect().left) : null }; })()`);
+    out.lessonAlign.start = unplayed;
+    await ev.shot("lesson-play");
+    for (let k = 0; k < 20 && !/^2 \//.test((await ev("(document.querySelector('.slide-pos')||{}).textContent")) || ""); k++) {
+      await ev(MOVE("▶")); await sleep(900);
+    }
+    for (let k = 0; k < 10; k++) { const b = await ev("(function(){ var b=document.querySelector('.reveal-more button'); if (b && !b.hidden && !b.disabled) { b.click(); return 1; } return 0; })()"); await sleep(b ? 1200 : 200); }
     out.lesson = await ev(STATE);
+    // Go to slide (the teacher's preview): straight to slide 3, the locks off.
+    out.jump = await ev(`(function(){ var j = document.getElementById('preview-jump'); if (!j) return { menu: false };
+      var opts = [...j.options].map(o => o.textContent); j.value = '2'; j.dispatchEvent(new Event('change'));
+      return { menu: true, opts: opts }; })()`);
+    await sleep(800);
+    out.jump.pos = await ev("document.querySelector('.slide-pos').textContent");
+    out.jump.free = await ev("!document.getElementById('preview-free').hidden");
+    out.jump.whole = await ev("!document.querySelector('.reveal-more') || document.querySelector('.reveal-more').hidden");
     await ev.shot("lecture-lesson");
   }
   // ------------------------------------------------- the class's live page

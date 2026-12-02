@@ -88,7 +88,7 @@ db.commit()
 db.add(accounts.Assignment(slug="scenenotes", app="pyide", teacher_id=t.id, title="Scene", code="print('start')\n",
                            files=json.dumps({"notes.md": NOTES})))
 db.commit()
-sid = s.id
+sid, tid = s.id, t.id
 db.close()
 
 server = make_server("127.0.0.1", 0, P.app, threaded=True)
@@ -96,7 +96,8 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
-    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "student": sign.dumps({"uid": sid}), "page": "/a/scenenotes"}, f)
+    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "student": sign.dumps({"uid": sid}), "page": "/a/scenenotes",
+               "teacher": sign.dumps({"uid": tid}), "edit": "/teacher/scenenotes"}, f)
 run = subprocess.run(["node", os.path.join(HERE, "scene_browser.mjs"), setup, chrome],
                      cwd=ROOT, capture_output=True, text=True, timeout=300)
 try:
@@ -106,10 +107,13 @@ except (ValueError, IndexError):
 
 print("Scenes")
 order = subprocess.run(["node", "-e", "global.window={};global.document={};require(process.argv[1]);"
-                        "const P=window.PyIDENotes;console.log(JSON.stringify([P.parseScene('Ava: hi\\nRobo: yo').names, P.parseScene('Ava: hi\\nBen: yo').names]))",
+                        "const P=window.PyIDENotes;console.log(JSON.stringify([P.parseScene('Ava: hi\\nRobo: yo').names, P.parseScene('Ava: hi\\nBen: yo').names,"
+                        "P.parseScene('Sam thinks: hm\\nAva (confused): huh\\nMs Lee: hi').beats.map(b => [b.kind, b.who, b.pose])]))",
                         os.path.join(ROOT, "static", "notes.js")], capture_output=True, text=True).stdout.strip()
 check("the robot stands on the left whoever speaks first; two students in the order they speak",
-      order == '[["Robo","Ava"],["Ava","Ben"]]', order)
+      order.startswith('[["Robo","Ava"],["Ava","Ben"]'), order)
+check("  Sam thinks: is Sam's thought (never a character called \"Sam thinks\"); (confused) asks for a pose; two-word names work",
+      order.endswith('[["think","Sam",null],["talk","Ava","confused"],["talk","Ms Lee",null]]]'), order)
 check("the browser run finished", not r.get("error"), r.get("error", ""))
 d = r.get("drawn") or {}
 check("a stage: the robot on the left, the student on the right, an empty board, Play",
@@ -122,7 +126,7 @@ check("playing: a talk box over Robo first, then a thought cloud over Ava (the t
       (m.get("first") or {}).get("who") == "Robo" and (m.get("first") or {}).get("kind") == "is-talk"
       and (m.get("second") or {}).get("who") == "Ava" and (m.get("second") or {}).get("kind") == "is-think"
       and (m.get("second") or {}).get("bubbles") == 1, m)
-check("  whoever talks bobs (is-talking), and ⏸ Pause stops it where it is",
+check("  whoever talks bobs (is-talking), and ⏸ Pause stops it where it is (mid-line here: ▶ finishes the line, never leaves it cut off)",
       (m.get("first") or {}).get("talking") is True and m.get("pausedStill") is True, m)
 e = r.get("end") or {}
 check("played through: the code typed line by line, its output under it, a board: line in words, the last talk box up",
@@ -132,7 +136,15 @@ check("played through: the code typed line by line, its output under it, a board
 check("  watched: the slide lets them on, and ↺ Replay is offered", e.get("seen") is True and r.get("heldAfter") is False and e.get("replay") is True,
       (e, r.get("heldAfter")))
 k = r.get("skip") or {}
-check("⏭ Skip to the end shows it all at once", k.get("code") == 3 and k.get("out") == 1 and k.get("seen") is True, k)
+check("the cast is the teacher's pictures: Robo and Ava drawn from static/scene, each in its talking pose to start",
+      (m.get("first") or {}).get("who") == "Robo" and m.get("posesThink") and m["posesThink"][0].startswith("Robo:talk:robo-talk.webp"), m.get("posesThink"))
+check("  a thought cloud puts Ava in her thinking pose", m.get("posesThink") and m["posesThink"][1] == "Ava:think:ava-think.webp", m.get("posesThink"))
+check("  Robo points while code is typed onto the board", m.get("posesCode") and m["posesCode"][0] == "Robo:point:robo-point.webp", m.get("posesCode"))
+check("  at the end, everyone happy", r.get("posesEnd") == ["Robo:happy:robo-happy.webp", "Ava:happy:ava-happy.webp"], r.get("posesEnd"))
+check("a student never gets ⏭ Skip, before or while it plays (the teacher: \"kids can skip the movie now, we don't want to allow that\")",
+      d.get("skip") is False and m.get("skipShown") is False, (d.get("skip"), m.get("skipShown")))
+check("the teacher's preview on the assignment's page has ⏭ Skip", r.get("teacherSkip") is True, r.get("teacherSkip"))
+check("  ⏭ Skip to the end shows it all at once", k.get("code") == 3 and k.get("out") == 1 and k.get("seen") is True, k)
 
 server.shutdown()
 shutil.rmtree(TMP, ignore_errors=True)

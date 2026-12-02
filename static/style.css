@@ -1721,6 +1721,11 @@ body:not(.is-authoring) .notes-body .snippet-guess,
 /* ▶ Play more, at the bottom of what's played so far (notes.js placeMore). */
 .reveal-more { display: flex; align-items: center; gap: 12px; margin: 1.1em 0 .4em; }
 .reveal-more[hidden] { display: none; }
+/* In a lesson's slides every part is a centered column (.lesson-body > *);
+   .reveal-more's own margin above put its left and right back to 0, so
+   ▶ Play more and "Done — on to the next slide" sat at the far left of a
+   wide screen (Hardware, Dec 2026). */
+.lesson-body > .reveal-more, .lesson-body > .reveal-start { margin-left: auto; margin-right: auto; }
 /* Its turn to be pressed — Play more with parts to come, or the next-slide
    arrow once the slide is done: it pulses, so it's seen. */
 .reveal-play.is-ready, .slide-btn.is-ready { animation: ready-pulse 1.4s ease-in-out infinite; }
@@ -5273,3 +5278,9 @@ body.lab-page .lab-wrap { flex: 1; height: auto; }
 @media (prefers-reduced-motion: reduce) { .scene-actor.is-talking .scene-figure, .scene-bubble.is-new, .scene-out-line.is-new, .scene-code-line.is-typing::after { animation: none; } }
 .scene-bad { color: var(--red, #d33); margin: 4px 0 0; }
 .scene-text-line { font-family: var(--sans, inherit); font-size: 17px; }
+.lesson-jump { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+/* The cast's pictures (static/scene/*.webp): taller than the drawn ones. */
+.scene-figure.has-art { width: auto; height: 160px; }
+.scene-figure .scene-art { height: 160px; width: auto; display: block; }
+.scene-actor:has(.has-art) .scene-bubble { bottom: 190px; }
+.scene-floor:has(.has-art) { height: 285px; }

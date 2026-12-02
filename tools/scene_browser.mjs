@@ -48,8 +48,9 @@ try {
   for (let k = 0; k < 50; k++) { await sleep(100); if (await ev("!!document.querySelector('.scene')")) break; }
   const SC = "document.querySelector('.scene')";
   out.drawn = await ev(`({ names: [...${SC}.querySelectorAll('.scene-name')].map(n=>n.textContent),
-    robot: !!${SC}.querySelector('.scene-actor.is-left circle[fill="#f5a623"]'), kid: !!${SC}.querySelector('.scene-actor.is-right circle[fill="#f2c9a0"]'),
+    robot: /robo-talk\.webp$/.test((${SC}.querySelector('.scene-actor.is-left img.scene-art')||{}).src || ''), kid: /ava-talk\.webp$/.test((${SC}.querySelector('.scene-actor.is-right img.scene-art')||{}).src || ''),
     board: ${SC}.querySelector('.scene-code').textContent, play: ${SC}.querySelector('.scene-play').textContent,
+    skip: !${SC}.querySelector('.scene-skip').hidden,
     bad: ${SC}.querySelectorAll('.scene-bad').length })`);
   out.heldBefore = await ev(`${NEXT}.disabled`);
   await shot("scene-start");
@@ -64,6 +65,14 @@ try {
   await shot("scene-talk");
   for (let k = 0; k < 80; k++) { await sleep(100); const b = await ev(BUBBLE); if (b && b.who === "Ava") break; }
   out.mid.second = await ev(BUBBLE);
+  out.mid.skipShown = !(await ev(`${SC}.querySelector('.scene-skip').hidden`));
+  const POSES = `[...${SC}.querySelectorAll('.scene-actor')].map(a => { var i = a.querySelector('img.scene-art');
+    return a.querySelector('.scene-name').textContent + ':' + (a.getAttribute('data-pose') || '') + ':' + (i && i.complete && i.naturalWidth ? i.getAttribute('src').split('/').pop() : 'drawn'); })`;
+  out.mid.posesThink = await ev(POSES);
+  // Robo points while the board is written on (still playing; ⏸ comes next, mid-line).
+  for (let k = 0; k < 80; k++) { await sleep(100); if (await ev(`!!${SC}.querySelector('.scene-code-line.is-typing')`)) break; }
+  await sleep(150);
+  out.mid.posesCode = await ev(POSES);
   await shot("scene-think");
   await ev(`${SC}.querySelector('.scene-play').click(); true`);      // ⏸
   const beat1 = await ev(`${SC}.getAttribute('data-beat')`);
@@ -77,13 +86,26 @@ try {
     words: [...${SC}.querySelectorAll('.scene-text-line')].map(l=>l.textContent), bubble: ([...${SC}.querySelectorAll('.scene-bubble')].find(x=>!x.hidden)||{}).textContent, seen: ${SC}.hasAttribute('data-seen'),
     replay: !${SC}.querySelector('.scene-replay').hidden })`);
   out.heldAfter = await ev(`${NEXT}.disabled`);
+  await sleep(400);
+  out.posesEnd = await ev(POSES);
   await shot("scene-end");
-  // Replay, then skip straight to the end.
-  await ev(`${SC}.querySelector('.scene-replay').click(); true`);
-  await sleep(600);
-  await ev(`${SC}.querySelector('.scene-skip').click(); true`);
+  // The teacher's preview of the notes on the assignment's page (skip: true): ⏭ Skip is theirs.
+  const { targetId: T2 } = await send("Target.createTarget", { url: "about:blank" });
+  const { sessionId: S2 } = await send("Target.attachToTarget", { targetId: T2, flatten: true });
+  await send("Network.enable", {}, S2);
+  await send("Network.setCookie", { name: "session", value: cfg.teacher, url: cfg.base }, S2);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 900, deviceScaleFactor: 1, mobile: false }, S2);
+  await send("Page.enable", {}, S2);
+  await send("Page.navigate", { url: cfg.base + cfg.edit }, S2);
+  const ev2 = async (e) => (await send("Runtime.evaluate", { expression: e, returnByValue: true, awaitPromise: true }, S2)).result?.value;
+  for (let k = 0; k < 150; k++) { await sleep(100); if (await ev2("!!document.querySelector('.slide-nav .slide-btn')")) break; }
+  for (let k = 0; k < 20 && !(await ev2("!!document.querySelector('.scene')")); k++) {
+    await ev2("[...document.querySelectorAll('.slide-nav .slide-btn')].find(b=>b.textContent.trim()==='▶').click(); true"); await sleep(700);
+  }
+  out.teacherSkip = await ev2("!document.querySelector('.scene .scene-skip').hidden");
+  await ev2("document.querySelector('.scene .scene-skip').click(); true");
   await sleep(200);
-  out.skip = await ev(`({ code: ${SC}.querySelectorAll('.scene-code-line').length, out: ${SC}.querySelectorAll('.scene-out-line').length, seen: ${SC}.hasAttribute('data-seen') })`);
+  out.skip = await ev2(`({ code: document.querySelectorAll('.scene .scene-code-line').length, out: document.querySelectorAll('.scene .scene-out-line').length, seen: document.querySelector('.scene').hasAttribute('data-seen') })`);
 } catch (e) {
   out.error = String(e && e.stack || e);
 } finally {

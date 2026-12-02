@@ -3967,6 +3967,9 @@ def _lesson_page(db, item, user, live=None):
                waiting=_waiting(live) if live is not None else False,
                is_host=bool(live is not None and user is not None
                             and user.id == live.host_id),
+               # The teacher's own ?preview=1 (Student preview): Go to slide, as a coding lesson's preview has.
+               teacher_preview=bool(live is None and user is not None and user.id == item.teacher_id
+                                    and request.args.get("preview") == "1"),
                attend_class=_attend_item(db, user, item, live=live is not None))
     return render_template("lesson.html", **ctx)
 

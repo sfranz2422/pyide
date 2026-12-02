@@ -25,8 +25,39 @@
   // holds them there too, and for the same reason never live, where the
   // teacher moves the slides: it wasn't passed here once, so a lesson's cards
   // and predictions silently held nobody, whatever its notes said.
-  var slides = N.slideView($("lesson-body"), { animate: !L.live && !L.viewOnly,
-                                               locked: !L.live && !L.viewOnly, key: L.slug });
+  /* The teacher's Student preview has Go to slide, as a coding lesson's does
+     (app.js previewJump): picking one turns the locks off — no holds, every
+     slide whole (`free`) — and goes there. */
+  var free = false;
+  var slides = N.slideView($("lesson-body"), { animate: function () { return !L.live && !L.viewOnly && !free; },
+                                               locked: function () { return !L.live && !L.viewOnly && !free; }, key: L.slug });
+  (function previewJump() {
+    var jump = $("preview-jump");
+    if (!L.teacherPreview || !jump) return;
+    var cut = N.slides(L.notes || "");
+    var first = document.createElement("option");
+    first.value = ""; first.textContent = "slide…";
+    jump.appendChild(first);
+    cut.forEach(function (t, i) {
+      var lines = String(t).split("\n").map(function (l) { return l.trim(); }).filter(function (l) { return l && !/^:::/.test(l); });
+      var head = lines.filter(function (l) { return /^#{1,6}\s/.test(l); })[0];
+      var name = (head ? head.replace(/^#+\s*/, "") : /^(```|~~~)quiz/.test(lines[0] || "") ? "Question" : (lines[0] || "")).replace(/[`*_]/g, "");
+      var o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = (i + 1) + ". " + (name.length > 48 ? name.slice(0, 47) + "…" : name);
+      jump.appendChild(o);
+    });
+    $("preview-jump-wrap").hidden = cut.length < 2;
+    jump.addEventListener("change", function () {
+      if (jump.value === "") return;
+      var i = +jump.value;
+      jump.value = "";
+      free = true;
+      $("preview-free").hidden = false;
+      slides.show(L.notes);           // shown again: the viewer drops its lock and its Play
+      slides.go(i);
+    });
+  })();
 
   // ------------------------------------------------------------ theme
   (function themeSwitch() {

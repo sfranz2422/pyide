@@ -35,6 +35,15 @@
       <span id="live-state" class="chip live-chip" aria-live="polite">Connecting…</span>
       <button id="lesson-back" type="button" class="linkbtn" hidden></button>
     {% endif %}
+    {% if teacher_preview %}
+      {#  Go to slide (lesson.js; Dec 2026, the teacher: a Hardware lesson had no way to
+          skip to a slide, "like i do in the programming lessons"). Picking one turns the
+          locks off, and every slide shows whole, until the page is opened again. #}
+      <label id="preview-jump-wrap" class="lesson-jump">Go to
+        <select id="preview-jump" class="field" title="Skip ahead to any slide: the locks are off from then on"></select></label>
+      <span id="preview-free" class="preview-free" hidden title="Go to slide turned the locks off. Open the preview again to go through as a student would.">🔓 Locks off</span>
+      <a class="btn" href="{{ url_for('teacher_assignment', slug=item.slug) }}" title="Back to the assignment's page">Exit preview</a>
+    {% endif %}
     <button id="theme" class="btn btn-icon-only" title="Switch between light and dark">
       <span id="theme-glyph">☾</span>
     </button>
@@ -74,6 +83,7 @@
     signedIn: {{ 'true' if user else 'false' }},
     // Opened through a class's view-only link: questions say so.
     viewOnly: {{ 'true' if visitor else 'false' }},
+    teacherPreview: {{ 'true' if teacher_preview else 'false' }},
     turnInUrl: "{{ url_for('turn_in_lesson', slug=item.slug) }}"
   };
 </script>
