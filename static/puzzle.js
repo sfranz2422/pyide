@@ -1590,8 +1590,21 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   /* A page's JavaScript: what's inside its <script> tags, in order — what a
      browser would run. Text outside them is the page, never run. */
   function scriptsOf(page) {
-    var out = [], re = /<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi, m;
-    while ((m = re.exec(String(page || "")))) out.push(m[1]);
+    /* An HTML comment outside a script is skipped whole, as a browser does:
+       a starter's <!-- Your <script> goes here --> is no script (web/autograde.js
+       inlineScripts; Web Design 1 Day 1A, Dec 2026). */
+    var out = [], text = String(page || ""), i = 0, open = /<script\b[^>]*>/gi;
+    while (i < text.length) {
+      var c = text.indexOf("<!--", i);
+      open.lastIndex = i;
+      var m = open.exec(text);
+      if (!m) break;
+      if (c >= 0 && c < m.index) { var end = text.indexOf("-->", c + 4); if (end < 0) break; i = end + 3; continue; }
+      var close = text.slice(open.lastIndex).search(/<\/script\s*>/i);
+      out.push(close < 0 ? text.slice(open.lastIndex) : text.slice(open.lastIndex, open.lastIndex + close));
+      if (close < 0) break;
+      i = open.lastIndex + close + 9;
+    }
     return out;
   }
 

@@ -1,2 +1,2 @@
 Copied from ~/presMaker/web by tools/sync_presmaker.py. Edit PresMaker, then sync.
-8f85723 2026-12-01 Insert: puzzles — lamps and doors, teach the robot a move, train cars, light show, sorting line, hit the target; IDE files synced
+e0aa133 2026-12-02 Insert: the six new puzzle kinds and a boss level

@@ -154,6 +154,28 @@ for i, (s, j) in enumerate(zip(samples, js)):
     check("  sample %d reads the same in both" % (i + 1), same,
           "" if same else "js=%r py=%r" % (j, py))
 
+# ------------------------------- scripts found as the browser finds them
+print("\nA page's scripts, as the browser finds them")
+DAY1A = ("<!doctype html><html><body>\n<h1>Fair</h1>\n"
+         "<!-- Your <script> goes right here, just above </body> -->\n"
+         "<script>\n    let visitor = \"Sam\";\n    console.log(visitor + \" has 3 tickets\");\n</script>\n"
+         "<script type=\"module\">import x from './x.js';</script>\n</body></html>")
+BROKEN = "<body><!-- a note --><script>let a = ;</script></body>"
+script = ("global.window={};eval(require('fs').readFileSync(%s,'utf8'));const T=window.WebIDETests;"
+          "process.stdout.write(JSON.stringify({s: T._inlineScripts(%s).map(x=>x.code.trim()), e: T._syntaxError({'index.html': %s}),"
+          "b: T._syntaxError({'index.html': %s}), t: T._scriptText({'index.html': %s})}))"
+          % (json.dumps(AUTOGRADE), json.dumps(DAY1A), json.dumps(DAY1A), json.dumps(BROKEN), json.dumps(DAY1A)))
+out = subprocess.run([node, "-e", script], capture_output=True, text=True)
+try:
+    sc = json.loads(out.stdout)
+except ValueError:
+    sc = {"error": out.stderr[-300:]}
+check("a <script> inside an HTML comment is no script (Web Design 1 Day 1A's starter comment)",
+      (sc.get("s") or [None])[0] == 'let visitor = "Sam";\n    console.log(visitor + " has 3 tickets");' and len(sc.get("s") or []) == 2, sc)
+check("  so a correct page isn't said to have a syntax error, and its JavaScript is the real script's",
+      sc.get("e") is None and "goes right here" not in (sc.get("t") or "x") and "let visitor" in (sc.get("t") or ""), sc)
+check("  a real syntax error after a comment is still found", (sc.get("b") or {}).get("message", "").startswith("Unexpected token"), sc.get("b"))
+
 # ------------------------------------------- results headed by their slide
 print("\nCheck my work heads the results with their slide")
 SLIDES_MD = ("theme: arcade\n# Lesson\n\n```tests\nuses for\n```\n\n---\n\n"

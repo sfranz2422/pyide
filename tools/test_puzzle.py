@@ -89,6 +89,7 @@ out.jsBad = []; for (const t of ["lang: js\ncommands: is_wall\nR G", "lang: ruby
   try { P._parse(t); out.jsBad.push(null); } catch (e) { out.jsBad.push(e.message); }
 }
 out.scripts = P._scriptsOf('<h1>x</h1>\n<script>let a = 1;</script>\n<p>robot.right()</p>\n<SCRIPT type="text/javascript">\nrobot.right(a);\n</SCRIPT>');
+out.commentScript = P._scriptsOf('<!-- Your <script> goes right here, just above </body> -->\n<script>robot.right();</script>');
 out.chart = (() => { try { const c = P._parse("chart: bar\ntarget: Ice cream 12, Nachos 7\ncode: import pandas as pd"); return { chart: c.chart, target: c.target, start: c.start }; } catch (e) { return e.message; } })();
 out.chartBad = []; for (const t of ["chart: pie\ntarget: a 1, b 2", "chart: bar\nR G", "chart: bar", "chart: bar\ntarget: Popcorn", "target: a 1, b 2\nR G", "chart: line\ntarget: Jan 1 2, Feb 3"]) {
   try { P._parse(t); out.chartBad.push(null); } catch (e) { out.chartBad.push(e.message); }
@@ -361,6 +362,8 @@ check("  Python's names on a js puzzle, a language it doesn't know, and ask: on 
       n.get("jsBad") and all(n["jsBad"]), n.get("jsBad"))
 check("  the page's JavaScript is what's inside its <script> tags, in order, any case; never the page's text",
       n.get("scripts") == ["let a = 1;", "\nrobot.right(a);\n"], n.get("scripts"))
+check("  a <script> inside an HTML comment is no script, as in a browser (a starter's <!-- Your <script> goes here -->)",
+      n.get("commentScript") == ["robot.right();"], n.get("commentScript"))
 c = n.get("chart") or {}
 check("chart: bar with target: — no board; a label may have spaces; code: starts the box",
       c == {"chart": "bar", "target": [{"label": "Ice cream", "height": 12}, {"label": "Nachos", "height": 7}], "start": ["import pandas as pd"]}, c)

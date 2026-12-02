@@ -234,6 +234,35 @@ window.WebIDETests = (function () {
 
   // ------------------------------------------------------------ code checks
 
+  /* A page's inline scripts, as the browser finds them: an HTML comment
+     outside a script is skipped whole, so a starter's
+     `<!-- Your <script> goes right here, just above </body> -->` is no
+     script. A plain regex took the <script> in that comment as a real one,
+     read "goes right here…" as JavaScript, and failed every check on Web
+     Design 1 Day 1A with "Unexpected identifier 'here'" while the page ran
+     fine (Dec 2026, two students' correct code). [{attrs, code}] */
+  function inlineScripts(html) {
+    var out = [], text = String(html || ""), i = 0, open = /<script\b([^>]*)>/gi;
+    while (i < text.length) {
+      var c = text.indexOf("<!--", i);
+      open.lastIndex = i;
+      var m = open.exec(text);
+      if (!m) break;
+      if (c >= 0 && c < m.index) {
+        var end = text.indexOf("-->", c + 4);
+        if (end < 0) break;
+        i = end + 3;
+        continue;
+      }
+      var close = text.slice(open.lastIndex).search(/<\/script\s*>/i);
+      var code = close < 0 ? text.slice(open.lastIndex) : text.slice(open.lastIndex, open.lastIndex + close);
+      out.push({ attrs: m[1], code: code });
+      if (close < 0) break;
+      i = open.lastIndex + close + 9;
+    }
+    return out;
+  }
+
   /* All the project's JavaScript: its .js files and every inline <script>. */
   function scriptText(files) {
     var parts = [];
@@ -241,8 +270,7 @@ window.WebIDETests = (function () {
       var text = String(files[name] || "");
       if (/\.js$/i.test(name)) parts.push(text);
       if (/\.html?$/i.test(name)) {
-        var re = /<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi, m;
-        while ((m = re.exec(text))) parts.push(m[1]);
+        inlineScripts(text).forEach(function (sc) { if (!/\bsrc=/i.test(sc.attrs)) parts.push(sc.code); });
       }
     });
     return parts.join("\n");
@@ -264,8 +292,9 @@ window.WebIDETests = (function () {
       var text = String(files[name] || ""), pieces = [];
       if (/\.js$/i.test(name)) pieces.push(text);
       if (/\.html?$/i.test(name)) {
-        var re = /<script\b(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/gi, m;
-        while ((m = re.exec(text))) if (!/type\s*=\s*["']?module/i.test(m[1])) pieces.push(m[2]);
+        inlineScripts(text).forEach(function (sc) {
+          if (!/\bsrc=/i.test(sc.attrs) && !/type\s*=\s*["']?module/i.test(sc.attrs)) pieces.push(sc.code);
+        });
       }
       pieces.forEach(function (code) {
         if (bad) return;
@@ -502,6 +531,6 @@ window.WebIDETests = (function () {
     });
   }
 
-  return { parse: parse, parseBlock: parseBlock, fromFiles: fromFiles, places: places, run: run, forLevels: forLevels,
+  return { parse: parse, parseBlock: parseBlock, fromFiles: fromFiles, places: places, run: run, forLevels: forLevels, _inlineScripts: inlineScripts, _syntaxError: syntaxError, _scriptText: scriptText,
            renderBlocks: renderBlocks, TIME_LIMIT_MS: TIME_LIMIT_MS };
 })();
