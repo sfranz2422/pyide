@@ -16,7 +16,7 @@ replaces them). Kinds with no box to type in say how they're answered:
 each input() question after `answer` runs.
 """
 
-GROUPS = ["Starting out", "Decisions", "Loops", "Functions", "Lists, objects and data", "Web pages", "Databases"]
+GROUPS = ["Starting out", "Decisions", "Loops", "Functions", "Strings", "Lists, objects and data", "Boss levels", "Web pages", "Databases"]
 
 DEMOS = [
     # ------------------------------------------------------------ Starting out
@@ -107,6 +107,39 @@ DEMOS = [
          answer='import pandas as pd\nimport matplotlib.pyplot as plt\n'
                 'df = pd.DataFrame({"day": ["Mon", "Tue", "Wed"], "shows": [3, 5, 2]})\n'
                 'plt.bar(df["day"], df["shows"])\nplt.show()\n'),
+    # ------------------------------------------- Dec 2026: the newer kinds
+    dict(id="scale", group="Decisions", title="Balance scales", icon="⚖️",
+         good="True, False and the comparison signs: weigh(age >= 13) puts it on a scale, and each row's scale has to say what the target says (13 is the row that catches > for >=).",
+         block="```puzzle\nmatch: scale\nfields: age\ncode: weigh(age _____ 13)\ntarget:\n15 -> True\n13 -> True\n12 -> False\n```",
+         answer="weigh(age >= 13)\n"),
+    dict(id="letters", group="Strings", title="Letter tiles", icon="🔤",
+         good="Indexes and slices: each letter wears its index (and its negative one), the letters the code reads light up, and the screen has to say the target.",
+         block="```puzzle\nmatch: letters\nword: OCEAN\ncode: print(word[_____])\ntarget: CEA\n```",
+         answer="print(word[1:4])\n"),
+    dict(id="street", group="Lists, objects and data", title="A street of houses", icon="🚲",
+         good="Looping over a list: the cart rides past every house as the loop does, and deliver(house) leaves a package. Only the even houses ordered one.",
+         block="```puzzle\nmatch: street\ngiven: houses = 8, 55, 27, 14, 86, 25\ncode: for house in houses:\ntarget: 8, 14, 86\n```",
+         answer="for house in houses:\n    if house % 2 == 0:\n        deliver(house)\n"),
+    dict(id="stream", group="Loops", title="One at a time", icon="🎣",
+         good="The biggest so far, counting, a flag: the items go by one at a time and the variables are signs that change as they do.",
+         block="```puzzle\nmatch: stream\ngiven: fish = 12, 48, 41, 7, 30\nwatch: biggest, smallest\ncode: biggest = fish[0]\ncode: smallest = fish[0]\ntarget: biggest = 48, smallest = 7\n```",
+         answer="biggest = fish[0]\nsmallest = fish[0]\nfor f in fish:\n    if f > biggest:\n        biggest = f\n    if f < smallest:\n        smallest = f\n"),
+    dict(id="kitchen", group="Functions", title="A kitchen of orders", icon="🥪",
+         good="The order of steps, then a function with a parameter: add(\"ham\") and serve(), and with define: one make_sandwich(filling) for every order.",
+         block="```puzzle\nmatch: kitchen\ndefine: make_sandwich\nmax lines: 7\ntarget:\nbread, ham, bread\nbread, cheese, bread\nbread, tomato, bread\n```",
+         answer="def make_sandwich(filling):\n    add(\"bread\")\n    add(filling)\n    add(\"bread\")\n    serve()\n\nfor order in orders:\n    make_sandwich(order[1])\n"),
+    dict(id="tank", group="Boss levels", title="Fill the tank (a new size every Run)", icon="🪣",
+         good="while loops: three tanks, a different size every Run, so a counted loop fills only the one it was counted for. Stop when it's full.",
+         block="```puzzle\nmatch: tank\nsize: 20-50\nbucket: 3\nrandom: 3\ncount: yes\n```",
+         answer="buckets = 0\nwhile not is_full():\n    carry()\n    buckets = buckets + 1\nprint(buckets)\n"),
+    dict(id="random", group="Boss levels", title="A board that changes", icon="❔",
+         good="Any robot puzzle: each ? is a gem or nothing, drawn again every Run, three boards at a time, so the robot has to look.",
+         block="```puzzle\nrandom: 3\nmax lines: 6\nR . . . .\n# ? ? ? ?\n```",
+         answer="for step in range(4):\n    robot.right()\n    if robot.sees_gem(\"down\"):\n        robot.down()\n        robot.up()\n"),
+    dict(id="bossword", group="Boss levels", title="Any word", icon="🔤",
+         good="Letter tiles with a word drawn every Run (solution: is the teacher's program, never shown): word[4] gets OCEAN's last letter and no other word's.",
+         block="```puzzle\nmatch: letters\nword: {OCEAN|PLANET|ROBOT|GALAXY|MOON}\nrandom: 3\ncode: print(word[_____])\nsolution:\nprint(word[-1])\n```",
+         answer="print(word[-1])\n"),
     # --------------------------------------------------------------- Web pages
     dict(id="page", group="Web pages", title="A page to match", icon="🖼",
          good="HTML and CSS: elements, words and styles compared, however they're written.",

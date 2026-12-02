@@ -1,2 +1,2 @@
 Copied from ~/presMaker/web by tools/sync_presmaker.py. Edit PresMaker, then sync.
-161842e 2026-12-01 Insert: puzzles — put the lines in order, paint the grid, trace it (Python tutorials); IDE files synced
+8f85723 2026-12-01 Insert: puzzles — lamps and doors, teach the robot a move, train cars, light show, sorting line, hit the target; IDE files synced

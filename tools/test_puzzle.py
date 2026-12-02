@@ -536,7 +536,7 @@ try:
     help_bad = json.loads(hr.stdout.strip())
 except ValueError:
     help_bad = [hr.stderr[-300:]]
-check("the help page's puzzle examples (nineteen) can all be drawn", len(HELP) == 19 and not any(help_bad), (len(HELP), help_bad))
+check("the help page's puzzle examples (twenty-six) can all be drawn", len(HELP) == 26 and not any(help_bad), (len(HELP), help_bad))
 
 
 def find_chrome():

@@ -73,7 +73,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   // JavaScript's names for the same (`lang: js`): robot.isWall("right").
   var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft", light_on: "lightOn", is_door: "isDoor", on_lamp: "onLamp" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
-  var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order", "grid", "trace", "train", "lights", "conveyor", "launch"];
+  var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order", "grid", "trace", "train", "lights", "conveyor", "launch",
+                 "scale", "letters", "street", "stream", "tank", "kitchen"];
 
   /* OBJECTS (`match: objects`; Programming 1's OOP lessons, Nov 2026, the
      teacher: the robot "seems a little strange" for objects). The target is
@@ -917,6 +918,15 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       "print('@@PUZZLE-BELT@@' + json.dumps(_out))"
     ].join("\n");
   }
+  /* The crates a Run sends down the belt: as written, or drawn afresh (random:). */
+  function conveyorCrates(p) {
+    var n = p.drawn ? (p.random || p.crateLines.length) : p.crateLines.length, out = [];
+    for (var i = 0; i < n; i++) {
+      var c = p.crateLines[i % p.crateLines.length];
+      out.push({ vals: valuesOf(p.drawn ? drawRandom(c.text) : c.text), bin: p.drawn ? null : c.bin });
+    }
+    return out;
+  }
   function conveyorAnswer(r) {
     var text = (r && r.text) || "", m = /@@PUZZLE-BELT@@(.*)/.exec(text);
     if (!m) {
@@ -1687,9 +1697,1050 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     return box;
   }
 
+  /* =====================================================================
+     RANDOM CASES (`random: 3`; Dec 2026, the teacher liked a "boss level that
+     changes every time you play"): a program that only works for the numbers
+     on the slide — the answer worked out by hand and typed in — no longer
+     solves it. In a puzzle's values {1-99} is a whole number from 1 to 99,
+     {red|blue} one of those, and {1-99}*6 six of them with commas between;
+     every Run draws them again, and `random: N` is how many different cases
+     one Run tries, all of which must come out right. Where the right answer
+     depends on what was drawn (a crate's bin, a word's slice), `solution:` —
+     the teacher's own program, never drawn on the slide — is run on the same
+     cases for the target. A robot board's `?` square is a gem or floor. */
+  function rand() { var r = window.IDEPuzzle && window.IDEPuzzle._rand; return (r || Math.random)(); }
+  var RANDOM_RE = /\{\s*(-?\d+)\s*-\s*(-?\d+)\s*\}(?:\*(\d+))?|\{([^{}|]*(?:\|[^{}|]*)+)\}(?:\*(\d+))?/g;
+  function hasRandom(t) { RANDOM_RE.lastIndex = 0; var y = RANDOM_RE.test(String(t)); RANDOM_RE.lastIndex = 0; return y; }
+  function drawRandom(t) {
+    return String(t).replace(RANDOM_RE, function (all, lo, hi, n1, alts, n2) {
+      var one = lo !== undefined
+        ? function () { var a = +lo, b = +hi; if (a > b) { var x = a; a = b; b = x; } return String(a + Math.floor(rand() * (b - a + 1))); }
+        : function () { var opts = alts.split("|").map(function (s) { return s.trim(); }); return opts[Math.floor(rand() * opts.length)]; };
+      var n = +(n1 || n2 || 1), out = [];
+      for (var i = 0; i < n; i++) out.push(one());
+      return out.join(", ");
+    });
+  }
+  // Every word a {a|b|c} could be, for a kitchen's shelves before anything is drawn.
+  function everyChoice(t) {
+    return String(t).replace(/\{([^{}]*)\}(?:\*\d+)?/g, function (all, alts) { return alts.split("|").join(", "); });
+  }
+  // A value as written in a puzzle: numbers are numbers, the rest strings (quotes kept off).
+  function valueOf(t) { return /^-?\d+(\.\d+)?$/.test(String(t).trim()) ? +t : t; }
+  function valuesOf(text) { return answersOf(text).map(valueOf); }
+  function sameValue(a, b) { return a === b || (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-9); }
+  function shownValue(v) { return typeof v === "string" ? "“" + v + "”" : String(v); }
+  /* `given: houses = 8, 55, 27` — a variable the program starts with: a list
+     when the value has commas or [brackets], else one value. */
+  function givenValue(text, list) {
+    var t = String(text).trim();
+    t = t.replace(/^\[|\]$/g, "");
+    return list ? (t.trim() ? valuesOf(t) : []) : valueOf(answersOf(t)[0] || "");
+  }
+  function givenCase(p) {
+    return p.given.map(function (g) { return { name: g.name, value: givenValue(p.random || hasRandom(g.text) ? drawRandom(g.text) : g.text, g.list) }; });
+  }
+  function nthCase(p, i, n) { return n > 1 ? (p.match === "tank" ? "Tank " : "Case ") + (i + 1) + ": " : ""; }
+  function capital(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+  // What a program printed last: the screen, in puzzles with one.
+  function screenOf(printed) {
+    var ls = String(printed || "").split("\n").map(function (s) { return s.replace(/\s+$/, ""); }).filter(Boolean);
+    return ls.length ? ls[ls.length - 1] : null;
+  }
+
+  /* The Python a plug kind runs: the shared part (errors said with the
+     line, a guard that stops a loop that never ends with a sentence before
+     the worker's time limit ends it saying nothing, printing caught per
+     case), the kind's own `_one(code, case)`, then every case — the
+     student's program, and the solution's when there is one, on the same
+     case. `_post` may compare the two in Python (stream: Python's own ==). */
+  function plugProgram(code, solution, cases, kindPy) {
+    return [
+      "import json, io, contextlib, traceback, sys, ast",
+      "def _pyide_err(_e):",
+      "    if isinstance(_e, SyntaxError):",
+      "        return 'Line %s: SyntaxError: %s' % (_e.lineno, _e.msg)",
+      "    _at = [f.lineno for f in traceback.extract_tb(_e.__traceback__) if f.filename == '<exec>']",
+      "    return ('Line %d: ' % _at[-1] if _at else '') + type(_e).__name__ + ': ' + str(_e)",
+      "def _exec(c, ns):",
+      "    buf, err, n = io.StringIO(), '', [0]",
+      "    def _line(f, e, a):",
+      "        if e == 'line':",
+      "            n[0] += 1",
+      "            if n[0] > 100000:",
+      "                raise RuntimeError('the program ran 100,000 lines: is a loop running forever?')",
+      "        return _line",
+      "    def _call(f, e, a):",
+      "        return _line if f.f_code.co_filename == '<exec>' else None",
+      "    ns.setdefault('__name__', '__main__')",
+      "    sys.settrace(_call)",
+      "    try:",
+      "        with contextlib.redirect_stdout(buf):",
+      "            exec(c, ns)",
+      "    except Exception as e:",
+      "        err = _pyide_err(e)",
+      "    finally:",
+      "        sys.settrace(None)",
+      "    return buf.getvalue(), err",
+      "def _prep(src):",
+      "    return compile(src, '<exec>', 'exec')",
+      "def _post(row, case):",
+      "    pass"
+    ].concat(kindPy, [
+      "def _main():",
+      "    try:",
+      "        c = _prep(" + JSON.stringify(String(code)) + ")",
+      "    except SyntaxError as e:",
+      "        return {'error': _pyide_err(e)}",
+      "    s = None",
+      "    if " + (solution ? "True" : "False") + ":",
+      "        try:",
+      "            s = _prep(" + JSON.stringify(String(solution || "")) + ")",
+      "        except SyntaxError as e:",
+      "            return {'error': 'the puzzle\\'s solution: can\\'t run: ' + _pyide_err(e)}",
+      "    rows = []",
+      "    for case in json.loads(" + JSON.stringify(JSON.stringify(cases)) + "):",
+      "        row = {'got': _one(c, case)}",
+      "        if s is not None:",
+      "            row['want'] = _one(s, case)",
+      "        _post(row, case)",
+      "        rows.append(row)",
+      "    return {'rows': rows}",
+      "print('@@PUZZLE-RUN@@' + json.dumps(_main()))"
+    ]).join("\n");
+  }
+  function plugAnswer(r) {
+    var text = (r && r.text) || "", m = /@@PUZZLE-RUN@@(.*)/.exec(text), d;
+    if (!m) return { error: (r && r.error) || "the program couldn't run", rows: null, printed: "" };
+    try { d = JSON.parse(m[1]); } catch (e) { return { error: "the program couldn't run", rows: null, printed: "" }; }
+    d.error = d.error || "";
+    d.printed = (d.rows || []).map(function (x) { return x.got.printed || ""; }).join("");
+    return d;
+  }
+  // The teacher's solution: stopped on a case. Said plainly: it's the puzzle's fault, not the student's.
+  function solutionBroken(got) {
+    if (/^the puzzle's solution/.test(got.error || "")) return "This puzzle can't check your program: " + got.error;
+    for (var i = 0; got.rows && i < got.rows.length; i++)
+      if (got.rows[i].want && got.rows[i].want.error) return "This puzzle can't check your program: the puzzle's solution: stopped (" + got.rows[i].want.error + ").";
+    return "";
+  }
+  // Errors with a tip in a student's words, where Python's own sentence isn't one.
+  function errorTip(err) {
+    err = String(err || "");
+    if (/meant ['"]==['"]/i.test(err)) return " One = gives a variable a value; comparing takes two: ==.";
+    if (/does not support item assignment/.test(err) && /'str'/.test(err)) return " Text can't be changed in place: make a new string from pieces, like word[:2] + \"X\" + word[3:].";
+    if (/100,000 lines/.test(err)) return " Does something inside the loop change, so it can end?";
+    return "";
+  }
+  function stopped(err, on) {
+    var tip = errorTip(err);
+    return (on ? on + "your" : "Your") + " program stopped: " + err + (tip && !/[.?!]$/.test(err) ? "." : "") + tip;
+  }
+
+  /* ---------------------------------------------------------------- SCALE
+     `match: scale` (True, False and comparisons): weigh(a < b) puts a
+     comparison on a balance scale — the two sides on its pans, the sign
+     between, True or False over it, tipping to the bigger number. The
+     comparison is taken apart before it runs (an ast rewrite: weigh(a < b)
+     becomes weigh(_cmp(a, "<", b))), or weigh would only ever see True.
+       target: True, False, True     the scales, in order, one run
+       fields: age  + rows `15 -> True`   the program run once a row, age set
+     (`random:` rows like `{10-16}`, with a solution:). */
+  var SCALE_PY = [
+    "import operator",
+    "_OPS = {ast.Eq: '==', ast.NotEq: '!=', ast.Lt: '<', ast.LtE: '<=', ast.Gt: '>', ast.GtE: '>=', ast.In: 'in', ast.NotIn: 'not in', ast.Is: 'is', ast.IsNot: 'is not'}",
+    "_FN = {'==': operator.eq, '!=': operator.ne, '<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': operator.ge,",
+    "       'in': lambda a, b: a in b, 'not in': lambda a, b: a not in b, 'is': operator.is_, 'is not': operator.is_not}",
+    "class _Cmp:",
+    "    def __init__(self, l, op, r):",
+    "        self.l, self.op, self.r, self.v = l, op, r, _FN[op](l, r)",
+    "    def __bool__(self):",
+    "        return bool(self.v)",
+    "class _Weigh(ast.NodeTransformer):",
+    "    def visit_Call(self, n):",
+    "        self.generic_visit(n)",
+    "        if isinstance(n.func, ast.Name) and n.func.id == 'weigh' and len(n.args) == 1 and isinstance(n.args[0], ast.Compare) and len(n.args[0].ops) == 1:",
+    "            c = n.args[0]",
+    "            n.args = [ast.Call(func=ast.Name(id='_pyide_cmp', ctx=ast.Load()), args=[c.left, ast.Constant(value=_OPS[type(c.ops[0])]), c.comparators[0]], keywords=[])]",
+    "        return n",
+    "def _prep(src):",
+    "    return compile(ast.fix_missing_locations(_Weigh().visit(ast.parse(src, '<exec>'))), '<exec>', 'exec')",
+    "def _num(x):",
+    "    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else None",
+    "def _one(c, case):",
+    "    w = []",
+    "    def weigh(x):",
+    "        if isinstance(x, _Cmp):",
+    "            w.append({'l': repr(x.l), 'op': x.op, 'r': repr(x.r), 'ln': _num(x.l), 'rn': _num(x.r), 'v': bool(x.v), 'str': isinstance(x.l, str) and isinstance(x.r, str)})",
+    "        elif isinstance(x, bool):",
+    "            w.append({'v': x})",
+    "        else:",
+    "            w.append({'bad': repr(x)})",
+    "        if len(w) > 50:",
+    "            raise RuntimeError('that is 50 weighings: is a loop running forever?')",
+    "    ns = dict(zip(case['fields'], case['vals']))",
+    "    ns.update({'weigh': weigh, '_pyide_cmp': _Cmp})",
+    "    printed, err = _exec(c, ns)",
+    "    return {'w': w, 'printed': printed, 'error': err}"
+  ];
+  function boolOf(t) {
+    var s = String(t).trim();
+    if (s === "True") return true;
+    if (s === "False") return false;
+    throw new Error("“" + s + "” isn't True or False (a capital T or F, as Python writes them).");
+  }
+  function fieldsText(fields, vals) {
+    return fields.map(function (f, i) { return f + " " + (typeof vals[i] === "string" ? "\"" + vals[i] + "\"" : vals[i]); }).join(", ");
+  }
+  // Why a scale said the other thing, when there's a usual reason.
+  function scaleTip(w) {
+    if (!w || w.bad || !w.op) return "";
+    if (w.ln !== null && w.ln !== undefined && w.ln === w.rn && /^[<>]=?$/.test(w.op))
+      return " Both sides are " + w.l + ": < and > say False when they're the same, <= and >= say True.";
+    if (w.str && w.l.toLowerCase() === w.r.toLowerCase() && w.l !== w.r) return " Capital letters count: Python sees " + w.l + " and " + w.r + " as different.";
+    return "";
+  }
+  function judgeScale(p, cases, got) {
+    var no = function (s) { return { solved: false, say: s, marks: [] }; };
+    if (got.error && !got.rows) return no(stopped(got.error));
+    var sb = solutionBroken(got);
+    if (sb) return no(sb);
+    var wantOf = function (i) {
+      var row = got.rows[i];
+      if (row.want) return p.fields ? (row.want.w[0] || {}).v : row.want.w.map(function (x) { return x.v; });
+      return p.fields ? cases[i].want : cases[i].wants;
+    };
+    if (!p.fields) {
+      var r = got.rows[0].got, ws = r.w, want = wantOf(0);
+      if (r.error) return no(stopped(r.error));
+      var marks = want.map(function (x, i) { return ws[i] && !ws[i].bad && ws[i].v === x ? "ok" : "no"; });
+      if (!ws.length) return no("Nothing was weighed: put a comparison on a scale with weigh( ), like weigh(4 < 37).");
+      for (var i = 0; i < ws.length; i++)
+        if (ws[i].bad) return { solved: false, marks: marks, say: "Scale " + (i + 1) + " was given " + ws[i].bad + ": weigh( ) takes a comparison, like weigh(4 < 37)." };
+      var k = marks.indexOf("no");
+      if (k >= 0 && !ws[k]) return { solved: false, marks: marks, say: "There are " + want.length + " scales, and you weighed " + ws.length + ". Scale " + (k + 1) + " is still empty." };
+      if (k >= 0) return { solved: false, marks: marks, say: "Scale " + (k + 1) + " says " + (ws[k].v ? "True" : "False") + ". It should say " + (want[k] ? "True" : "False") + "." + scaleTip(ws[k]) };
+      if (ws.length > want.length) return { solved: false, marks: marks, say: "You weighed " + ws.length + " things, and there are " + want.length + " scales." };
+      return { solved: true, marks: marks, say: "⚖️ Solved! Every scale says what it should." };
+    }
+    var ms = cases.map(function (c, i) { var r2 = got.rows[i].got; return !r2.error && r2.w.length === 1 && !r2.w[0].bad && r2.w[0].v === wantOf(i) ? "ok" : "no"; });
+    var bad = ms.indexOf("no");
+    if (bad < 0) return { solved: true, marks: ms, say: "⚖️ Solved! Every scale says what it should." };
+    var c2 = cases[bad], r3 = got.rows[bad].got, on = "With " + fieldsText(p.fields, c2.vals) + ": ", right = ms.filter(function (m) { return m === "ok"; }).length, say;
+    if (r3.error) say = stopped(r3.error, on);
+    else if (!r3.w.length) say = on + "nothing was weighed. Put your comparison on the scale: weigh(" + p.fields[0] + " … ).";
+    else if (r3.w.length > 1) say = on + "you weighed " + r3.w.length + " things. Weigh one comparison each time.";
+    else if (r3.w[0].bad) say = on + "the scale was given " + r3.w[0].bad + ": weigh( ) takes a comparison, like weigh(" + p.fields[0] + " > 10).";
+    else say = on + "your scale says " + (r3.w[0].v ? "True" : "False") + ". It should say " + (wantOf(bad) ? "True" : "False") + "." + scaleTip(r3.w[0]);
+    return { solved: false, marks: ms, say: say + " (" + right + " of " + cases.length + " right.)" };
+  }
+  function drawScale(w, label, mark) {
+    var s = el("div", "pz-scale" + (mark ? " is-" + mark : ""));
+    var known = w && !w.bad && w.v !== undefined;
+    var sign = el("div", "pz-scale-sign" + (known ? (w.v ? " is-true" : " is-false") : ""), known ? (w.v ? "True" : "False") : "?");
+    s.appendChild(sign);
+    var beam = el("div", "pz-scale-beam"), tilt = 0;
+    if (w && typeof w.ln === "number" && typeof w.rn === "number" && w.ln !== w.rn) tilt = w.ln > w.rn ? -9 : 9;
+    beam.style.setProperty("--tilt", tilt + "deg");
+    beam.appendChild(el("span", "pz-pan", w && w.l !== undefined ? w.l : known ? "" : "?"));
+    beam.appendChild(el("span", "pz-scale-op", w && w.op ? w.op : ""));
+    beam.appendChild(el("span", "pz-pan", w && w.r !== undefined ? w.r : known ? "" : "?"));
+    s.appendChild(beam);
+    s.appendChild(el("div", "pz-scale-post"));
+    s.appendChild(el("div", "pz-scale-label", label));
+    return s;
+  }
+  var SCALE = {
+    py: SCALE_PY,
+    parse: function (p, sections, targetText) {
+      if (p.fields) {
+        p.fields.forEach(function (w) { if (!/^[A-Za-z_]\w*$/.test(w)) throw new Error("“" + w + "” in fields: isn't a variable name."); });
+        var lines = (sections.target || []).filter(function (l) { return l.trim() && !/^\s*#/.test(l); });
+        if (!lines.length) throw new Error("A scale with fields: has a target: section, a row a line: 15 -> True.");
+        p.scaleRows = lines.map(function (l) {
+          var m = /^(.*?)\s*->\s*(\S.*)$/.exec(l), text = m ? m[1] : l.trim();
+          if (!m && !(p.random && p.solution)) throw new Error("“" + l.trim() + "” needs the values, then -> and True or False, like: 15 -> True");
+          if (valuesOf(text).length !== p.fields.length) throw new Error("“" + l.trim() + "” has " + valuesOf(text).length + " value(s), and fields: names " + p.fields.length + ".");
+          return { text: text, want: m ? boolOf(m[2]) : null };
+        });
+      } else {
+        if (p.random) throw new Error("random: on a scale needs fields: — the variables that change every Run.");
+        if (targetText === null) throw new Error("A scale puzzle needs target: what each scale should say, in order: target: True, False.");
+        p.wants = targetText.split(",").map(boolOf);
+      }
+    },
+    cases: function (p) {
+      if (!p.fields) return [{ fields: [], vals: [], wants: p.wants }];
+      var out = [], n = p.random || p.scaleRows.length;
+      for (var i = 0; i < n; i++) {
+        var t = p.scaleRows[i % p.scaleRows.length];
+        out.push({ fields: p.fields, vals: valuesOf(p.random ? drawRandom(t.text) : t.text), want: p.random ? null : t.want });
+      }
+      return out;
+    },
+    judge: judgeScale,
+    placeholder: function (p) { return p.fields ? "weigh(" + p.fields[0] + " >= 13)" : "weigh(4 < 37)"; },
+    draw: function (p) {
+      var host = el("div", "pz-scales");
+      var labels = function (cases, got) {
+        if (!p.fields) return cases[0].wants.map(function (x, i) { return "Scale " + (i + 1) + " · should say " + (x ? "True" : "False"); });
+        return cases.map(function (c, i) {
+          var want = c.want !== null && c.want !== undefined ? c.want : got && got.rows && got.rows[i].want ? (got.rows[i].want.w[0] || {}).v : null;
+          return fieldsText(p.fields, c.vals) + " · should say " + (want === null || want === undefined ? "?" : want ? "True" : "False");
+        });
+      };
+      return {
+        el: host,
+        show: function (cases) {
+          host.textContent = "";
+          labels(cases).forEach(function (t) { host.appendChild(drawScale(null, t, "")); });
+        },
+        play: function (cases, got, v, done, alive) {
+          var ls = labels(cases, got), i = 0, ws = !p.fields ? got.rows[0].got.w : null;
+          (function next() {
+            if (!alive()) return;
+            if (i >= ls.length) return done();
+            var w = ws ? ws[i] : got.rows[i].got.w[0];
+            host.replaceChild(drawScale(w || null, ls[i], v.marks[i] || ""), host.children[i]);
+            i++;
+            setTimeout(next, 450);
+          })();
+        }
+      };
+    }
+  };
+
+  /* -------------------------------------------------------------- LETTERS
+     `match: letters` (strings: indexes, slices, backwards): the word is drawn
+     as tiles, each with its index under it and its negative index over it;
+     the letters the program reads light up as it reads them (word is a str
+     that notes every [i], [a:b] and loop over it), and what it prints last
+     is the screen, which must say the target.
+       word: OCEAN           (word: secret = OCEAN for another name)
+       target: CEA           (several words: word: OCEAN, ROBOT and a target:
+                              section, a line each) */
+  var LETTERS_PY = [
+    "def _one(c, case):",
+    "    seen = []",
+    "    class _Word(str):",
+    "        def __getitem__(self, k):",
+    "            n = len(self)",
+    "            if isinstance(k, slice):",
+    "                seen.append(list(range(*k.indices(n))))",
+    "            elif isinstance(k, int) and -n <= k < n:",
+    "                seen.append([k % n])",
+    "            return str.__getitem__(self, k)",
+    "        def __iter__(self):",
+    "            for i in range(len(self)):",
+    "                seen.append([i])",
+    "                yield str.__getitem__(self, i)",
+    "    _Word.__name__ = _Word.__qualname__ = 'str'   # errors say 'str', as for any text",
+    "    ns = {case['name']: _Word(case['word'])}",
+    "    printed, err = _exec(c, ns)",
+    "    return {'seen': seen[:60], 'printed': printed, 'error': err}"
+  ];
+  function letterTip(got, want, word) {
+    if (got.split("").reverse().join("") === want) return " That's backwards.";
+    if (want.indexOf(got) === 0 && want.length === got.length + 1) return " One letter short: a slice stops just BEFORE its end number, so [1:4] is letters 1, 2 and 3.";
+    if (got.indexOf(want) === 0 && got.length === want.length + 1) return " One letter too many: a slice stops just BEFORE its end number.";
+    if (got.toLowerCase() === want.toLowerCase()) return " Capital letters count.";
+    // Counted from 1: the letter just after the one wanted.
+    if (got.length === 1 && want.length === 1 && word.indexOf(got) === word.indexOf(want) + 1) return " Counting starts at 0: the first letter is [0], the second [1].";
+    return "";
+  }
+  function judgeLetters(p, cases, got) {
+    var no = function (s) { return { solved: false, say: s, marks: [] }; };
+    if (got.error && !got.rows) return no(stopped(got.error));
+    var sb = solutionBroken(got);
+    if (sb) return no(sb);
+    var wants = cases.map(function (c, i) { return c.want !== null ? c.want : screenOf(got.rows[i].want.printed); });
+    var marks = cases.map(function (c, i) { var r = got.rows[i].got; return !r.error && screenOf(r.printed) === wants[i] ? "ok" : "no"; });
+    var bad = marks.indexOf("no");
+    if (bad < 0) return { solved: true, marks: marks, say: "🔓 Solved! " + (cases.length > 1 ? "Every screen says" : "The screen says") + " what it should." };
+    var c = cases[bad], r = got.rows[bad].got, on = cases.length > 1 ? "With the word “" + c.word + "”: " : "", shown = screenOf(r.printed), say;
+    if (r.error) say = stopped(r.error, on);
+    else if (shown === null) say = on + "nothing is on the screen. print( ) what you made from " + c.name + ".";
+    else say = on + "the screen says “" + shown + "”. It should say “" + wants[bad] + "”." + letterTip(shown, wants[bad], c.word);
+    if (marks.indexOf("ok") >= 0) say += " One program has to work for every word.";
+    return { solved: false, marks: marks, say: capital(say) };
+  }
+  function drawWord(c, want) {
+    var box = el("div", "pz-word");
+    var tiles = el("div", "pz-tiles"), n = c.word.length;
+    c.word.split("").forEach(function (ch, i) {
+      var t = el("div", "pz-tile");
+      t.appendChild(el("span", "pz-tile-neg", String(i - n)));
+      t.appendChild(el("span", "pz-tile-ch", ch === " " ? "␣" : ch));
+      t.appendChild(el("span", "pz-tile-i", String(i)));
+      tiles.appendChild(t);
+    });
+    box.appendChild(tiles);
+    var scr = el("div", "pz-screen");
+    scr.appendChild(el("span", "pz-screen-head", "Screen"));
+    box._screen = el("span", "pz-screen-text", "");
+    scr.appendChild(box._screen);
+    box.appendChild(scr);
+    box._want = el("p", "pz-want", "Should say: " + (want === null ? "?" : want));
+    box.appendChild(box._want);
+    return box;
+  }
+  var LETTERS = {
+    py: LETTERS_PY,
+    parse: function (p, sections, targetText) {
+      if (!p.keys.word) throw new Error("A letters puzzle needs word: the word on the tiles, like word: OCEAN.");
+      var m = /^\s*([A-Za-z_]\w*)\s*=\s*(.*)$/.exec(p.keys.word);
+      p.wordName = m ? m[1] : "word";
+      p.words = answersOf(m ? m[2] : p.keys.word).filter(function (w) { return w !== ""; });
+      if (!p.words.length) throw new Error("word: needs a word, like word: OCEAN.");
+      if (p.solution) { p.targets = null; return; }
+      if (p.random || p.words.some(hasRandom)) throw new Error("A letters puzzle whose words change (random:) needs a solution: section: the program that gets it right.");
+      var lines = targetText !== null ? [targetText] : (sections.target || []).filter(function (l) { return l.trim(); });
+      if (lines.length !== p.words.length) throw new Error("A letters puzzle needs a target for each word: " + p.words.length + " word(s), " + lines.length + " target(s). Several go in a target: section, a line each.");
+      p.targets = lines.map(function (l) { return l.trim(); });
+    },
+    cases: function (p) {
+      var n = p.random || p.words.length, out = [];
+      for (var i = 0; i < n; i++)
+        out.push({ name: p.wordName, word: drawRandom(p.words[i % p.words.length]), want: p.targets ? p.targets[i % p.targets.length] : null });
+      return out;
+    },
+    judge: judgeLetters,
+    placeholder: function (p) { return "print(" + p.wordName + "[0])"; },
+    draw: function (p) {
+      var host = el("div", "pz-words"), boxes = [];
+      return {
+        el: host,
+        show: function (cases) {
+          host.textContent = "";
+          boxes = cases.map(function (c) { var b = drawWord(c, c.want); host.appendChild(b); return b; });
+        },
+        play: function (cases, got, v, done, alive) {
+          var k = 0;
+          (function next() {
+            if (!alive()) return;
+            if (k >= cases.length) return done();
+            var b = boxes[k], r = got.rows[k].got, tiles = b.querySelectorAll(".pz-tile"), picks = (r.seen || []).slice(0, 14), j = 0;
+            if (got.rows[k].want) b._want.textContent = "Should say: " + (screenOf(got.rows[k].want.printed) || "");
+            (function pick() {
+              if (!alive()) return;
+              Array.prototype.forEach.call(tiles, function (t) { t.classList.remove("is-read"); });
+              if (j < picks.length) {
+                picks[j].forEach(function (i) { if (tiles[i]) tiles[i].classList.add("is-read"); });
+                j++;
+                return setTimeout(pick, 320);
+              }
+              // Every letter it ever read, left lit.
+              (r.seen || []).forEach(function (s) { s.forEach(function (i) { if (tiles[i]) tiles[i].classList.add("is-read"); }); });
+              var shown = screenOf(r.printed);
+              b._screen.textContent = shown === null ? "" : shown;
+              b.classList.add(v.marks[k] === "ok" ? "is-ok" : "is-no");
+              k++;
+              setTimeout(next, 300);
+            })();
+          })();
+        }
+      };
+    }
+  };
+
+  /* ------------------------------------------------------- STREET, STREAM
+     A list the program loops over, drawn: `given: houses = 8, 55, 27` is a
+     list it starts with (its loop is watched: the list notes each item as
+     the loop reaches it, and houses[i]), other `given:` lines plain values.
+     STREET (`match: street`; looping over a list): a cart rides along the
+     houses as the loop does, and deliver(house) leaves a package there; the
+     target is the houses that get one, in order.
+     STREAM (`match: stream`; the biggest so far, counting, a flag): the
+     items arrive one at a time, and the variables in `watch:` are signs
+     that change as they go by; the target is what they hold at the end
+     (`target: biggest = 48, smallest = 7`), compared by Python's == (so 48
+     and 48.0 are the same, True and 1 are not). */
+  function listWrapPy(cls, onItem) {
+    return [
+      "    class " + cls + "(list):",
+      "        def __iter__(self):",
+      "            i = 0",
+      "            while i < len(self):",
+      "                " + onItem,
+      "                yield list.__getitem__(self, i)",
+      "                i += 1",
+      "        def __getitem__(self, k):",
+      "            if isinstance(k, int) and -len(self) <= k < len(self):",
+      "                i = k % len(self)",
+      "                " + onItem,
+      "            return list.__getitem__(self, k)"
+    ];
+  }
+  var STREET_PY = [
+    "def _one(c, case):",
+    "    ev = []"
+  ].concat(listWrapPy("_Street", "ev.append({'at': i})"), [
+    "    def deliver(house):",
+    "        ev.append({'deliver': house if isinstance(house, (int, float, str)) and not isinstance(house, bool) else repr(house)})",
+    "        if len(ev) > 3000:",
+    "            raise RuntimeError('that is a lot of stops: is a loop running forever?')",
+    "    ns = {'deliver': deliver}",
+    "    for g in case['given']:",
+    "        ns[g['name']] = _Street(g['value']) if g['name'] == case['list'] else g['value']",
+    "    printed, err = _exec(c, ns)",
+    "    return {'ev': ev[:3000], 'printed': printed, 'error': err}"
+  ]);
+  function delivered(r) { return (r.ev || []).filter(function (e) { return "deliver" in e; }).map(function (e) { return e.deliver; }); }
+  function judgeStreet(p, cases, got) {
+    var no = function (s) { return { solved: false, say: s, marks: [] }; };
+    if (got.error && !got.rows) return no(stopped(got.error));
+    var sb = solutionBroken(got);
+    if (sb) return no(sb);
+    var says = [], marks = [];
+    cases.forEach(function (c, i) {
+      var r = got.rows[i].got, want = c.want || delivered(got.rows[i].want), mine = delivered(r), houses = c.given.filter(function (g) { return g.name === c.list; })[0].value;
+      var on = nthCase(p, i, cases.length), say = "";
+      if (r.error) say = stopped(r.error, on);
+      else if (!mine.length && want.length) say = on + "no packages were delivered. Call deliver(…) with each house that gets one.";
+      else {
+        var stray = mine.filter(function (v) { return !houses.some(function (h) { return sameValue(h, v); }); })[0];
+        if (stray !== undefined) say = on + "there's no house " + shownValue(stray) + " on this street.";
+        else {
+          for (var k = 0; k < Math.max(mine.length, want.length) && !say; k++) {
+            if (k >= mine.length) say = on + "only " + mine.length + " package" + (mine.length === 1 ? " was" : "s were") + " delivered, and " + want.length + " houses need one. House " + shownValue(want[k]) + " is still waiting.";
+            else if (k >= want.length) say = on + "house " + shownValue(mine[k]) + " got a package it doesn't need.";
+            else if (!sameValue(mine[k], want[k])) say = on + "package " + (k + 1) + " went to house " + shownValue(mine[k]) + ". It should go to house " + shownValue(want[k]) + ".";
+          }
+        }
+      }
+      marks.push(say ? "no" : "ok");
+      if (say) says.push(capital(say));
+    });
+    if (!says.length) return { solved: true, marks: marks, say: "🚲 Solved! Every package went to the right house." };
+    return { solved: false, marks: marks, say: says[0] + (cases.length > 1 && marks.some(function (m) { return m === "ok"; }) ? " One program has to work on every street." : "") };
+  }
+  function drawStreet(c, want) {
+    var houses = c.given.filter(function (g) { return g.name === c.list; })[0].value;
+    var st = el("div", "pz-street");
+    st.style.setProperty("--n", houses.length);
+    var left = (want || []).slice();
+    houses.forEach(function (h, i) {
+      var hs = el("div", "pz-house");
+      // A house the target sends a package to wears a 📮 (each wanted delivery once).
+      var w = left.findIndex(function (x) { return sameValue(x, h); });
+      if (w >= 0) { left.splice(w, 1); hs.classList.add("is-wanted"); hs.appendChild(el("span", "pz-house-want", "📮")); }
+      hs.appendChild(el("span", "pz-house-roof", "🏠"));
+      hs.appendChild(el("span", "pz-house-num", String(h)));
+      hs.appendChild(el("span", "pz-house-i", c.list + "[" + i + "]"));
+      st.appendChild(hs);
+    });
+    st._cart = el("div", "pz-cart", "🚲");
+    st._cart.style.setProperty("--i", 0);
+    st.appendChild(st._cart);
+    st._houses = houses;
+    return st;
+  }
+  var STREET = {
+    py: STREET_PY,
+    parse: function (p, sections, targetText) {
+      if (!p.listName) throw new Error("A street needs given: the houses, a list: given: houses = 8, 55, 27.");
+      if (p.solution) return;
+      if (p.random || p.given.some(function (g) { return hasRandom(g.text); })) throw new Error("A street whose houses change (random:) needs a solution: section: the program that gets it right.");
+      if (targetText === null) throw new Error("A street needs target: the houses that get a package, in order: target: 8, 14.");
+      p.target = valuesOf(targetText);
+    },
+    cases: function (p) {
+      var n = p.random || 1, out = [];
+      for (var i = 0; i < n; i++) out.push({ given: givenCase(p), list: p.listName, want: p.target || null });
+      return out;
+    },
+    judge: judgeStreet,
+    placeholder: function (p) { return "for house in " + p.listName + ":\n    deliver(house)"; },
+    draw: function (p) {
+      var host = el("div", "pz-streets"), streets = [];
+      return {
+        el: host,
+        show: function (cases, got) {
+          host.textContent = "";
+          streets = cases.map(function (c, i) {
+            var s = drawStreet(c, c.want || (got && got.rows && got.rows[i].want ? delivered(got.rows[i].want) : null));
+            host.appendChild(s); return s;
+          });
+        },
+        play: function (cases, got, v, done, alive) {
+          var self = this;
+          // The 📮s for a solution's street are known only now.
+          if (got.rows.some(function (r) { return r.want; })) self.show(cases, got);
+          var k = 0;
+          (function nextStreet() {
+            if (!alive()) return;
+            if (k >= cases.length) return done();
+            var st = streets[k], r = got.rows[k].got, want = cases[k].want || delivered(got.rows[k].want) || [];
+            var evs = (r.ev || []).slice(0, 120), j = 0, at = -1, n = 0, houses = st._houses, used = {};
+            var pace = Math.max(110, Math.min(380, Math.floor(5000 / Math.max(1, evs.length))));
+            (function step() {
+              if (!alive()) return;
+              if (j >= evs.length) { st.classList.add(v.marks[k] === "ok" ? "is-ok" : "is-no"); k++; return setTimeout(nextStreet, 300); }
+              var e = evs[j++];
+              if ("at" in e) { at = e.at; st._cart.style.setProperty("--i", at); }
+              else {
+                // Where it lands: the house the cart is at, if that's the one; else the first such house.
+                var hi = at >= 0 && sameValue(houses[at], e.deliver) ? at : houses.findIndex(function (h, x) { return sameValue(h, e.deliver) && !used[x]; });
+                if (hi < 0) hi = houses.findIndex(function (h) { return sameValue(h, e.deliver); });
+                var ok = n < want.length && sameValue(want[n], e.deliver);
+                n++;
+                if (hi >= 0) {
+                  used[hi] = 1;
+                  var h = st.children[hi];
+                  h.appendChild(el("span", "pz-pkg" + (ok ? "" : " is-wrong"), "📦"));
+                  if (!ok) h.classList.add("is-wrong");
+                }
+              }
+              setTimeout(step, pace);
+            })();
+          })();
+        }
+      };
+    }
+  };
+
+  var STREAM_PY = [
+    "def _snap(ns, names):",
+    "    return {n: repr(ns[n]) for n in names if n in ns}",
+    "def _same(a, b):",
+    "    if isinstance(a, bool) or isinstance(b, bool):",
+    "        return type(a) is type(b) and a == b",
+    "    if isinstance(a, (int, float)) and isinstance(b, (int, float)):",
+    "        return abs(a - b) < 1e-9",
+    "    return type(a) is type(b) and a == b",
+    "def _one(c, case):",
+    "    ev = []",
+    "    ns = {}"
+  ].concat(listWrapPy("_Stream", "ev.append({'at': i, 'vars': _snap(ns, case['watch'])})"), [
+    "    for g in case['given']:",
+    "        ns[g['name']] = _Stream(g['value']) if g['name'] == case['list'] else g['value']",
+    "    printed, err = _exec(c, ns)",
+    "    final = {n: ns[n] for n in case['watch'] if n in ns}",
+    "    return {'ev': ev[:400], 'vars': {n: repr(v) for n, v in final.items()}, '_raw': final, 'printed': printed, 'error': err}",
+    "def _post(row, case):",
+    "    got = row['got'].pop('_raw')",
+    "    if 'want' in row:",
+    "        want = row['want'].pop('_raw')",
+    "    else:",
+    "        want = {}",
+    "        for n, t in case['target'].items():",
+    "            try:",
+    "                want[n] = ast.literal_eval(t)",
+    "            except Exception:",
+    "                want[n] = t",
+    "    row['check'] = [{'name': n, 'want': repr(want[n]) if n in want else None, 'got': repr(got[n]) if n in got else None,",
+    "                     'ok': n in got and n in want and _same(got[n], want[n])} for n in case['watch']]"
+  ]);
+  function judgeStream(p, cases, got) {
+    var no = function (s) { return { solved: false, say: s, marks: [] }; };
+    if (got.error && !got.rows) return no(stopped(got.error));
+    var sb = solutionBroken(got);
+    if (sb) return no(sb);
+    var says = [], marks = [];
+    cases.forEach(function (c, i) {
+      var row = got.rows[i], r = row.got, on = nthCase(p, i, cases.length), say = "";
+      var items = c.given.filter(function (g) { return g.name === c.list; })[0].value;
+      if (r.error) say = stopped(r.error, on);
+      else {
+        var miss = row.check.filter(function (x) { return !x.ok; })[0];
+        if (miss && miss.got === null) say = on + "your program never made " + miss.name + ".";
+        else if (miss) {
+          say = on + "at the end, " + miss.name + " is " + miss.got + ". It should be " + miss.want + ".";
+          var snaps = (r.ev || []).map(function (e) { return e.vars[miss.name]; }).filter(function (x) { return x !== undefined; });
+          var inItems = function (t) { return items.some(function (it) { return pyText(typeof it === "number" && it === Math.floor(it) ? { int: it } : it) === t || String(it) === t; }); };
+          if (!inItems(miss.got) && inItems(miss.want) && /^-?\d/.test(miss.got)) say += " " + miss.got + " isn't one of the items: did it start at a value no item could beat? Start it at the first item.";
+          else if (snaps.length > 1 && snaps.every(function (s) { return s === miss.got; })) say += " It never changed as the items went by: is the if inside the loop?";
+        }
+      }
+      marks.push(say ? "no" : "ok");
+      if (say) says.push(capital(say));
+    });
+    if (!says.length) return { solved: true, marks: marks, say: "🎣 Solved! " + (cases.length > 1 ? "Every time, the" : "The") + " signs say what they should." };
+    return { solved: false, marks: marks, say: says[0] + (marks.indexOf("ok") >= 0 ? " One program has to work for every catch." : "") };
+  }
+  function drawStream(p, c, wantVars) {
+    var items = c.given.filter(function (g) { return g.name === c.list; })[0].value;
+    var box = el("div", "pz-stream");
+    var lane = el("div", "pz-lane");
+    items.forEach(function (it, i) {
+      var t = el("span", "pz-item", String(it));
+      t.title = c.list + "[" + i + "]";
+      lane.appendChild(t);
+    });
+    box.appendChild(lane);
+    var signs = el("div", "pz-signs");
+    box._signs = {};
+    p.watch.forEach(function (n) {
+      var s = el("div", "pz-sign");
+      s.appendChild(el("span", "pz-sign-name", n));
+      var v = el("span", "pz-sign-val", "—");
+      s.appendChild(v);
+      var w = el("span", "pz-sign-want", "should be " + (wantVars && wantVars[n] !== undefined && wantVars[n] !== null ? wantVars[n] : "?"));
+      s.appendChild(w);
+      box._signs[n] = { el: s, val: v, want: w };
+      signs.appendChild(s);
+    });
+    box.appendChild(signs);
+    box._lane = lane;
+    return box;
+  }
+  var STREAM = {
+    py: STREAM_PY,
+    parse: function (p, sections, targetText) {
+      if (!p.listName) throw new Error("A stream needs given: the items, a list: given: fish = 12, 48, 41.");
+      if (!p.watch || !p.watch.length) throw new Error("A stream needs watch: the variables on the signs, like watch: biggest.");
+      p.watch.forEach(function (w) { if (!/^[A-Za-z_]\w*$/.test(w)) throw new Error("“" + w + "” in watch: isn't a variable name."); });
+      if (p.solution) return;
+      if (p.random || p.given.some(function (g) { return hasRandom(g.text); })) throw new Error("A stream whose items change (random:) needs a solution: section: the program that gets it right.");
+      var parts = targetText !== null ? splitArgs(targetText) : (sections.target || []).filter(function (l) { return l.trim(); });
+      p.streamTarget = {};
+      parts.forEach(function (t) {
+        var m = /^\s*([A-Za-z_]\w*)\s*=\s*(.+?)\s*$/.exec(t);
+        if (!m) throw new Error("“" + t.trim() + "” in target: is name = value, like biggest = 48.");
+        p.streamTarget[m[1]] = m[2];
+      });
+      p.watch.forEach(function (w) { if (!(w in p.streamTarget)) throw new Error("target: needs what " + w + " should be at the end."); });
+    },
+    cases: function (p) {
+      var n = p.random || 1, out = [];
+      for (var i = 0; i < n; i++) out.push({ given: givenCase(p), list: p.listName, watch: p.watch, target: p.streamTarget || {} });
+      return out;
+    },
+    judge: judgeStream,
+    placeholder: function (p) { return p.watch[0] + " = " + p.listName + "[0]\nfor item in " + p.listName + ":\n    …"; },
+    draw: function (p) {
+      var host = el("div", "pz-streams"), boxes = [];
+      var wantsOf = function (c, row) {
+        if (row && row.check) { var o = {}; row.check.forEach(function (x) { o[x.name] = x.want; }); return o; }
+        return p.streamTarget || null;
+      };
+      return {
+        el: host,
+        show: function (cases, got) {
+          host.textContent = "";
+          boxes = cases.map(function (c, i) { var b = drawStream(p, c, wantsOf(c, got && got.rows && got.rows[i])); host.appendChild(b); return b; });
+        },
+        play: function (cases, got, v, done, alive) {
+          this.show(cases, got);
+          var k = 0;
+          (function nextBox() {
+            if (!alive()) return;
+            if (k >= cases.length) return done();
+            var b = boxes[k], row = got.rows[k], r = row.got, evs = (r.ev || []).slice(0, 60), j = 0, items = b._lane.children;
+            var set = function (vars) { Object.keys(b._signs).forEach(function (n) { if (vars && n in vars) b._signs[n].val.textContent = vars[n]; }); };
+            (function step() {
+              if (!alive()) return;
+              if (j < evs.length) {
+                var e = evs[j++];
+                set(e.vars);
+                Array.prototype.forEach.call(items, function (t, x) { t.classList.toggle("is-here", x === e.at); if (x < e.at) t.classList.add("is-past"); });
+                return setTimeout(step, 520);
+              }
+              Array.prototype.forEach.call(items, function (t) { t.classList.remove("is-here"); t.classList.add("is-past"); });
+              set(r.vars);
+              (row.check || []).forEach(function (x) { if (b._signs[x.name]) b._signs[x.name].el.classList.add(x.ok ? "is-ok" : "is-no"); });
+              k++;
+              setTimeout(nextBox, 300);
+            })();
+          })();
+        }
+      };
+    }
+  };
+
+  /* ----------------------------------------------------------------- TANK
+     `match: tank` (while loops): carry() brings a bucket, is_full() says
+     whether the tank is full, level() how much is in it; `size` and
+     `bucket` are given. Solved when every tank is full and no bucket was
+     carried after it was — so the loop has to stop by itself. `size: 20-50`
+     is a different size every Run (with `random: 3`, three tanks), so a
+     counted loop (for i in range(14)) only fills the tank it was counted
+     for. `count: yes` also asks for how many buckets it took, printed. */
+  var TANK_PY = [
+    "def _one(c, case):",
+    "    s = {'water': 0, 'carried': 0, 'full': None, 'spilt': 0}",
+    "    size, bucket = case['size'], case['bucket']",
+    "    def carry():",
+    "        if s['water'] >= size:",
+    "            s['spilt'] += 1",
+    "        s['water'] += bucket",
+    "        s['carried'] += 1",
+    "        if s['full'] is None and s['water'] >= size:",
+    "            s['full'] = s['carried']",
+    "        if s['spilt'] > 30:",
+    "            raise RuntimeError('the tank has overflowed 30 buckets: is the loop ever told to stop?')",
+    "    def is_full():",
+    "        return s['water'] >= size",
+    "    def level():",
+    "        return min(s['water'], size)",
+    "    ns = {'carry': carry, 'is_full': is_full, 'level': level, 'size': size, 'bucket': bucket}",
+    "    printed, err = _exec(c, ns)",
+    "    return dict(s, printed=printed, error=err)"
+  ];
+  function judgeTank(p, cases, got) {
+    var no = function (s) { return { solved: false, say: s, marks: [] }; };
+    if (got.error && !got.rows) return no(stopped(got.error));
+    var says = [], marks = [];
+    cases.forEach(function (c, i) {
+      var r = got.rows[i].got, on = cases.length > 1 ? "Tank " + (i + 1) + " (it holds " + c.size + "): " : "", say = "", name = "the tank of " + c.size;
+      if (r.error && /100,000 lines/.test(r.error) && !r.carried) say = on + "the loop never stopped, and nothing was carried. Is carry() inside the loop?";
+      else if (r.error && /overflowed/.test(r.error)) say = on + name + " was full after " + r.full + " buckets, and the loop kept carrying. It has to stop when the tank is full.";
+      else if (r.error) say = stopped(r.error, on);
+      else if (!r.carried) say = on + "nothing was carried. carry() brings one bucket.";
+      else if (r.water < c.size) say = on + name + " has " + r.water + " in it: not full yet. Keep carrying until it's full.";
+      else if (r.spilt) say = on + name + " was full after " + r.full + " bucket" + (r.full === 1 ? "" : "s") + ", and you carried " + r.carried + ": " + (r.spilt === 1 ? "the last one" : "the last " + r.spilt) + " spilled. Stop as soon as it's full.";
+      else if (p.count) {
+        var shown = screenOf(r.printed);
+        if (shown === null) say = on + "it's full! Now print how many buckets it took.";
+        else if (!(+shown === r.carried)) say = on + "you printed " + shown + ", and it took " + r.carried + " bucket" + (r.carried === 1 ? "" : "s") + ". Count each one as it's carried.";
+      }
+      marks.push(say ? "no" : "ok");
+      if (say) says.push(capital(say));
+    });
+    if (!says.length) return { solved: true, marks: marks, say: "🪣 Solved! " + (cases.length > 1 ? "Every tank filled" : "Filled") + " to the top, and not a drop spilled." };
+    // A counted loop: right for one size only. The sizes change, so the loop has to watch the tank.
+    var counted = p.size[0] !== p.size[1] && cases.some(function (c, i) { var r = got.rows[i].got; return !r.error && (r.spilt || (r.carried && r.water < c.size)); });
+    return { solved: false, marks: marks, say: says[0] + (counted ? " The tank is a different size every Run: stop when it's full, not after a number of buckets." : "") };
+  }
+  function drawTank(c) {
+    var t = el("div", "pz-tank");
+    var glass = el("div", "pz-tank-glass");
+    t._fill = el("div", "pz-tank-fill");
+    glass.appendChild(t._fill);
+    t._spill = el("div", "pz-tank-spill", "");
+    glass.appendChild(t._spill);
+    t._level = el("span", "pz-tank-level", "0 / " + c.size);
+    glass.appendChild(t._level);
+    t.appendChild(glass);
+    t._count = el("p", "pz-tank-count", "🪣 × 0");
+    t.appendChild(t._count);
+    t.appendChild(el("p", "puzzle-cap", "Holds " + c.size + " · a bucket is " + c.bucket));
+    return t;
+  }
+  var TANK = {
+    py: TANK_PY,
+    parse: function (p, sections, targetText) {
+      var sz = String(p.keys.size || "").trim(), m;
+      if ((m = /^(\d+)$/.exec(sz))) p.size = [+m[1], +m[1]];
+      else if ((m = /^(\d+)\s*-\s*(\d+)$/.exec(sz))) p.size = [Math.min(+m[1], +m[2]), Math.max(+m[1], +m[2])];
+      else throw new Error("A tank needs size: how much it holds, like size: 41, or size: 20-50 for a different size every Run.");
+      if (p.size[0] < 1 || p.size[1] > 500) throw new Error("size: is from 1 to 500.");
+      p.bucket = p.keys.bucket === undefined ? 1 : +p.keys.bucket;
+      if (!(p.bucket >= 1 && p.bucket <= 50 && p.bucket === Math.floor(p.bucket))) throw new Error("bucket: is how much a bucket holds, a whole number from 1 to 50.");
+      p.count = /^yes$/i.test(String(p.keys.count || "").trim());
+      if (p.random && p.size[0] === p.size[1]) throw new Error("random: with a tank needs a size that changes: size: 20-50.");
+      if (targetText !== null || sections.target) throw new Error("A tank has no target: it's full when it's full.");
+    },
+    cases: function (p) {
+      var n = p.random || 1, out = [];
+      for (var i = 0; i < n; i++) out.push({ size: p.size[0] + Math.floor(rand() * (p.size[1] - p.size[0] + 1)), bucket: p.bucket });
+      return out;
+    },
+    judge: judgeTank,
+    placeholder: function () { return "while not is_full():\n    carry()"; },
+    draw: function (p) {
+      var host = el("div", "pz-tanks"), tanks = [];
+      return {
+        el: host,
+        show: function (cases) {
+          host.textContent = "";
+          tanks = cases.map(function (c) { var t = drawTank(c); host.appendChild(t); return t; });
+        },
+        play: function (cases, got, v, done, alive) {
+          var k = 0;
+          (function nextTank() {
+            if (!alive()) return;
+            if (k >= cases.length) return done();
+            var t = tanks[k], c = cases[k], r = got.rows[k].got, n = 0, steps = Math.min(r.carried || 0, 60);
+            var per = steps ? (r.carried || 0) / steps : 0, pace = Math.max(45, Math.min(300, Math.floor(2600 / Math.max(1, steps))));
+            (function pour() {
+              if (!alive()) return;
+              if (n < steps) {
+                n++;
+                var carried = Math.round(n * per), water = carried * c.bucket;
+                t._fill.style.height = Math.min(100, 100 * water / c.size) + "%";
+                t._level.textContent = Math.min(water, c.size) + " / " + c.size;
+                t._count.textContent = "🪣 × " + carried;
+                if (water > c.size && (carried - 1) * c.bucket >= c.size) { t.classList.add("is-spilling"); t._spill.textContent = "💦"; }
+                return setTimeout(pour, pace);
+              }
+              t.classList.add(v.marks[k] === "ok" ? "is-ok" : "is-no");
+              k++;
+              setTimeout(nextTank, 300);
+            })();
+          })();
+        }
+      };
+    }
+  };
+
+  /* -------------------------------------------------------------- KITCHEN
+     `match: kitchen` (the order of steps, then functions and parameters):
+     the target is the orders, one a line, each a plate's layers from the
+     bottom up — `bread, cheese, bread`. add("cheese") puts a layer on the
+     plate, serve() sends it out and starts the next; `orders` is a list of
+     the orders (a list of lists), for a loop or a function to read. With
+     `define: make_sandwich` and `max lines:` a function with a parameter is
+     the way through. An order may be drawn ({ham|cheese}), and `random: 3`
+     makes three orders from the lines. `foods:` is what's on the shelves
+     (else every food the orders could use). */
+  var KITCHEN_PY = [
+    "def _one(c, case):",
+    "    plates, ops = [[]], []",
+    "    foods = case['foods']",
+    "    def add(food):",
+    "        if not isinstance(food, str):",
+    "            raise TypeError('add( ) takes a food in quotes, like add(\"bread\"), not %r' % (food,))",
+    "        if food not in foods:",
+    "            raise ValueError('there is no %r in this kitchen. There is %s.' % (food, ', '.join(foods)))",
+    "        plates[-1].append(food)",
+    "        ops.append(['add', food])",
+    "        if len(ops) > 400:",
+    "            raise RuntimeError('that is 400 steps: is a loop running forever?')",
+    "    def serve():",
+    "        ops.append(['serve', list(plates[-1])])",
+    "        plates.append([])",
+    "        if len(ops) > 400:",
+    "            raise RuntimeError('that is 400 steps: is a loop running forever?')",
+    "    ns = {'add': add, 'serve': serve, 'orders': [list(o) for o in case['orders']]}",
+    "    printed, err = _exec(c, ns)",
+    "    return {'served': [o[1] for o in ops if o[0] == 'serve'], 'left': plates[-1], 'ops': ops, 'printed': printed, 'error': err}"
+  ];
+  function sameList(a, b) { return a.length === b.length && a.every(function (x, i) { return x === b[i]; }); }
+  function judgeKitchen(p, cases, got, code) {
+    var no = function (s) { return { solved: false, say: s, marks: [] }; };
+    var pre = [];
+    (p.define || []).forEach(function (name) {
+      var d = defines(code, name, "python");
+      if (!d.made) pre.push("This puzzle wants a function: make " + name + "( ) with def " + name + "(…):, then use it.");
+      else if (!d.used) pre.push("You made " + name + "( ), but never used it: call it for each order.");
+    });
+    var n = codeLines(code);
+    if (p.maxLines && n > p.maxLines) pre.push("Your program is " + n + " lines, and this kitchen allows " + p.maxLines + ". A function can do the same steps for every order.");
+    if (got.error && !got.rows) return no(stopped(got.error));
+    var c = cases[0], r = got.rows[0].got, orders = c.orders, served = r.served || [], say = "", marks = [];
+    orders.forEach(function (o, k) { marks.push(served[k] && sameList(served[k], o) ? "ok" : "no"); });
+    if (r.error) say = stopped(r.error);
+    else if (!r.ops.length) say = "Nothing happened: add(\"bread\") puts food on the plate, and serve() sends it out.";
+    else {
+      for (var k = 0; k < orders.length && !say; k++) {
+        var o = orders[k];
+        if (k >= served.length) say = k === served.length && r.left.length ? "Order " + (k + 1) + " is still on the counter: serve() it." : "Order " + (k + 1) + " was never served.";
+        else if (!sameList(served[k], o)) {
+          say = "Order " + (k + 1) + " wants " + o.join(", ") + ", and the plate had " + (served[k].length ? served[k].join(", ") : "nothing") + ".";
+          if (served[k].slice().sort().join() === o.slice().sort().join()) say += " Everything's there, in another order: the layers go on in the order you add them, bottom first.";
+        }
+      }
+      if (!say && served.length > orders.length) say = "You served " + served.length + " plates, and there " + (orders.length === 1 ? "is 1 order" : "are " + orders.length + " orders") + ".";
+      if (!say && r.left.length) say = "There's food left on the counter: " + r.left.join(", ") + ".";
+    }
+    if (say) pre.push(say);
+    if (!pre.length) return { solved: true, marks: marks, say: "🥪 Solved! Every order served just right." };
+    return { solved: false, marks: marks, say: pre.join("  ") };
+  }
+  var FOOD_HEX = { bread: "#d9a35b", toast: "#b97a3a", cheese: "#f5c842", ham: "#f08da0", turkey: "#e8c39e", tomato: "#e5484d",
+                   lettuce: "#5bbf5b", egg: "#fff3b0", bacon: "#b5523b", onion: "#e9d8f0", pickle: "#7aa14f", jam: "#9b2d4a",
+                   "peanut butter": "#b07a3f", butter: "#ffe9a0", chicken: "#e9b872", patty: "#6b3f2a", bun: "#e0a85a" };
+  function drawLayer(food) {
+    var l = el("div", "pz-layer", food), hex = FOOD_HEX[food];
+    if (!hex) { var h = 0; for (var i = 0; i < food.length; i++) h = (h * 31 + food.charCodeAt(i)) % 360; hex = "hsl(" + h + " 45% 62%)"; }
+    l.style.background = hex;
+    return l;
+  }
+  function drawStack(layers, cls) {
+    var s = el("div", "pz-stack" + (cls ? " " + cls : ""));
+    layers.forEach(function (f) { s.appendChild(drawLayer(f)); });
+    return s;
+  }
+  var KITCHEN = {
+    py: KITCHEN_PY,
+    parse: function (p, sections, targetText) {
+      var lines = targetText !== null ? [targetText] : (sections.target || []).filter(function (l) { return l.trim() && !/^\s*#/.test(l); });
+      if (!lines.length) throw new Error("A kitchen needs its orders: a target: section, an order a line, its layers bottom first: bread, cheese, bread.");
+      p.orderLines = lines.map(function (l) { return l.trim(); });
+      var all = [];
+      p.orderLines.forEach(function (l) { answersOf(everyChoice(l)).forEach(function (f) { if (f && all.indexOf(f) < 0) all.push(f); }); });
+      p.foods = p.keys.foods ? answersOf(p.keys.foods).filter(Boolean) : all;
+      all.forEach(function (f) { if (p.foods.indexOf(f) < 0) throw new Error("An order uses “" + f + "”, and foods: doesn't have it."); });
+    },
+    cases: function (p) {
+      var n = p.random || p.orderLines.length, orders = [];
+      for (var i = 0; i < n; i++) orders.push(answersOf(drawRandom(p.orderLines[i % p.orderLines.length])).filter(Boolean));
+      return [{ orders: orders, foods: p.foods }];
+    },
+    judge: judgeKitchen,
+    placeholder: function () { return "add(\"bread\")\nserve()"; },
+    draw: function (p) {
+      var host = el("div", "pz-kitchen"), tickets = el("div", "pz-tickets"), counter = el("div", "pz-counter"), shelf = el("div", "pz-served");
+      host.appendChild(tickets);
+      var row = el("div", "pz-kitchen-row");
+      var cwrap = el("div", "pz-counter-wrap");
+      cwrap.appendChild(el("p", "puzzle-cap", "The plate"));
+      cwrap.appendChild(counter);
+      row.appendChild(cwrap);
+      var swrap = el("div", "pz-served-wrap");
+      swrap.appendChild(el("p", "puzzle-cap", "Served"));
+      swrap.appendChild(shelf);
+      row.appendChild(swrap);
+      host.appendChild(row);
+      var plate = function () { counter.textContent = ""; var s = drawStack([], "pz-plate"); counter.appendChild(s); return s; };
+      var cur = null;
+      return {
+        el: host,
+        show: function (cases) {
+          tickets.textContent = ""; shelf.textContent = "";
+          cases[0].orders.forEach(function (o, i) {
+            var t = el("div", "pz-ticket");
+            t.appendChild(el("span", "pz-ticket-head", "Order " + (i + 1)));
+            t.appendChild(drawStack(o, ""));
+            tickets.appendChild(t);
+          });
+          cur = plate();
+        },
+        play: function (cases, got, v, done, alive) {
+          var r = got.rows[0].got, ops = (r.ops || []).slice(0, 120), j = 0, k = 0, orders = cases[0].orders;
+          (function step() {
+            if (!alive()) return;
+            if (j >= ops.length) return done();
+            var op = ops[j++];
+            if (op[0] === "add") cur.appendChild(drawLayer(op[1]));
+            else {
+              var ok = k < orders.length && sameList(op[1], orders[k]);
+              var s = drawStack(op[1], "pz-plate " + (ok ? "is-ok" : "is-no"));
+              s.title = ok ? "Order " + (k + 1) + " ✓" : "Not what order " + (k + 1) + " wanted";
+              shelf.appendChild(s);
+              k++;
+              cur = plate();
+            }
+            setTimeout(step, 340);
+          })();
+        }
+      };
+    }
+  };
+
+  var PLUGS = { scale: SCALE, letters: LETTERS, street: STREET, stream: STREAM, tank: TANK, kitchen: KITCHEN };
+
+  /* The plug kinds' lines, read in parse(): what each needs, and what's
+     refused where it means nothing. */
+  function parsePlug(p, sections, targetText, groups) {
+    if (groups.length) throw new Error("A " + p.match + " puzzle has no board: its lines are like name: value.");
+    if (p.inputs) throw new Error("input: is for an output puzzle or a robot's program.");
+    if (sections.setup || sections.extra) throw new Error("setup: and extra: aren't for a " + p.match + " puzzle.");
+    if (p.define && p.match !== "kitchen") throw new Error("define: is for a robot puzzle or a kitchen.");
+    if (p.maxLines && p.match !== "kitchen") throw new Error("max lines: is for a robot puzzle or a kitchen.");
+    if (p.fields && p.match !== "scale") throw new Error("fields: is for a scale or a conveyor.");
+    if (p.watch && p.match !== "stream") throw new Error("watch: is for a stream or a trace puzzle.");
+    if (p.after) throw new Error("after: is for a trace puzzle.");
+    if (p.given.length && p.match !== "street" && p.match !== "stream") throw new Error("given: is for a street or a stream.");
+    if (p.solution && (p.match === "tank" || p.match === "kitchen")) throw new Error("A " + p.match + " doesn't need a solution: it knows when it's done.");
+    PLUGS[p.match].parse(p, sections, targetText);
+    return p;
+  }
+
   /* One board's rows -> the board, or throws saying what's wrong with it. */
   function board(rows, n, many) {
-    var b = { grid: rows, robot: null, gems: [], lamps: [], doors: [], flag: null }, at = many ? "Board " + n + " " : "The board ";
+    var b = { grid: rows, robot: null, gems: [], lamps: [], doors: [], flag: null, maybe: [] }, at = many ? "Board " + n + " " : "The board ";
     var cols = rows[0].length;
     rows.forEach(function (row, r) {
       if (row.length !== cols) throw new Error((many ? "Board " + n + ", row " : "Row ") + (r + 1) + " has " + row.length + " squares, not " + cols + ".");
@@ -1700,12 +2751,13 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         else if (k === "L") b.lamps.push([r, c]);
         else if (k === "D") b.doors.push([r, c]);
         else if (k === "F") { if (b.flag) throw new Error(at + "has two flags."); b.flag = [r, c]; }
-        else if (k !== "#" && k !== ".") throw new Error("“" + cell + "” isn't a square: use R, G, L (a lamp), D (a door), F (the flag), # or .");
+        else if (k === "?") b.maybe.push([r, c]);   // a gem or floor: drawn every Run (random boards)
+        else if (k !== "#" && k !== ".") throw new Error("“" + cell + "” isn't a square: use R, G, L (a lamp), D (a door), F (the flag), ? (maybe a gem), # or .");
         row[c] = k;
       });
     });
     if (!b.robot) throw new Error(at + "has no robot (R).");
-    if (!b.gems.length && !b.lamps.length && !b.flag) throw new Error(at + "has nothing to do: add a gem (G), a lamp (L) or the flag (F).");
+    if (!b.gems.length && !b.lamps.length && !b.flag && !b.maybe.length) throw new Error(at + "has nothing to do: add a gem (G), a lamp (L) or the flag (F).");
     b.rows = rows.length;
     b.cols = cols;
     return b;
@@ -1713,7 +2765,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
   /* The block's text -> the puzzle, or throws saying what's wrong with it. */
   function parse(text) {
-    var p = { ask: null, start: [], boards: [], maxLines: 0, only: null, lang: "python", chart: null, target: null, match: null, anyOrder: false },
+    var p = { ask: null, start: [], boards: [], maxLines: 0, only: null, lang: "python", chart: null, target: null, match: null, anyOrder: false,
+              given: [], keys: {}, random: 0, solution: null },
         rows = [], groups = [], targetText = null, section = null, sections = {};
     String(text || "").split("\n").forEach(function (line) {
       var m;
@@ -1721,17 +2774,33 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
          and every line after it, as it is, until the next one or the end.
          So they come last, after the `code:` lines. */
       if (section) {
-        if ((m = /^\s*(setup|target|extra):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = sections[section] || []; return; }
+        if ((m = /^\s*(setup|target|extra|solution):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = sections[section] || []; return; }
         sections[section].push(line);
         return;
       }
       // match: page|php|sql — make the page (or the query's result) match the target.
       if ((m = /^\s*match:\s*(\S+)\s*$/i.exec(line))) {
         p.match = m[1].toLowerCase();
-        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is page, php, sql, objects, data, output, cases, order, grid, trace, train, lights, conveyor or launch, not “" + m[1] + "”.");
+        if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is " + MATCHES.slice(0, -1).join(", ") + " or " + MATCHES[MATCHES.length - 1] + ", not “" + m[1] + "”.");
         return;
       }
-      if (p.match && (m = /^\s*(setup|target|extra):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
+      if ((p.match || /^\s*solution:\s*$/i.test(line)) && (m = /^\s*(setup|target|extra|solution):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
+      // random: 3 — how many different cases a Run tries, drawn afresh every Run.
+      if ((m = /^\s*random:\s*(.*)$/i.exec(line))) {
+        p.random = +m[1];
+        if (!(p.random >= 1 && p.random <= 8 && p.random === Math.floor(p.random))) throw new Error("random: is how many different cases a Run tries, from 1 to 8.");
+        return;
+      }
+      // The newer kinds' lines: word:, size:, bucket:, count:, bins:, foods: — and given: (any number).
+      if (p.match && (m = /^\s*(word|size|bucket|count|bins|foods):\s*(.*)$/i.exec(line))) { p.keys[m[1].toLowerCase()] = m[2].trim(); return; }
+      if (p.match && (m = /^\s*given:\s*([A-Za-z_]\w*)\s*=\s*(.+)$/i.exec(line))) {
+        var gt = m[2].trim();
+        var isList = /^\[|,|\}\*\d/.test(gt);
+        p.given.push({ name: m[1], text: gt, list: isList });
+        if (!p.listName && isList) p.listName = m[1];
+        return;
+      }
+      if (p.match && /^\s*given:/i.test(line)) throw new Error("given: is a variable and its value: given: houses = 8, 55, 27.");
       // indent: yes — an order puzzle's lines come without their indents, to be set.
       if (p.match && /^\s*indent:\s*yes\s*$/i.test(line)) { p.indent = true; return; }
       // A conveyor's: the variable each crate's values go into, in order.
@@ -1794,10 +2863,16 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       rows.push(line.trim().split(/\s+/));
     });
     if (rows.length) groups.push(rows);
-    if ((p.match || p.chart) && p.define) throw new Error("define: is for a robot puzzle: the robot's new move.");
+    p.solution = sections.solution ? sections.solution.join("\n").replace(/\s+$/, "") : null;
+    if (sections.solution && !p.solution) throw new Error("solution: is the teacher's program that gets it right, under solution: alone on a line.");
+    if ((p.match || p.chart) && p.define && p.match !== "kitchen") throw new Error("define: is for a robot puzzle: the robot's new move.");
     if ((p.match || p.chart) && p.says !== undefined) throw new Error("says: is for a robot puzzle: what the robot has to say.");
     if (!p.match && p.inputs && (p.chart || p.ask !== null || p.lang === "js"))
       throw new Error("input: answers a Python program's input() — in a robot puzzle driven by commands, an output puzzle or an order puzzle.");
+    if (p.match === "launch" && (p.random || p.solution)) throw new Error("A launch puzzle's target stays put: a different one every Run would need a formula, not trying numbers.");
+    if (p.random && (p.chart || p.ask !== null || (p.match && !PLUGS[p.match] && p.match !== "conveyor")))
+      throw new Error("random: is for a robot, a conveyor, a scale, letters, a street, a stream, a tank or a kitchen.");
+    if (p.solution && !(p.match === "conveyor" || PLUGS[p.match])) throw new Error("solution: is for a puzzle whose cases change (random:): a conveyor, a scale, letters, a street or a stream.");
     if (p.match === "launch") {
       if (groups.length) throw new Error("A launch puzzle has a target: line, not a board.");
       if (targetText === null) throw new Error("A launch puzzle needs target: how far away, in meters: target: 12 (or several: target: 8, 14).");
@@ -1817,6 +2892,11 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       return p;
     }
     if (p.trainStart) throw new Error("start: is for a train puzzle (match: train).");
+    if (PLUGS[p.match]) return parsePlug(p, sections, targetText, groups);
+    if (p.given.length) throw new Error("given: is for a street or a stream.");
+    Object.keys(p.keys).forEach(function (k) {
+      if (!(k === "bins" && p.match === "conveyor")) throw new Error(k + ": isn't a line a " + (p.match ? p.match + " " : "") + "puzzle has.");
+    });
     if (p.match) {
       if (groups.length) throw new Error("A match puzzle has a target:, not a board. Put setup:/target: after the code: lines.");
       if (!sections.target || !sections.target.join("").trim()) throw new Error("A match puzzle needs a target: section: target: alone on a line, then the target under it.");
@@ -1836,16 +2916,24 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         if (sections.setup || sections.extra) throw new Error("setup: and extra: aren't for a conveyor.");
         if (!p.fields || !p.fields.length) throw new Error("A conveyor needs fields: the variable each crate's values go into, like fields: color, weight.");
         p.fields.forEach(function (w) { if (!/^[A-Za-z_]\w*$/.test(w)) throw new Error("“" + w + "” in fields: isn't a variable name."); });
-        p.crates = sections.target.filter(function (l) { return l.trim() && !/^\s*#/.test(l); }).map(function (l) {
+        /* A crate a line: its values, -> its bin. With random: (or {1-20} in a
+           line) the lines are drawn again every Run, and solution: says where
+           each drawn crate goes, so the bins are named by bins:. */
+        p.crateLines = sections.target.filter(function (l) { return l.trim() && !/^\s*#/.test(l); }).map(function (l) {
           var m2 = /^(.*?)\s*->\s*(\S.*)$/.exec(l);
-          if (!m2) throw new Error("“" + l.trim() + "” needs the crate's values, then -> and its bin, like: red, 3 -> left");
-          var vals = answersOf(m2[1]).map(function (v) { return /^-?\d+(\.\d+)?$/.test(v) ? +v : v; });
-          if (vals.length !== p.fields.length) throw new Error("“" + l.trim() + "” has " + vals.length + " value" + (vals.length === 1 ? "" : "s") + ", and fields: names " + p.fields.length + ".");
-          return { vals: vals, bin: m2[2].trim().replace(/^(["'])(.*)\1$/, "$2") };
+          if (!m2 && !p.solution) throw new Error("“" + l.trim() + "” needs the crate's values, then -> and its bin, like: red, 3 -> left");
+          var text = m2 ? m2[1] : l.trim();
+          if (valuesOf(drawRandom(text)).length !== p.fields.length) throw new Error("“" + l.trim() + "” has " + valuesOf(drawRandom(text)).length + " value(s), and fields: names " + p.fields.length + ".");
+          return { text: text, bin: m2 ? m2[2].trim().replace(/^(["'])(.*)\1$/, "$2") : null };
         });
-        if (p.crates.length < 2) throw new Error("A conveyor's target: is at least two crates, one a line.");
+        p.drawn = !!(p.random || p.crateLines.some(function (c) { return hasRandom(c.text) || c.bin === null; }));
+        if (p.drawn && !p.solution) throw new Error("A conveyor whose crates change (random:) needs a solution: section: the program that sends them right.");
+        if (p.drawn && !p.keys.bins) throw new Error("A conveyor whose crates change needs bins: the bins at the end of the belt, like bins: left, right, trash.");
+        p.crates = conveyorCrates(p);
+        if (!p.drawn && p.crates.length < 2) throw new Error("A conveyor's target: is at least two crates, one a line.");
         p.bins = [];
-        p.crates.forEach(function (c) { if (p.bins.indexOf(c.bin) < 0) p.bins.push(c.bin); });
+        if (p.keys.bins) p.bins = answersOf(p.keys.bins).filter(Boolean);
+        else p.crates.forEach(function (c) { if (p.bins.indexOf(c.bin) < 0) p.bins.push(c.bin); });
         if (p.bins.length < 2) throw new Error("A conveyor needs at least two bins, or there's nothing to decide.");
         return p;
       }
@@ -1925,9 +3013,12 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     }
     if (!groups.length) throw new Error("A puzzle needs a board: rows of R, G, # and .");
     groups.forEach(function (g, i) { p.boards.push(board(g, i + 1, groups.length > 1)); });
+    // ? squares, or random: — the boards are drawn afresh every Run (robotBoards).
+    if (p.random || p.boards.some(function (b) { return b.maybe.length; })) p.templates = p.boards.slice();
     if (p.ask !== null) {
       if (!p.ask) throw new Error("ask: needs the question the robot answers to.");
       if (p.boards.length > 1) throw new Error("A puzzle with ask: has one board.");
+      if (p.boards[0].maybe.length) throw new Error("A puzzle with ask: has its gem where it is: ? squares are for a robot the program drives.");
       if (p.boards[0].gems.length !== 1) throw new Error("A puzzle with ask: has one gem.");
       if (p.boards[0].lamps.length || p.boards[0].doors.length || p.boards[0].flag) throw new Error("A puzzle with ask: has a gem to reach, not lamps, doors or a flag: those need robot commands.");
       if (p.only || p.maxLines || p.define || p.says !== undefined) throw new Error("A puzzle with ask: is steered by its answers: commands:, max lines: and define: are for a robot the program drives.");
@@ -2171,6 +3262,23 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     });
   }
 
+  /* A Run's boards when they're random: each board's ? squares made a gem
+     or floor (half and half), `random: N` copies of each. A board whose only
+     job was its ? squares gets at least one gem, or there'd be nothing to do. */
+  function robotBoards(p) {
+    var out = [], n = p.random || 1;
+    for (var k = 0; k < n; k++) p.templates.forEach(function (t) {
+      var rows = t.grid.map(function (row) { return row.slice(); }), maybe = t.maybe.slice(), gems = 0;
+      maybe.forEach(function (at) { var g = rand() < 0.5; rows[at[0]][at[1]] = g ? "G" : "."; if (g) gems++; });
+      if (maybe.length && !gems && !t.gems.length && !t.lamps.length && !t.flag) {
+        var at = maybe[Math.floor(rand() * maybe.length)];
+        rows[at[0]][at[1]] = "G";
+      }
+      out.push(board(rows, out.length + 1, true));
+    });
+    return out;
+  }
+
   /* One board on the page: its squares, its gems, its robot. */
   function drawBoard(b, label) {
     var view = { el: el("div", "puzzle-board"), gems: {}, lamps: {}, doors: {}, b: b };
@@ -2185,6 +3293,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         else if (k === "L") { cell.appendChild(el("span", "puzzle-lamp", "💡")); cell.title = "a lamp: stand on it and switch it on"; view.lamps[r + "," + c] = cell; }
         else if (k === "D") { cell.appendChild(el("span", "puzzle-door", "🚪")); cell.title = "a door: open it from the square beside it"; view.doors[r + "," + c] = cell; }
         else if (k === "F") { cell.appendChild(el("span", "puzzle-flag", "🏁")); cell.title = "the flag: finish here"; }
+        else if (k === "?") { cell.appendChild(el("span", "puzzle-maybe", "❔")); cell.title = "a gem, or nothing: it changes every Run"; }
         view.el.appendChild(cell);
       });
     });
@@ -2543,16 +3652,40 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       boardsEl.appendChild(mineFig);
       showTables(p, tablesEl);
     }
-    var views = p.boards.map(function (b, i) {
-      var v = drawBoard(b, many ? "Board " + (i + 1) : "");
-      if (many) {
-        var fig = el("figure", "puzzle-fig");
-        fig.appendChild(v.el);
-        fig.appendChild(el("figcaption", "puzzle-cap", "Board " + (i + 1)));
-        boardsEl.appendChild(fig);
-      } else boardsEl.appendChild(v.el);
-      return v;
-    });
+    /* The robot's boards. Random ones (? squares, random:) are drawn as
+       written until a Run, then as that Run drew them: drawViews again. */
+    var boardFigs = [];
+    function drawViews() {
+      boardFigs.forEach(function (f) { f.remove(); });
+      boardFigs = [];
+      many = p.boards.length > 1;
+      return p.boards.map(function (b, i) {
+        var v = drawBoard(b, many ? "Board " + (i + 1) : "");
+        var node = v.el;
+        if (many) {
+          node = el("figure", "puzzle-fig");
+          node.appendChild(v.el);
+          node.appendChild(el("figcaption", "puzzle-cap", "Board " + (i + 1)));
+        }
+        boardsEl.appendChild(node);
+        boardFigs.push(node);
+        return v;
+      });
+    }
+    var views = drawViews();
+    // A plug kind (scale, letters, street, stream, tank, kitchen): drawn, run and played by its own code.
+    var plug = PLUGS[matchKind] || null, plugView = null, plugFirst = null;
+    if (plug) {
+      plugView = plug.draw(p);
+      plugFirst = plug.cases(p);
+      plugView.show(plugFirst);
+      boardsEl.appendChild(plugView.el);
+      if (p.random) wrap.setAttribute("data-random", String(p.random));
+    }
+    if (p.templates) {
+      wrap.setAttribute("data-random", String(p.random || 1));
+      boardsEl.appendChild(el("p", "puzzle-cap puzzle-random-note", "❔ The boards change every Run: one program has to solve them all."));
+    }
 
     // The program and its run.
     var side = el("div", "puzzle-side");
@@ -2568,7 +3701,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     area.setAttribute("autocapitalize", "off");
     area.setAttribute("autocomplete", "off");
     area.setAttribute("aria-label", "Your program");
-    area.placeholder = matchKind === "launch" ? "angle = 45\npower = 10\nlaunch(angle, power)" : matchKind === "conveyor" ? "if " + p.fields[0] + " == …:\n    send(\"" + p.bins[0] + "\")" : matchKind === "lights" ? "light(0, 0, \"yellow\")\nshow()" : matchKind === "train" ? "train.append(\"green\")" : matchKind === "grid" ? "paint(0, 0, \"red\")" : matchKind === "cases" ? "def …" : matchKind === "output" ? "print(…)" : matchKind === "data" ? p.target[0].name + " = …" : matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
+    area.placeholder = plug ? plug.placeholder(p) : matchKind === "launch" ? "angle = 45\npower = 10\nlaunch(angle, power)" : matchKind === "conveyor" ? "if " + p.fields[0] + " == …:\n    send(\"" + p.bins[0] + "\")" : matchKind === "lights" ? "light(0, 0, \"yellow\")\nshow()" : matchKind === "train" ? "train.append(\"green\")" : matchKind === "grid" ? "paint(0, 0, \"red\")" : matchKind === "cases" ? "def …" : matchKind === "output" ? "print(…)" : matchKind === "data" ? p.target[0].name + " = …" : matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
     var saved = load(key);
     area.value = saved !== null ? saved : (p.start.length ? p.start.join("\n") + "\n" : "");
     function fit() { area.rows = Math.max(3, Math.min(14, area.value.split("\n").length + 1)); }
@@ -2648,7 +3781,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       if (matchKind === "order") { screen.hidden = true; return matchOrder(run); }
       if (matchKind === "trace") { screen.hidden = true; return matchTrace(); }
       if (matchKind === "php" && !window.PhpRuntime) { screen.textContent = "PHP can't run on this page: it runs in a PHP lesson's own editor."; return; }
-      if ((matchKind === "sql" || matchKind === "objects" || matchKind === "data" || matchKind === "output" || matchKind === "cases" || matchKind === "grid" || matchKind === "train" || matchKind === "lights" || matchKind === "conveyor" || matchKind === "launch") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
+      if ((plug || matchKind === "sql" || matchKind === "objects" || matchKind === "data" || matchKind === "output" || matchKind === "cases" || matchKind === "grid" || matchKind === "train" || matchKind === "lights" || matchKind === "conveyor" || matchKind === "launch") && (!S || !S.run)) { screen.textContent = (matchKind === "sql" ? "SQL" : "Python") + " can't run on this page."; return; }
       if (!isJs && !matchKind && (!S || !(chartKind ? S.chart : robotKind ? S.drive : S.ask))) { screen.textContent = "Python can't run on this page."; return; }
       screen.textContent = matchKind === "page" ? "Drawing your page…" : matchKind === "php" ? "Starting PHP… the first time takes a few seconds."
         : isJs ? "Running…" : "Starting Python… the first time takes a few seconds.";
@@ -2664,6 +3797,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       else if (matchKind === "lights") matchLights(run);
       else if (matchKind === "conveyor") matchConveyor(run);
       else if (matchKind === "launch") matchLaunch(run);
+      else if (plug) matchPlug(run);
       else if (chartKind) draw(run);
       else if (robotKind) drive(run);
       else { answers = []; prompts = []; notes = []; at = p.robot; next(run); }
@@ -2723,6 +3857,22 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       verdictSay(judgeTrace(p, traceRows, typed));
     }
 
+    // ------------------------------------------------ PLUG KINDS
+    function matchPlug(mine) {
+      var cases = plug.cases(p);   // random ones drawn afresh: a different case every Run
+      plugView.show(cases);
+      window.IDESnippets.run(plugProgram(code, p.solution, cases, plug.py)).then(function (r) {
+        if (mine !== run) return;
+        var got = plugAnswer(r);
+        output(got.printed, got.rows ? "" : got.error);
+        screen.hidden = !got.printed && !(got.error && !got.rows);
+        var v = plug.judge(p, cases, got, code);
+        if (!got.rows || solutionBroken(got)) return verdictSay(v);
+        wrap.setAttribute("data-marks", JSON.stringify(v.marks || []));
+        plugView.play(cases, got, v, function () { if (mine === run) verdictSay(v); }, function () { return mine === run; });
+      });
+    }
+
     // ------------------------------------------------ LAUNCH
     function matchLaunch(mine) {
       field.clear();
@@ -2739,9 +3889,31 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
     // ------------------------------------------------ CONVEYOR
     function matchConveyor(mine) {
-      // Every crate back on the belt.
-      crateEls.forEach(function (ce) { ce.classList.remove("is-ok", "is-no", "is-moving"); beltEl.appendChild(ce); });
       Object.keys(binEls).forEach(function (k) { binEls[k].classList.remove("is-wrong"); });
+      if (!p.drawn) {
+        // Every crate back on the belt.
+        crateEls.forEach(function (ce) { ce.classList.remove("is-ok", "is-no", "is-moving"); beltEl.appendChild(ce); });
+        return sortCrates(mine);
+      }
+      /* Crates drawn afresh (random:): new ones on the belt, the old ones
+         out of the bins, and the solution run first to say where each goes. */
+      p.crates = conveyorCrates(p);
+      crateEls.forEach(function (ce) { ce.remove(); });
+      crateEls = p.crates.map(function (c) { var ce = drawCrate(p, c); beltEl.appendChild(ce); return ce; });
+      window.IDESnippets.run(conveyorProgram(p.solution, p.fields, p.crates)).then(function (r) {
+        if (mine !== run) return;
+        var sol = conveyorAnswer(r), why = sol.error;
+        (sol.rows || []).forEach(function (x, i) {
+          if (why) return;
+          if (x.error) why = x.error;
+          else if (x.sent.length !== 1 || p.bins.indexOf(x.sent[0]) < 0) why = "it sent the crate with " + crateName(p, p.crates[i]) + " to " + (x.sent.join(", ") || "nowhere");
+          else p.crates[i].bin = x.sent[0];
+        });
+        if (why) { screen.hidden = true; return verdictSay({ solved: false, say: "This puzzle can't check your program: the puzzle's solution: " + why + "." }); }
+        sortCrates(mine);
+      });
+    }
+    function sortCrates(mine) {
       window.IDESnippets.run(conveyorProgram(code, p.fields, p.crates)).then(function (r) {
         if (mine !== run) return;
         var got = conveyorAnswer(r);
@@ -2943,6 +4115,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
        played back together, a step every `pace` ms — quicker for a long
        program, so a 200-step loop doesn't take a minute to watch. */
     function drive(mine) {
+      if (p.templates) { p.boards = robotBoards(p); views = drawViews(); }
       var runs = [];
       var chain = Promise.resolve();
       p.boards.forEach(function (b) {
@@ -3056,6 +4229,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       if (orderEl) orderEl._reset();
       if (mineFig) mineFig.hidden = true;
       if (mineTrainEl) { mineFig.hidden = false; mineTrainEl.textContent = ""; mineTrainEl.appendChild(drawTrain(p.trainStart, null, null)); trainOpEl.textContent = ""; }
+      if (plug) plugView.show(plugFirst);
+      if (p.templates) { p.boards = p.templates.slice(); views = drawViews(); }
       run++;
       at = p.robot;
       views.forEach(function (v) { v.reset(); });
@@ -3087,5 +4262,6 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
            _judgeCases: judgeCases, _casesProgram: casesProgram, _judgeOrder: judgeOrder, _seededShuffle: seededShuffle,
            _judgeGrid: judgeGrid, _gridProgram: gridProgram, _judgeTrain: judgeTrain, _trainProgram: trainProgram, _judgeLights: judgeLights, _lightsProgram: lightsProgram, _judgeConveyor: judgeConveyor, _conveyorProgram: conveyorProgram, _judgeLaunch: judgeLaunch, _flight: flight, _judgeTrace: judgeTrace, _traceProgram: traceProgram, _sameTyped: sameTyped,
            _judgePage: judgePage, _sqlProgram: sqlProgram, _parse: parse, _step: step, _distance: distance, _verdict: verdict,
-           _judge: judge, _codeLines: codeLines };
+           _judge: judge, _codeLines: codeLines,
+           _plugs: PLUGS, _plugProgram: plugProgram, _plugAnswer: plugAnswer, _drawRandom: drawRandom, _robotBoards: robotBoards, _conveyorCrates: conveyorCrates };
 })();

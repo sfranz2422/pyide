@@ -10776,6 +10776,41 @@ NOTES_EXTRAS = [
      "The program sets an angle and a power and calls launch(angle, power); no formulas — each shot "
      "says how far short or long it landed, and the numbers change until it hits.",
      "```puzzle\nmatch: launch\nwall: 5, 4\ntarget: 12\ncode: angle = 45\ncode: power = 10\ncode: launch(angle, power)\n```"),
+    ("puzzle-scale", "Balance scales (comparisons)",
+     "match: scale. weigh(a < b) puts a comparison on a scale: the two sides on its pans, True or False "
+     "over it. With fields: the program runs once a row, the field set (15 -> True); without, target: "
+     "is what each weigh( ) in turn should say: target: True, False.",
+     "```puzzle\nmatch: scale\nfields: age\ncode: weigh(age _____ 13)\ntarget:\n15 -> True\n13 -> True\n12 -> False\n```"),
+    ("puzzle-letters", "Letter tiles (strings)",
+     "match: letters, word: the word on the tiles (word: secret = OCEAN for another name), target: what "
+     "the screen should say. Each tile shows its index and its negative index; the letters the code reads "
+     "light up, and what it prints last is the screen.",
+     "```puzzle\nmatch: letters\nword: OCEAN\ncode: print(word[_____])\ntarget: CEA\n```"),
+    ("puzzle-street", "A street of houses (looping over a list)",
+     "match: street, given: the list of houses, target: the houses that get a package, in order. A cart "
+     "rides along as the loop does, and deliver(house) leaves a package.",
+     "```puzzle\nmatch: street\ngiven: houses = 8, 55, 27, 14, 86, 25\ncode: for house in houses:\ntarget: 8, 14, 86\n```"),
+    ("puzzle-stream", "One at a time (the biggest so far)",
+     "match: stream, given: the list, watch: the variables shown as signs, target: what they hold at the "
+     "end. The items go by one at a time and the signs change as they do.",
+     "```puzzle\nmatch: stream\ngiven: fish = 12, 48, 41, 7, 30\nwatch: biggest\ncode: biggest = fish[0]\ntarget: biggest = 48\n```"),
+    ("puzzle-tank", "Fill the tank (while loops)",
+     "match: tank, size: how much it holds (size: 20-50 for a new size every Run), bucket: how much a "
+     "carry() brings. is_full() and level() ask about it. Solved when it's full and nothing spilled; "
+     "count: yes also wants how many buckets it took, printed.",
+     "```puzzle\nmatch: tank\nsize: 20-50\nbucket: 3\nrandom: 3\n```"),
+    ("puzzle-kitchen", "A kitchen of orders (steps, then functions)",
+     "match: kitchen, then target: an order a line, its layers from the bottom up. add(\"bread\") puts "
+     "a layer on the plate, serve() sends it out; orders is the list of orders. With define: and max "
+     "lines: a function with a parameter is the way through.",
+     "```puzzle\nmatch: kitchen\ndefine: make_sandwich\nmax lines: 7\ntarget:\nbread, ham, bread\nbread, cheese, bread\n```"),
+    ("puzzle-random", "Boss levels: a new case every Run",
+     "random: N tries N different cases every Run, all of which must come out right. {1-99} is a whole "
+     "number, {red|blue} one of those, {1-99}*6 six of them; a robot board's ? is a gem or nothing. Where "
+     "the answer depends on what was drawn, solution: (alone on a line, last) is your program that gets it "
+     "right; it is never drawn on the slide. For a robot, a conveyor, a scale, letters, a street, a "
+     "stream, a tank or a kitchen.",
+     "```puzzle\nmatch: street\ngiven: houses = {1-99}*6\nrandom: 3\ncode: for house in houses:\nsolution:\nfor house in houses:\n    if house % 2 == 0:\n        deliver(house)\n```"),
     ("puzzle-sql", "A query result to match",
      "match: sql, then setup: with the tables, then target: with the result, a row a line. Students "
      "see the tables and write the query whose result matches; order: any if the order doesn't matter.",
