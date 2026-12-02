@@ -50,6 +50,12 @@
       {#  The page a student gets, from the start, saving nothing (student_preview). #}
       <a class="btn" id="student-preview" href="{{ url_for('student_preview', slug=assignment.slug) }}"
          title="See it exactly as a student does, from the start. Nothing is saved, and Exit brings you back here.">👁 Student preview</a>
+    {% else %}
+      {#  A lesson has no code to edit, but a student's view to check (Dec 2026,
+          the teacher: the Hardware class's lessons had no Student preview).
+          student_preview sends a lesson to its own ?preview=1 view. #}
+      <a class="btn" id="student-preview" href="{{ url_for('student_preview', slug=assignment.slug) }}"
+         title="See the lesson exactly as a student does, from the start. Nothing is saved.">👁 Student preview</a>
     {% endif %}
     {#  The teacher's own HTML slides (teacher_deck) — open, show to the
         class, edit in PresMaker, download, upload — in one menu: they were

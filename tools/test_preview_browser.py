@@ -174,6 +174,9 @@ check("…no Save or Share (a snapshot to the server), no Go live or Publish; a 
 check("another teacher can't open it", other.get("/teacher/prevcode/preview").status_code == 404)
 check("nor a student", kid.get("/teacher/prevcode/preview").status_code in (302, 403, 404))
 check("nor anyone signed out", nobody.get("/teacher/prevcode/preview").status_code in (302, 401, 403))
+lesson_page = teacher.get("/teacher/prevless").get_data(as_text=True)
+check("a lesson's assignment page has 👁 Student preview too (no Edit project: a lesson has no code)",
+      'id="student-preview"' in lesson_page and "/teacher/prevless/preview" in lesson_page and 'id="edit-project"' not in lesson_page)
 check("a lesson goes to its own student view", teacher.get("/teacher/prevless/preview").headers.get("Location", "").endswith("/a/prevless?preview=1"))
 
 server = make_server("127.0.0.1", 0, P.app, threaded=True)
