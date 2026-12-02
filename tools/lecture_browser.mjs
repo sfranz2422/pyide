@@ -1,0 +1,131 @@
+// Driven by tools/test_lecture_browser.py: lecture slides (`:::lecture`) and
+// their read-aloud captions (`:::say`), with speechSynthesis replaced by a
+// recorder so what would be said can be read back.
+import { createRequire } from "node:module";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const require = createRequire(import.meta.url);
+const WebSocket = require("ws");
+const cfg = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const chromePath = process.argv[3];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const port = 9600 + Math.floor(Math.random() * 300);
+const prof = fs.mkdtempSync(path.join(os.tmpdir(), "lecture-"));
+const chrome = spawn(chromePath, ["--headless=new", "--remote-debugging-port=" + port,
+  "--user-data-dir=" + prof, "--no-first-run"], { stdio: "ignore" });
+const out = {};
+const VOICE = `window.__said = []; window.__cancels = 0;
+  window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+  Object.defineProperty(window, "speechSynthesis", { configurable: true, value: {
+    speak: function (u) { window.__said.push(u.text); setTimeout(function () { u.onend && u.onend(); }, 10); },
+    cancel: function () { window.__cancels++; } } });`;
+try {
+  let url;
+  for (let k = 0; k < 75 && !url; k++) {
+    await sleep(200);
+    try { url = (await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl; } catch (e) { /* not up yet */ }
+  }
+  const ws = new WebSocket(url);
+  await new Promise((r) => ws.on("open", r));
+  let id = 0; const waiting = {};
+  ws.on("message", (m) => { const d = JSON.parse(m); if (d.id && waiting[d.id]) { waiting[d.id](d); delete waiting[d.id]; } });
+  const send = (method, params = {}, sessionId) => new Promise((r) => {
+    const i = ++id; waiting[i] = (d) => r(d.result || {}); ws.send(JSON.stringify({ id: i, method, params, sessionId }));
+  });
+  async function open(page) {
+    const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+    const { sessionId: S } = await send("Target.attachToTarget", { targetId, flatten: true });
+    await send("Network.enable", {}, S);
+    await send("Network.setCookie", { name: "session", value: cfg.student, url: cfg.base }, S);
+    await send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 900, deviceScaleFactor: 1, mobile: false }, S);
+    await send("Page.enable", {}, S);
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: VOICE }, S);
+    await send("Page.navigate", { url: cfg.base + page }, S);
+    const ev = async (e) => (await send("Runtime.evaluate", { expression: e, returnByValue: true, awaitPromise: true }, S)).result?.value;
+    for (let k = 0; k < 150; k++) { await sleep(100); if (await ev("!!document.querySelector('.slide-nav .slide-btn')")) break; }
+    ev.shot = async (name) => {
+      if (!process.env.LECTURE_SHOT) return;
+      const r = await send("Page.captureScreenshot", { format: "png" }, S);
+      fs.writeFileSync(path.join(process.env.LECTURE_SHOT, name + ".png"), Buffer.from(r.data, "base64"));
+    };
+    return ev;
+  }
+  // The slide's body: the one visible .notes-body with a slide-nav after it.
+  const BODY = "([...document.querySelectorAll('.notes-body')].find(b => b.offsetParent !== null && b.parentNode.querySelector('.slide-nav')) || document.querySelector('.notes-body'))";
+  const STATE = `(function(){ var b = ${BODY}, r = document.querySelector('.slide-read');
+    return { lecture: b.classList.contains('is-lecture'), say: b.querySelectorAll('.say-box').length, btn: b.querySelectorAll('.say-box .say-btn').length,
+      marks: /%%LECTURE%%|%%SAYSTART%%|:::/.test(b.textContent), readShown: !!r && !r.hidden, readOn: !!r && r.classList.contains('is-on'),
+      slide: (document.querySelector('.slide-pos')||{}).textContent }; })()`;
+  const MOVE = (arrow) => `(function(){ var b=[...document.querySelectorAll('.slide-nav .slide-btn')].find(b=>b.textContent.trim()==='${arrow}'); b.click(); return true; })()`;
+
+  // ---------------------------------------------- the student's own editor
+  {
+    const ev = await open(cfg.page);
+    await sleep(600);
+    await ev(MOVE("▶")); await sleep(700);
+    const e = out.editor = {};
+    e.lecture = await ev(STATE);
+    await ev.shot("lecture-editor");
+    await ev(`${BODY}.querySelector('.say-btn').click(); true`);
+    await sleep(100);
+    e.saidBtn = await ev("window.__said.slice()");
+    await ev("window.__said = []; document.querySelector('.slide-read').click(); true");
+    await sleep(100);
+    e.kept = await ev("localStorage.getItem('pyide-read-aloud')");
+    await ev("window.__said = []; window.__cancels = 0; true");
+    await ev(MOVE("▶")); await sleep(700);
+    e.plain = await ev(STATE);
+    e.cancels = await ev("window.__cancels");
+    await ev(MOVE("◀")); await sleep(700);
+    e.saidAuto = await ev("window.__said.slice()");
+  }
+  // ------------------------------------- played a part at a time (animate:)
+  {
+    const ev = await open(cfg.played);
+    await sleep(600);
+    await ev("localStorage.setItem('pyide-read-aloud', '1'); true");
+    // ▶ plays an unplayed slide before it moves on: press it until slide 2 is on screen.
+    for (let k = 0; k < 20 && !/^2 \//.test((await ev("(document.querySelector('.slide-pos')||{}).textContent")) || ""); k++) {
+      await ev(MOVE("▶")); await sleep(900);
+    }
+    // Part 1 (the heading and its line) has no caption; part 2 has it.
+    const READY = "(function(){ var b=document.querySelector('.reveal-more button'); return !!b && !b.hidden && !b.disabled && b.offsetParent !== null; })()";
+    const p = out.played = {};
+    await ev("window.__said = []; true");
+    for (let k = 0; k < 60 && !(await ev(READY)); k++) await sleep(150);
+    await ev("document.querySelector('.reveal-more button').click(); true");
+    await sleep(300);
+    for (let k = 0; k < 80 && !(await ev(READY)); k++) await sleep(150);
+    p.before = await ev("window.__said.slice()");
+    await ev("document.querySelector('.reveal-more button').click(); true");
+    for (let k = 0; k < 60 && (await ev("window.__said.length")) === 0; k++) await sleep(150);
+    p.after = await ev("window.__said.slice()");
+    p.parts = await ev("document.querySelectorAll('.reveal-part').length");
+  }
+  // ------------------------------------------------------------ a lesson
+  {
+    const ev = await open(cfg.lesson);
+    await sleep(800);
+    await ev(MOVE("▶")); await sleep(800);
+    out.lesson = await ev(STATE);
+    await ev.shot("lecture-lesson");
+  }
+  // ------------------------------------------------- the class's live page
+  {
+    const ev = await open(cfg.live);
+    await sleep(2500);
+    out.live = await ev(STATE);
+    await ev.shot("lecture-live");
+  }
+} catch (e) {
+  out.error = String(e && e.stack || e);
+} finally {
+  chrome.kill();
+  try { fs.rmSync(prof, { recursive: true, force: true }); } catch (e) { /* in use */ }
+}
+console.log(JSON.stringify(out));
+process.exit(0);

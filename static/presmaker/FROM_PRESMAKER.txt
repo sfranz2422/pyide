@@ -1,2 +1,2 @@
 Copied from ~/presMaker/web by tools/sync_presmaker.py. Edit PresMaker, then sync.
-ede92c9 2026-12-02 Insert: keys and locked doors, and the no-code puzzle kinds (in every IDE)
+4e74475 2026-12-02 Sync autograde.js from PyIDE

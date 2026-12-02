@@ -419,6 +419,22 @@ window.PyIDENotes = (function () {
      current (editorTip) and says so with an "ide-editor-tip" event, and the
      editor page draws the bubble (app.js). */
   var POP_START_ED = "%%POPSTARTEDITOR%%";
+  /* LECTURE SLIDES (Dec 2026, the teacher: students "progress on their own
+     … a modified teacher lecture … before the actual tutorial page"). A
+     slide whose first line is `:::lecture` is the teacher's lecture for the
+     Step after it, in the lecture's look (.is-lecture on the slide), played
+     a section at a time like any slide. `:::say` … `:::` is what the teacher
+     would SAY: shown as a caption with a 🔊 that reads it aloud, and with
+     "Read to me" on, read as its part plays (speak(), the browser's own
+     voice — free, nothing recorded). Lecture slides are never hidden: the
+     class and the teacher must count the same slides (live pins by number),
+     so live, the teacher presents them or moves past. */
+  var LECTURE_LINE = /^ {0,3}:::\s*lecture\s*$/i, LECTURE_MARK = "%%LECTURE%%";
+  var SAY_OPEN = /^ {0,3}:::\s*say\s*$/i, SAY_START = "%%SAYSTART%%";
+  function isLecture(md) {
+    var first = String(md || "").split("\n").filter(function (l) { return l.trim(); })[0] || "";
+    return LECTURE_LINE.test(first);
+  }
   function popMarks(md) {
     var fence = null;
     return String(md).split("\n").map(function (ln) {
@@ -429,6 +445,8 @@ window.PyIDENotes = (function () {
         return ln;
       }
       if (fence !== null) return ln;
+      if (LECTURE_LINE.test(ln)) return "\n" + LECTURE_MARK + "\n";
+      if (SAY_OPEN.test(ln)) return "\n" + SAY_START + "\n";
       var pm = ln.match(POP_OPEN);
       if (pm) return "\n" + (pm[1] ? POP_START_ED : POP_START) + "\n";
       if (POP_CLOSE.test(ln)) return "\n" + POP_END + "\n";
@@ -438,12 +456,12 @@ window.PyIDENotes = (function () {
   function wrapPops(root) {
     var marks = Array.prototype.filter.call(root.querySelectorAll("p"), function (p) {
       var t = p.textContent.trim();
-      return t === POP_START || t === POP_START_ED || t === POP_END;
+      return t === POP_START || t === POP_START_ED || t === SAY_START || t === POP_END;
     });
     marks.forEach(function (mark) {
       var t = mark.textContent.trim();
-      if (!mark.parentNode || (t !== POP_START && t !== POP_START_ED)) return;
-      var box = el("div", t === POP_START_ED ? "pop-box to-editor" : "pop-box");
+      if (!mark.parentNode || (t !== POP_START && t !== POP_START_ED && t !== SAY_START)) return;
+      var box = el("div", t === SAY_START ? "say-box" : t === POP_START_ED ? "pop-box to-editor" : "pop-box");
       mark.parentNode.insertBefore(box, mark);
       var node = mark.nextSibling;
       while (node && !(node.nodeType === 1 && node.tagName === "P" && node.textContent.trim() === POP_END)) {
@@ -454,11 +472,51 @@ window.PyIDENotes = (function () {
       if (node) node.remove();
       mark.remove();
     });
-    // A closing marker with nothing open: gone, not shown as text.
+    // A closing marker with nothing open: gone, not shown as text. The
+    // lecture mark too: the slide's look, never words on it.
     Array.prototype.forEach.call(root.querySelectorAll("p"), function (p) {
-      if (p.textContent.trim() === POP_END) p.remove();
+      var t = p.textContent.trim();
+      if (t === POP_END) p.remove();
+      else if (t === LECTURE_MARK) p.remove();
+    });
+    // A caption's 🔊: read it aloud, now.
+    Array.prototype.forEach.call(root.querySelectorAll(".say-box"), function (box) {
+      if (box.querySelector(".say-btn")) return;
+      var b = el("button", "say-btn", "🔊");
+      b.type = "button";
+      b.title = "Read this aloud";
+      b.setAttribute("aria-label", "Read this aloud");
+      b.addEventListener("click", function () { speak([box]); });
+      box.insertBefore(b, box.firstChild);
     });
   }
+
+  /* Reading captions aloud: the browser's own voice (speechSynthesis), one
+     caption after another; a new reading, or a slide turned, stops the last.
+     Silent where there's no voice (an old browser, node). */
+  function sayText(box) {
+    var c = box.cloneNode(true);
+    Array.prototype.forEach.call(c.querySelectorAll(".say-btn"), function (b) { b.remove(); });
+    return c.textContent.replace(/\s+/g, " ").trim();
+  }
+  function hush() { try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* no voice */ } }
+  function speak(boxes) {
+    var synth = window.speechSynthesis;
+    if (!synth || typeof window.SpeechSynthesisUtterance !== "function") return false;
+    hush();
+    boxes.forEach(function (box) {
+      var t = sayText(box);
+      if (!t) return;
+      var u = new window.SpeechSynthesisUtterance(t);
+      u.rate = 0.95;
+      box.classList.add("is-speaking");
+      u.onend = u.onerror = function () { box.classList.remove("is-speaking"); };
+      synth.speak(u);
+    });
+    return true;
+  }
+  var READ_KEY = "pyide-read-aloud";
+  function readOn() { try { return localStorage.getItem(READ_KEY) === "1"; } catch (e) { return false; } }
 
   // ------------------------------------------------------- the slide viewer
   /* Notes are always shown as slides when they have them — in the editor,
@@ -498,11 +556,45 @@ window.PyIDENotes = (function () {
     var pos = el("span", "slide-pos");
     pos.setAttribute("aria-live", "polite");
     var next = el("button", "btn slide-btn", "▶");
+    /* 🔊 Read to me: on a student's own reading of notes that have
+       captions (`:::say`), each caption is read aloud as its part plays.
+       Kept per browser. Never live or on the teacher's screen: there the
+       teacher is the voice. */
+    var readBtn = el("button", "btn slide-read", "🔊 Read to me");
+    readBtn.type = "button";
+    readBtn.hidden = true;
+    readBtn.addEventListener("click", function () {
+      var on = !readOn();
+      try { localStorage.setItem(READ_KEY, on ? "1" : "0"); } catch (e) { /* this visit only */ }
+      paintRead();
+      if (on) speak(Array.prototype.slice.call(body.querySelectorAll(".say-box")));
+      else hush();
+    });
+    function paintRead() {
+      readBtn.classList.toggle("is-on", readOn());
+      readBtn.setAttribute("aria-pressed", readOn() ? "true" : "false");
+      readBtn.textContent = readOn() ? "🔊 Reading to you" : "🔊 Read to me";
+    }
     next.type = "button";
     next.title = "Next slide";
+    // Read to me goes FIRST in the bar and is shown at its right end by CSS
+    // (order): ▶ stays the bar's last child, which a page or test may look for.
+    bar.appendChild(readBtn);
     bar.appendChild(prev);
     bar.appendChild(pos);
     bar.appendChild(next);
+    var ownReading = !!(opts && opts.animate);
+    // A lecture slide's look on the slide's body, and Read to me where it means something.
+    var lastSlide = null;
+    function lectureLook(text) {
+      body.classList.toggle("is-lecture", isLecture(text));
+      readBtn.hidden = !ownReading || !/^ {0,3}:::\s*say\s*$/im.test(String(md || ""));
+      paintRead();
+      var here = at + "\n" + text;
+      if (lastSlide !== null && lastSlide !== here && lastSlide.split("\n")[0] !== String(at)) hush();   // a slide turned: stop reading the last
+      lastSlide = here;
+    }
+    function readNew(node) { if (ownReading && readOn()) { var b = Array.prototype.slice.call(node.querySelectorAll(".say-box")); if (b.length) speak(b); } }
     body.parentNode.insertBefore(bar, body.nextSibling);
 
     var md = null, cut = [], at = 0, drawn = null, moved = null, theme = "";
@@ -813,6 +905,7 @@ window.PyIDENotes = (function () {
       var secs = sectionsHere(), shown = Math.min(shownHere(), secs.length);
       var key = "play\n" + theme + "\n" + at + "\n" + shown + "\n" + pages()[at];
       paintPlayer();
+      lectureLook(pages()[at]);
       if (key === drawn) return Promise.resolve(true);
       var turned = drawn !== null;
       drawn = key;
@@ -847,7 +940,9 @@ window.PyIDENotes = (function () {
       paintPlayer();
       playing = {};
       var ctl = playing;
+      lectureLook(pages()[at]);
       render(part, sec, { theme: "" }).then(function () {
+        readNew(part);                    // its captions read as it plays in, with Read to me on
         return animateIn(part, mode, body, ctl, speed);
       }).then(function () {
         if (playing === ctl) playing = null;
@@ -921,12 +1016,14 @@ window.PyIDENotes = (function () {
       // The theme is part of what is on screen: changing only the theme
       // line must redraw, though no slide's text changed.
       var key = theme + "\n" + text;
+      lectureLook(text);
       if (key === drawn) return Promise.resolve(true);
-      var turned = drawn !== null && drawn.slice(drawn.indexOf("\n") + 1) !== text;
+      var turned = drawn !== null && drawn.slice(drawn.indexOf("\n") + 1) !== text, fresh = turned || drawn === null;
       drawn = key;
       return render(body, text, { theme: theme }).then(function (ok) {
         if (turned) body.scrollTop = 0;   // a new slide starts at its top
         arrows();                         // its tests card is there now
+        if (fresh) readNew(body);         // a slide come to, not one redrawn
         return ok;
       });
     }
