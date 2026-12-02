@@ -50,7 +50,8 @@ try {
     await until("!!document.querySelector('.puzzle')", 15000);
   }
 
-  const HELD = "document.querySelector('.slide-nav .slide-btn:last-child').disabled";
+  // ▶ found by its arrow: the bar ends with notes.js's Read to me now.
+  const HELD = "[...document.querySelectorAll('.slide-nav .slide-btn')].find(b => b.textContent.trim() === '▶').disabled";
   const ROBOT = "(function(){ var r=document.querySelector('.puzzle-robot'); return {r: r.style.getPropertyValue('--r'), c: r.style.getPropertyValue('--c')}; })()";
   const SAY = "document.querySelector('.puzzle-say').textContent";
   const OPEN_ASK = "document.querySelector('.puzzle-answer:not([disabled])')";

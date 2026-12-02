@@ -241,6 +241,7 @@ window.PyIDENotes = (function () {
       enhanceQuizzes(target);
       enhanceTasks(target);
       enhanceCards(target);
+      enhanceScenes(target);
       enhanceLevels(target);
       applyLevels(target);
       copyButtons(target);
@@ -577,12 +578,11 @@ window.PyIDENotes = (function () {
     }
     next.type = "button";
     next.title = "Next slide";
-    // Read to me goes FIRST in the bar and is shown at its right end by CSS
-    // (order): ▶ stays the bar's last child, which a page or test may look for.
-    bar.appendChild(readBtn);
+    // ◀, the place, ▶ — then Read to me, last, so the arrows keep their places.
     bar.appendChild(prev);
     bar.appendChild(pos);
     bar.appendChild(next);
+    bar.appendChild(readBtn);
     var ownReading = !!(opts && opts.animate);
     // A lecture slide's look on the slide's body, and Read to me where it means something.
     var lastSlide = null;
@@ -674,9 +674,12 @@ window.PyIDENotes = (function () {
     /* And a ```puzzle (puzzle.js), until the robot has the gem: the
        puzzle is the slide's practice, as a prediction is. */
     var UNSOLVED = ".puzzle[data-puzzle]:not([data-solved])";
+    /* And a ```scene, until it has played through once or been skipped to
+       its end (data-seen, enhanceScenes): it's the lecture for what's next. */
+    var UNWATCHED = ".scene[data-scene]:not([data-seen])";
     function waiting() {
       return !!(heldCard() || body.querySelector(UNPREDICTED) || body.querySelector(UNFLIPPED)
-        || body.querySelector(UNSOLVED));
+        || body.querySelector(UNSOLVED) || body.querySelector(UNWATCHED));
     }
     /* Why the way on is held, in the three places it's said: the arrow's
        title, Play's title, and the line beside Play. */
@@ -685,6 +688,8 @@ window.PyIDENotes = (function () {
         "Get the prediction above right first", "Get the prediction above right to go on"];
       if (body.querySelector(UNFLIPPED)) return ["Turn over every card first",
         "Turn over every card above first", "Turn over every card to go on"];
+      if (body.querySelector(UNWATCHED)) return ["Watch the scene first",
+        "Watch the scene above first", "Watch the scene (▶ Play) to go on"];
       if (body.querySelector(UNSOLVED)) return ["Solve the puzzle first",
         "Solve the puzzle above first", "Get the robot to the gem to go on"];
       // A step's card hidden because the bubble says it (editorTip): point
@@ -1864,6 +1869,189 @@ window.PyIDENotes = (function () {
     });
   }
 
+  /* SCENES (```scene; Dec 2026, the teacher: "i just want cloud boxes and
+     talk boxes above the characters heads, with animation code being typed
+     to explain a concept" — no voice, no story). A little stage: the
+     characters stand at the bottom, a board above them, and the script
+     plays a beat at a time:
+
+         Robo: Every answer from input() goes into a box.    a talk box over Robo
+         Ava thinks: Can I open the box twice?                a thought cloud over Ava
+         code: rider = input("Rider name: ")                  typed onto the board
+         output: Rider name: Jett                             shown under the code
+         board: ATX: up to 7 slots                            words on the board (no code)
+         clear                                                the board wiped
+
+     The first name is on the left, the next on the right. A name that is
+     Robo or Robot is the robot (the puzzles' star); any other name a
+     student. ▶ Play / ⏸ Pause, ↺ Replay and ⏭ Skip to the end; played
+     through once (or skipped), a `locked: yes` slide lets them on
+     (data-seen, as the cards do). No sound, by the teacher's choice. */
+  function parseScene(text) {
+    var beats = [], names = [];
+    String(text || "").split("\n").forEach(function (ln) {
+      var t = ln.replace(/\s+$/, ""), m;
+      if (!t.trim() || /^\s*#/.test(t)) return;
+      if (/^\s*clear\s*$/i.test(t)) { beats.push({ kind: "clear" }); return; }
+      if ((m = /^\s*code:\s?(.*)$/i.exec(t))) { beats.push({ kind: "code", text: m[1] }); return; }
+      // board: — words, not code, written on the board the same way (a class that doesn't program).
+      if ((m = /^\s*board:\s?(.*)$/i.exec(t))) { beats.push({ kind: "board", text: m[1] }); return; }
+      if ((m = /^\s*output:\s?(.*)$/i.exec(t))) { beats.push({ kind: "output", text: m[1] }); return; }
+      if ((m = /^\s*([A-Za-z][\w .'-]{0,20}?)(\s+thinks)?:\s*(.+)$/.exec(t))) {
+        var who = m[1].trim();
+        if (names.indexOf(who) < 0) names.push(who);
+        beats.push({ kind: m[2] ? "think" : "talk", who: who, text: m[3] });
+        return;
+      }
+      beats.push({ kind: "bad", text: t });
+    });
+    // The robot always stands on the left, whoever speaks first: it changed
+    // sides from one slide to the next otherwise.
+    names.sort(function (x, y) { return (/^robo(t)?$/i.test(y) ? 1 : 0) - (/^robo(t)?$/i.test(x) ? 1 : 0); });
+    return { beats: beats, names: names.slice(0, 2) };
+  }
+  // The cast, drawn: the robot, or a student (hair and shirt by their place).
+  function actorSvg(name, n) {
+    if (/^robo(t)?$/i.test(name)) {
+      return '<svg viewBox="0 0 100 130" aria-hidden="true"><line x1="50" y1="6" x2="50" y2="20" stroke="#5b6b7a" stroke-width="4"/>' +
+        '<circle cx="50" cy="6" r="6" fill="#f5a623"/><rect x="18" y="20" width="64" height="50" rx="14" fill="#9fb4c7" stroke="#5b6b7a" stroke-width="3"/>' +
+        '<rect x="26" y="30" width="48" height="28" rx="8" fill="#1f2d3a"/><circle cx="40" cy="44" r="6" fill="#6ee7f7"/><circle cx="60" cy="44" r="6" fill="#6ee7f7"/>' +
+        '<rect x="28" y="74" width="44" height="42" rx="10" fill="#7f98ad" stroke="#5b6b7a" stroke-width="3"/><circle cx="50" cy="92" r="7" fill="#f5a623"/>' +
+        '<rect x="8" y="80" width="14" height="30" rx="7" fill="#9fb4c7"/><rect x="78" y="80" width="14" height="30" rx="7" fill="#9fb4c7"/></svg>';
+    }
+    var hair = ["#5a3825", "#e0b84f", "#1f1f1f"][n % 3], shirt = ["#3b82f6", "#e5484d", "#3fb950"][n % 3];
+    return '<svg viewBox="0 0 100 130" aria-hidden="true"><rect x="26" y="70" width="48" height="56" rx="16" fill="' + shirt + '"/>' +
+      '<circle cx="50" cy="42" r="26" fill="#f2c9a0"/><path d="M24 40 Q26 12 50 14 Q76 12 76 40 Q70 26 50 26 Q32 26 24 40Z" fill="' + hair + '"/>' +
+      '<circle cx="41" cy="44" r="3.5" fill="#222"/><circle cx="59" cy="44" r="3.5" fill="#222"/><path d="M41 55 Q50 62 59 55" stroke="#222" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
+  }
+  function enhanceScenes(root) {
+    Array.prototype.forEach.call(root.querySelectorAll("pre > code.language-scene"), function (code) {
+      var sc = parseScene(code.textContent);
+      if (!sc.beats.length) return;
+      var wrap = el("div", "scene");
+      wrap.setAttribute("data-scene", "");
+      var stage = el("div", "scene-stage"), board = el("div", "scene-board");
+      var codeEl = el("pre", "scene-code"), outEl = el("pre", "scene-out");
+      board.appendChild(codeEl);
+      board.appendChild(outEl);
+      stage.appendChild(board);
+      // The characters stand on a floor of their own under the board, so a
+      // bubble never covers the board's code (it did in a narrow notes pane).
+      var floor = el("div", "scene-floor");
+      stage.appendChild(floor);
+      var actors = {};
+      sc.names.forEach(function (name, i) {
+        var a = el("div", "scene-actor " + (i ? "is-right" : "is-left"));
+        var bubble = el("div", "scene-bubble");
+        bubble.hidden = true;
+        var fig = el("div", "scene-figure");
+        fig.innerHTML = actorSvg(name, i);
+        a.appendChild(bubble);
+        a.appendChild(fig);
+        a.appendChild(el("span", "scene-name", name));
+        floor.appendChild(a);
+        actors[name] = { el: a, bubble: bubble };
+      });
+      wrap.appendChild(stage);
+      var bar = el("div", "scene-bar");
+      var playBtn = button("btn scene-play", "▶ Play", "Play the scene");
+      var replayBtn = button("btn scene-replay", "↺ Replay", "Play it again from the start");
+      var skipBtn = button("btn scene-skip", "⏭ Skip to the end", "Show the whole scene");
+      bar.appendChild(playBtn); bar.appendChild(replayBtn); bar.appendChild(skipBtn);
+      wrap.appendChild(bar);
+      var at = 0, playing = false, timer = null, still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      function seen() {
+        if (wrap.hasAttribute("data-seen")) return;
+        wrap.setAttribute("data-seen", "");
+        var ev;
+        try { ev = new CustomEvent("ide-checks", { bubbles: true }); }
+        catch (e) { ev = document.createEvent("Event"); ev.initEvent("ide-checks", true, false); }
+        wrap.dispatchEvent(ev);
+      }
+      function paint() {
+        playBtn.textContent = playing ? "⏸ Pause" : at >= sc.beats.length ? "▶ Play" : at ? "▶ Keep going" : "▶ Play";
+        playBtn.hidden = at >= sc.beats.length && !playing;
+        replayBtn.hidden = !at;
+        skipBtn.hidden = at >= sc.beats.length;
+        wrap.setAttribute("data-beat", String(at));
+      }
+      function reset() {
+        codeEl.textContent = ""; outEl.textContent = "";
+        Object.keys(actors).forEach(function (k) { actors[k].bubble.hidden = true; actors[k].el.classList.remove("is-talking"); });
+      }
+      function say(b, instant) {
+        Object.keys(actors).forEach(function (k) { actors[k].el.classList.remove("is-talking"); actors[k].bubble.hidden = true; });
+        var a = actors[b.who] || actors[sc.names[1]] || actors[sc.names[0]];
+        if (!a) return;
+        var shape = b.kind === "think" ? "is-think" : "is-talk";   // a thought cloud or a talk box
+        a.bubble.className = "scene-bubble " + shape;
+        md(a.bubble, b.text, true);
+        a.bubble.hidden = false;
+        if (!instant) { void a.bubble.offsetWidth; a.bubble.classList.add("is-new"); a.el.classList.add("is-talking"); }
+      }
+      // One beat: shown, then `done` after the time it takes to read or type it.
+      function beat(b, instant, done) {
+        if (b.kind === "clear") { codeEl.textContent = ""; outEl.textContent = ""; return done(instant ? 0 : 400); }
+        if (b.kind === "output") {
+          var o = el("span", "scene-out-line" + (instant ? "" : " is-new"), b.text);
+          outEl.appendChild(o);
+          return done(instant ? 0 : 1100);
+        }
+        if (b.kind === "code" || b.kind === "board") {
+          var line = el("span", (b.kind === "board" ? "scene-code-line scene-text-line" : "scene-code-line") + " is-typing", "");
+          codeEl.appendChild(line);
+          if (instant) { line.textContent = b.text; line.classList.remove("is-typing"); return done(0); }
+          var i = 0;
+          (function type() {
+            if (!playing || !wrap.isConnected) return;
+            line.textContent = b.text.slice(0, ++i);
+            if (i < b.text.length) { timer = setTimeout(type, 38); return; }
+            line.classList.remove("is-typing");
+            done(500);
+          })();
+          return;
+        }
+        if (b.kind === "bad") return done(0);
+        say(b, instant);
+        done(instant ? 0 : Math.min(7000, 1600 + 55 * b.text.length));
+      }
+      function step() {
+        if (!playing || !wrap.isConnected) return;
+        if (at >= sc.beats.length) { playing = false; Object.keys(actors).forEach(function (k) { actors[k].el.classList.remove("is-talking"); }); paint(); seen(); return; }
+        var b = sc.beats[at++];
+        paint();
+        beat(b, still, function (wait) { timer = setTimeout(step, wait); });
+      }
+      function showAll() {
+        clearTimeout(timer); playing = false; reset();
+        var lastTalk = null;
+        sc.beats.forEach(function (b) {
+          if (b.kind === "talk" || b.kind === "think") lastTalk = b;
+          else beat(b, true, function () {});
+        });
+        if (lastTalk) say(lastTalk, true);
+        at = sc.beats.length;
+        paint(); seen();
+      }
+      playBtn.addEventListener("click", function () {
+        if (playing) { playing = false; clearTimeout(timer); paint(); return; }
+        if (at >= sc.beats.length) { at = 0; reset(); }
+        playing = true;
+        paint();
+        step();
+      });
+      replayBtn.addEventListener("click", function () { clearTimeout(timer); at = 0; reset(); playing = true; paint(); step(); });
+      skipBtn.addEventListener("click", showAll);
+      // A line it can't read is said under the stage, for whoever wrote it.
+      sc.beats.filter(function (b) { return b.kind === "bad"; }).forEach(function (b) {
+        wrap.appendChild(el("p", "scene-bad small", "This line isn't a scene line (Name: words, Name thinks: words, code:, board:, output:, clear): " + b.text));
+      });
+      reset();
+      paint();
+      code.parentNode.parentNode.replaceChild(wrap, code.parentNode);
+    });
+  }
+
   function enhanceQuizzes(root) {
     // A ```tests block, as the list of what the code will be checked on —
     // where autograde.js is loaded (the editor, the live page); elsewhere
@@ -2718,7 +2906,7 @@ window.PyIDENotes = (function () {
   return {
     tryBefore: tryBefore,
     tryStart: tryStart,
-    parseCards: parseCards,
+    parseCards: parseCards, parseScene: parseScene,
     _enhanceCards: enhanceCards,
     runFences: runFences,
     scramble: scramble,

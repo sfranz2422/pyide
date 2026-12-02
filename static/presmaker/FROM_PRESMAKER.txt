@@ -1,2 +1,2 @@
 Copied from ~/presMaker/web by tools/sync_presmaker.py. Edit PresMaker, then sync.
-4e74475 2026-12-02 Sync autograde.js from PyIDE
+c062271 2026-12-02 Sync notes.js and style.css from PyIDE (lecture slides)
