@@ -3437,10 +3437,14 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       // coins: 3 — a robot needs at least that many coins (every coin, without it).
       if (!p.match && (m = /^\s*coins:\s*(\d+)\s*$/i.exec(line))) { p.coinsGoal = +m[1]; return; }
       /* define: stair — a function the program has to make and use: the
-         robot's new move (functions lessons; Dec 2026, the teacher). */
+         robot's new move (functions lessons; Dec 2026, the teacher).
+         define: Frog.move — a METHOD of that class instead (Programming 1's
+         Methods lesson, Dec 2026, the teacher: "an OOP lesson should make
+         that method"): written inside the class with self, used as
+         tiny.move(). Python only. */
       if ((m = /^\s*define:\s*(.*)$/i.exec(line))) {
         p.define = m[1].split(/[\s,]+/).filter(Boolean).map(function (n) { return n.replace(/\(\)$/, ""); });
-        p.define.forEach(function (n) { if (!/^[A-Za-z_]\w*$/.test(n)) throw new Error("“" + n + "” in define: isn't a name a function can have."); });
+        p.define.forEach(function (n) { if (!/^[A-Za-z_]\w*(\.[A-Za-z_]\w*)?$/.test(n)) throw new Error("“" + n + "” in define: isn't a name a function can have."); });
         return;
       }
       // chart: bar|line, target: … — a CHART puzzle (pandas lessons): no board, a chart to match.
@@ -3480,6 +3484,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       p.lang = "js";   // cards run on the JavaScript robot: nothing for a Chromebook to load
     }
     if ((p.match || p.chart) && p.define && p.match !== "kitchen") throw new Error("define: is for a robot puzzle: the robot's new move.");
+    if (p.define && p.define.some(function (n) { return n.indexOf(".") > 0; }) && (p.lang === "js" || p.match))
+      throw new Error("define: Class.method is for a Python robot puzzle.");
     if ((p.match || p.chart) && p.says !== undefined) throw new Error("says: is for a robot puzzle: what the robot has to say.");
     if (!p.match && p.inputs && (p.chart || p.ask !== null || p.lang === "js"))
       throw new Error("input: answers a Python program's input() — in a robot puzzle driven by commands, an output puzzle or an order puzzle.");
@@ -3712,6 +3718,16 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
      strings aside is good enough for a practice puzzle). */
   function defines(code, name, lang) {
     var text = String(code || "").split("\n").map(function (l) { return l.replace(lang === "js" ? /\/\/.*$/ : /#.*$/, ""); }).join("\n");
+    var dot = name.indexOf(".");
+    if (dot > 0) {
+      // A method: def name(self…) indented inside `class Cls`, called on an object (x.name(…)).
+      var cls = name.slice(0, dot), meth = name.slice(dot + 1), inside = false, madeM = false;
+      text.split("\n").forEach(function (l) {
+        if (/^\S/.test(l)) inside = new RegExp("^class\\s+" + cls + "\\b").test(l);
+        else if (inside && new RegExp("^\\s+def\\s+" + meth + "\\s*\\(\\s*self\\b").test(l)) madeM = true;
+      });
+      return { made: madeM, used: new RegExp("\\.\\s*" + meth + "\\s*\\(").test(text) };
+    }
     var made = lang === "js"
       ? new RegExp("\\bfunction\\s+" + name + "\\s*\\(|\\b" + name + "\\s*=\\s*(function\\b|\\([^)]*\\)\\s*=>|\\w+\\s*=>)").test(text)
       : new RegExp("^\\s*def\\s+" + name + "\\s*\\(", "m").test(text);
@@ -3749,6 +3765,12 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     (p.define || []).forEach(function (name) {
       var d = defines(p.lang === "js" ? scriptsOf(code).join("\n") : code, name, p.lang);
       var made = p.lang === "js" ? "function " + name + "() { … }" : "def " + name + "():";
+      if (name.indexOf(".") > 0) {
+        var c = name.split(".");
+        if (!d.made) { solved = false; says.push("This puzzle wants a method: write def " + c[1] + "(self): inside class " + c[0] + ", then call it on your objects."); }
+        else if (!d.used) { solved = false; says.push("You wrote the " + c[1] + "() method, but never called it: call it on an object, like this: name." + c[1] + "()."); }
+        return;
+      }
       if (!d.made) { solved = false; says.push("This puzzle wants a new move: teach the robot " + name + "() with " + made + ", then use it."); }
       else if (!d.used) { solved = false; says.push("You made " + name + "(), but never used it: call " + name + "() to make the robot do it."); }
     });
@@ -4352,9 +4374,14 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     var side = el("div", "puzzle-side");
     if (robotKind && p.maxLines) side.appendChild(el("p", "puzzle-limit", "At most " + p.maxLines + (p.cards ? " card" + (p.maxLines === 1 ? "" : "s") + "." : " line" + (p.maxLines === 1 ? "" : "s") + " of code.")));
     // define: — the new move it wants, said before they start, not only after a run.
-    if (robotKind && p.define) side.appendChild(el("p", "puzzle-limit", "Teach the robot a new move: " + p.define.map(function (n) {
+    var methods = (p.define || []).filter(function (n) { return n.indexOf(".") > 0; });
+    var plain = (p.define || []).filter(function (n) { return n.indexOf(".") < 0; });
+    if (robotKind && plain.length) side.appendChild(el("p", "puzzle-limit", "Teach the robot a new move: " + plain.map(function (n) {
       return p.lang === "js" ? "function " + n + "()" : "def " + n + "():";
     }).join(", ") + " — then use it."));
+    if (robotKind && methods.length) side.appendChild(el("p", "puzzle-limit", "Write the method " + methods.map(function (n) {
+      var c = n.split("."); return "def " + c[1] + "(self): in " + c[0];
+    }).join(", ") + " — then call it on your objects."));
     if (robotKind && p.only) side.appendChild(el("p", "puzzle-limit", "The robot only does " + p.only.map(function (c) { return "robot." + c + "()"; }).join(", ") + "."));
     var isJs = p.lang === "js";
     var area = el("textarea", "try-code puzzle-code");

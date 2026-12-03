@@ -295,6 +295,20 @@ try {
     jsDef: P._judge(Object.assign({}, M, { lang: "js" }), "<script>\nfunction stair() { robot.right(); }\nstair();\n</script>", [ok]),
     jsArrow: P._judge(Object.assign({}, M, { lang: "js" }), "<script>\nconst stair = () => robot.right();\nstair();\n</script>", [ok])
   };
+  // define: Frog.move — a method, written in the class with self and called on an object.
+  const MM = P._parse("define: Frog.move\nR . L\n# D F");
+  const cls = "class Frog:\n    def __init__(self, n):\n        self.n = n\n";
+  out.jmm = {
+    ok: P._judge(MM, cls + "    def move(self):\n        robot.right(self.n)\n\ntiny = Frog(1)\ntiny.move()\n", [ok]),
+    outside: P._judge(MM, cls + "\ndef move(self):\n    robot.right()\n\nmove(1)\n", [ok]),
+    noSelf: P._judge(MM, cls + "    def move():\n        robot.right()\nFrog(1).move()\n", [ok]),
+    otherClass: P._judge(MM, cls + "class Toad:\n    def move(self):\n        robot.right()\nToad().move()\n", [ok]),
+    uncalled: P._judge(MM, cls + "    def move(self):\n        robot.right(self.n)\n", [ok])
+  };
+  out.jmmBad = [];
+  for (const t of ["lang: js\ndefine: Frog.move\nR G", "define: Frog.\nR G"]) {
+    try { P._parse(t); out.jmmBad.push(null); } catch (e) { out.jmmBad.push(e.message); }
+  }
 } catch (e) { out.movesParse = e.message; }
 // says: and input: on a robot puzzle.
 try {
@@ -507,6 +521,16 @@ check("  define: solved only when the function is made AND used (Python def; Jav
       (jm.get("ok") or {}).get("solved") is True and (jm.get("jsDef") or {}).get("solved") is True and (jm.get("jsArrow") or {}).get("solved") is True
       and "teach the robot stair() with def stair():" in sm("noDef") and "never used it" in sm("unused") and "teach the robot" in sm("inComment"),
       [sm(k) for k in ("ok", "noDef", "unused", "inComment", "jsDef", "jsArrow")])
+jmm = n.get("jmm") or {}
+smm = lambda k: (jmm.get(k) or {}).get("say", "")
+check("  define: Frog.move: solved only for def move(self) INSIDE class Frog, called on an object; a function outside, no self, another class or never called are said",
+      (jmm.get("ok") or {}).get("solved") is True
+      and all("write def move(self): inside class Frog" in smm(k) for k in ("outside", "noSelf", "otherClass"))
+      and "never called it" in smm("uncalled") and "name.move()" in smm("uncalled"),
+      [smm(k) for k in ("ok", "outside", "noSelf", "otherClass", "uncalled")])
+jb = n.get("jmmBad") or []
+check("  define: Class.method refused on a JavaScript puzzle, and a half-written one",
+      len(jb) == 2 and jb[0] and "Python robot puzzle" in jb[0] and jb[1] and "isn't a name" in jb[1], jb)
 check("  a lamp left off is said, with the command that switches it on; solved says what was done",
       "1 lamp still off (stand on it: robot.light_on())" in sm("dark") and sm("ok") == "🏁 Solved! The robot finished on the flag." or "lamp" in sm("ok"),
       [sm("dark"), sm("ok")])
