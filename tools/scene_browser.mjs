@@ -85,6 +85,15 @@ try {
   out.end = await ev(`({ code: [...${SC}.querySelectorAll('.scene-code-line')].map(l=>l.textContent), out: [...${SC}.querySelectorAll('.scene-out-line')].map(l=>l.textContent),
     words: [...${SC}.querySelectorAll('.scene-text-line')].map(l=>l.textContent), bubble: ([...${SC}.querySelectorAll('.scene-bubble')].find(x=>!x.hidden)||{}).textContent, seen: ${SC}.hasAttribute('data-seen'),
     replay: !${SC}.querySelector('.scene-replay').hidden })`);
+  // The board's code in color as the editor colors it; the student taller than the robot; a room behind them.
+  out.look = await ev(`(() => {
+    const kinds = l => [...l.querySelectorAll('span[class^=hi-]')].map(x => x.className + ':' + x.textContent);
+    const lines = [...${SC}.querySelectorAll('.scene-code-line')];
+    const h = sel => { const i = ${SC}.querySelector(sel + ' .scene-art'); return i ? Math.round(i.getBoundingClientRect().height) : 0; };
+    return { first: kinds(lines[0]), words: lines[2] ? lines[2].querySelectorAll('span').length : -1,
+             robo: h('.is-robo'), student: h('.is-student'),
+             stage: getComputedStyle(${SC}.querySelector('.scene-stage')).backgroundImage.indexOf('repeating-linear-gradient') >= 0 };
+  })()`);
   out.heldAfter = await ev(`${NEXT}.disabled`);
   await sleep(400);
   out.posesEnd = await ev(POSES);

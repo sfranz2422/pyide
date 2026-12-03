@@ -1932,7 +1932,11 @@ window.PyIDENotes = (function () {
      has no picture for takes the nearest one it has; a name with no
      pictures at all is drawn (actorSvg), as is anyone where the pictures
      can't be loaded (PresMaker's own copy). */
-  var SCENE_POSES = { robo: ["talk", "point", "think", "happy"], ava: ["talk", "think", "confused", "happy"], sam: ["talk", "think", "confused", "happy"] };
+  // The cast with pictures (static/scene/<name>-<pose>.webp, tools/build_scene_art.py). Maya, Leo,
+  // Priya, Kai and Lily joined Ava and Sam in Dec 2026 (the teacher: "not just one boy and one girl").
+  var STUDENT_POSES = ["talk", "think", "confused", "happy"];
+  var SCENE_POSES = { robo: ["talk", "point", "think", "happy"], ava: STUDENT_POSES, sam: STUDENT_POSES,
+                      maya: STUDENT_POSES, leo: STUDENT_POSES, priya: STUDENT_POSES, kai: STUDENT_POSES, lily: STUDENT_POSES };
   var SCENE_NEAR = { think: ["think", "confused", "talk"], confused: ["confused", "think", "talk"], point: ["point", "talk"], happy: ["happy", "talk"], talk: ["talk"] };
   var SCENE_BASE = (function () {
     // Guarded: the tests load this file with no page at all.
@@ -1948,10 +1952,87 @@ window.PyIDENotes = (function () {
     for (var i = 0; i < want.length; i++) if (have.indexOf(want[i]) >= 0) return SCENE_BASE + "scene/" + cast + "-" + want[i] + ".webp";
     return SCENE_BASE + "scene/" + cast + "-talk.webp";
   }
+  /* The board's code in color, as the editor colors it (Dec 2026, the
+     teacher: "highlighted the way the students would see in the editor").
+     One line at a time, so a line being typed is colored as it grows — a
+     half-typed string is still a string. CodeMirror isn't on every page a
+     scene is (a lesson's), so this is a small tokenizer of its own; the
+     colors are the editor's dark theme's (material-darker), which is what
+     the dark board looks like. Python, JavaScript (by its words, for the
+     whole scene) and HTML (a line starting with <). */
+  var HI_PY_KW = /^(False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)$/;
+  var HI_PY_BI = /^(print|input|len|int|float|str|range|list|dict|set|tuple|type|sum|min|max|abs|round|sorted|open|isinstance|enumerate|zip|bool|self)$/;
+  var HI_JS_KW = /^(let|const|var|function|return|if|else|for|while|do|of|in|new|class|this|true|false|null|undefined|break|continue|switch|case|default|typeof|async|await|try|catch|throw)$/;
+  var HI_JS_BI = /^(console|document|window|alert|prompt|Math|JSON|parseInt|parseFloat|Number|String|Array)$/;
+  function hiEsc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function hiSpan(cls, t) { return t ? '<span class="hi-' + cls + '">' + hiEsc(t) + "</span>" : ""; }
+  function sceneLang(beats) {
+    var code = beats.filter(function (b) { return b.kind === "code"; }).map(function (b) { return b.text; }).join("\n");
+    return /\b(let|const|var|function|console\.|document\.|alert\()|=>|;\s*$/m.test(code) ? "js" : "py";
+  }
+  function hiLine(text, lang) {
+    if (/^\s*</.test(text)) return hiHtml(text);
+    var out = "", i = 0, n = text.length, js = lang === "js", prev = "", m;
+    while (i < n) {
+      var c = text[i], rest = text.slice(i);
+      if ((!js && c === "#") || (js && rest.slice(0, 2) === "//")) { out += hiSpan("comment", rest); break; }
+      if (js && c === "`") {
+        // A template literal: its words a string, each ${…} code again.
+        var j = i + 1, part = "`";
+        while (j < n && text[j] !== "`") {
+          if (text[j] === "$" && text[j + 1] === "{") {
+            out += hiSpan("string", part); part = "";
+            var k = text.indexOf("}", j);
+            var inner = k < 0 ? text.slice(j + 2) : text.slice(j + 2, k);
+            out += hiSpan("punct", "${") + hiLine(inner, "js") + (k < 0 ? "" : hiSpan("punct", "}"));
+            j = k < 0 ? n : k + 1;
+            continue;
+          }
+          part += text[j++];
+        }
+        if (j < n) { part += "`"; j++; }
+        out += hiSpan("string", part);
+        i = j; prev = "x"; continue;
+      }
+      // A string: "…" or '…' (Python's may have an f, r or b in front), to its end or the line's.
+      if ((m = (js ? /^("([^"\\]|\\.)*("|$)|'([^'\\]|\\.)*('|$))/ : /^([fFrRbB]{0,2})("([^"\\]|\\.)*("|$)|'([^'\\]|\\.)*('|$))/).exec(rest))
+          && !(m[1] && /[\w$]/.test(text[i - 1] || ""))) {
+        out += hiSpan("string", m[0]); i += m[0].length; prev = "x"; continue;
+      }
+      if ((m = /^\d+(\.\d+)?/.exec(rest)) && !/[\w$]/.test(text[i - 1] || "")) { out += hiSpan("number", m[0]); i += m[0].length; prev = "x"; continue; }
+      if ((m = /^[A-Za-z_$][\w$]*/.exec(rest))) {
+        var w = m[0], after = text.slice(i + w.length);
+        var cls = (js ? HI_JS_KW : HI_PY_KW).test(w) ? "keyword"
+                : prev === "def" || prev === "class" || prev === "function" ? "def"
+                : (js ? HI_JS_BI : HI_PY_BI).test(w) ? "builtin"
+                : /^\s*\(/.test(after) ? "call"
+                : text[i - 1] === "." ? "property" : "";
+        out += cls ? hiSpan(cls, w) : hiEsc(w);
+        i += w.length; prev = w; continue;
+      }
+      if (/[=+\-*\/<>!%&|]/.test(c)) { out += hiSpan("operator", c); i++; continue; }
+      if (!/\s/.test(c)) prev = c;
+      out += hiEsc(c); i++;
+    }
+    return out;
+  }
+  function hiHtml(text) {
+    return text.replace(/(<!--[\s\S]*?(?:-->|$))|(<\/?)([\w-]*)([^>]*)(>?)|([^<]+)/g, function (all, com, open, tag, attrs, close, plain) {
+      if (com) return hiSpan("comment", com);
+      if (plain) return hiEsc(plain);
+      var a = attrs.replace(/([\w-]+)(=?)("[^"]*"?|'[^']*'?)?|([^\w"']+)/g, function (x, name, eq, val, other) {
+        if (other) return hiEsc(other);
+        return hiSpan("attribute", name) + hiEsc(eq) + (val ? hiSpan("string", val) : "");
+      });
+      return hiSpan("bracket", open) + hiSpan("tag", tag) + a + hiSpan("bracket", close);
+    });
+  }
+
   function enhanceScenes(root) {
     Array.prototype.forEach.call(root.querySelectorAll("pre > code.language-scene"), function (code) {
       var sc = parseScene(code.textContent);
       if (!sc.beats.length) return;
+      var lang = sceneLang(sc.beats);
       var wrap = el("div", "scene");
       wrap.setAttribute("data-scene", "");
       var stage = el("div", "scene-stage"), board = el("div", "scene-board");
@@ -1965,7 +2046,8 @@ window.PyIDENotes = (function () {
       stage.appendChild(floor);
       var actors = {};
       sc.names.forEach(function (name, i) {
-        var a = el("div", "scene-actor " + (i ? "is-right" : "is-left"));
+        // is-student: drawn taller than the robot (the teacher: "the student needs to be a little taller, their proportion is off").
+        var a = el("div", "scene-actor " + (i ? "is-right" : "is-left") + (/^robo(t)?$/i.test(name) ? " is-robo" : " is-student"));
         var bubble = el("div", "scene-bubble");
         bubble.hidden = true;
         var fig = el("div", "scene-figure");
@@ -2048,12 +2130,14 @@ window.PyIDENotes = (function () {
           teacherPoints();
           var line = el("span", (b.kind === "board" ? "scene-code-line scene-text-line" : "scene-code-line") + " is-typing", "");
           codeEl.appendChild(line);
-          if (instant) { line.textContent = b.text; line.classList.remove("is-typing"); return done(0); }
+          // code: lines colored as the editor colors them (hiLine); board: lines are words.
+          var show = function (t) { if (b.kind === "code") line.innerHTML = hiLine(t, lang); else line.textContent = t; };
+          if (instant) { show(b.text); line.classList.remove("is-typing"); return done(0); }
           var i = 0;
           (function type() {
             if (!wrap.isConnected) return;
             if (!playing) { pendingType = type; return; }
-            line.textContent = b.text.slice(0, ++i);
+            show(b.text.slice(0, ++i));
             // Kept as what's still to do, so a ⏸ (which cancels the timer) can be picked up here.
             if (i < b.text.length) { pendingType = type; timer = setTimeout(type, 38); return; }
             pendingType = null;
@@ -2981,6 +3065,7 @@ window.PyIDENotes = (function () {
     popMarks: popMarks,
     sections: sections,
     THEMES: THEMES,
+    hiLine: hiLine,
     render: render,
     ensureRenderer: ensureRenderer,
     parseQuiz: parseQuiz,

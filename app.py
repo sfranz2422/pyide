@@ -4697,8 +4697,12 @@ def teacher_assignment(slug):
                    grade_category=grade.category if grade else "", grade_due=grade.due if grade else "")
         # Which class it is in, for the way back, Move and Copy, and so
         # Post to Classroom can start on that class's Classroom course.
-        _, in_class = _class_of(db, item)
+        class_row, in_class = _class_of(db, item)
         classes = _my_classes(db, user)
+        # Its row on the class page, so the row's own buttons (Assign, Show
+        # live link, Describe, Archive…) are here too and the teacher needn't
+        # go back to the list for them (Dec 2026, the teacher's request).
+        ctx.update(class_row=class_row, turned_in_count=len(rows))
         ctx.update(in_class=in_class, classes=classes,
                    nav_twins=_twins(db, item, [c.id for c in classes if not in_class or c.id != in_class.id]))
         ctx.update(classroom_on=classroom_configured(),

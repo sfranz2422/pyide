@@ -106,3 +106,11 @@ body:has(> .tnav-bar) > .sheet { flex: 1 1 auto; height: auto; min-height: 0; wi
   .tnav-sub, .tnav-actions { padding-left: 12px; padding-right: 12px; }
   .tnav-site a { padding: 6px 8px; font-size: 14px; }
 }
+
+/* An assignment's class-page row, at the top of its page (teacher_assignment.html). */
+.class-row-bar { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.class-row-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.class-row-actions { margin-left: auto; white-space: normal; display: flex; flex-wrap: wrap; gap: 6px; }
+.class-row-actions .linkbtn { margin-left: 0 !important; }
+.class-row-bar .desc-edit { margin-top: 10px; }
+.class-row-bar .desc-box { width: 100%; box-sizing: border-box; }

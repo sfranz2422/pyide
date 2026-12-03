@@ -97,6 +97,13 @@ db.add(accounts.ClassItem(class_id=p4.id, assignment_id=by[other].id, hidden=0, 
 db.add(accounts.ClassItem(class_id=p7.id, assignment_id=by[a7].id, hidden=0, position=1))
 db.commit()
 c4, c7 = p4.id, p7.id
+by_id = {slug: a.id for slug, a in by.items()}
+db.close()
+# One with nothing turned in, to be deleted from its own page.
+doomed = teacher.post("/api/assignment", json={"title": "Throwaway", "code": "print(1)\n", "files": {}}).get_json()["slug"]
+db = P.SessionLocal()
+db.add(accounts.ClassItem(class_id=c4, assignment_id=db.query(accounts.Assignment).filter_by(slug=doomed).first().id, hidden=0, position=3))
+db.commit()
 db.close()
 
 print("Every teacher page has the site bar, and the account menu instead of the bare email")
@@ -173,6 +180,7 @@ loose = teacher.post("/api/assignment", json={"title": "Loose", "code": "print(1
 lh = teacher.get("/teacher/" + loose).get_data(as_text=True)
 check("an assignment in no class: Classes › its title, and no class tabs",
       "tnav-tabs" not in lh and '<span class="tnav-here" aria-current="page">Loose</span>' in lh, "")
+check("  and none of a class row's buttons (it has no row)", 'id="class-row"' not in lh, "")
 
 
 def find_chrome():
@@ -209,6 +217,7 @@ else:
     with open(setup, "w") as f:
         json.dump({"base": "http://127.0.0.1:%d" % server.server_port,
                    "pages": {"class": PAGES["class"], "assignment": PAGES["assignment"], "gradebook": PAGES["gradebook"]},
+                   "rowpage": "/teacher/" + other, "delpage": "/teacher/" + doomed,
                    "shots": os.environ.get("NAV_SHOTS", ""),
                    "teacher": P.app.session_interface.get_signing_serializer(P.app).dumps({"uid": tid})}, f)
     out = subprocess.run(["node", os.path.join(HERE, "teacher_nav_browser.mjs"), setup, chrome],
@@ -226,6 +235,21 @@ else:
     check("Teacher slides opens on a click, and closes on a click outside it",
           m.get("opened") is True and m.get("closed") is True, m)
     check("  and Escape closes it too", m.get("escaped") is True, m)
+    row = r.get("row") or {}
+    check("an assignment's page has its class row's buttons (the teacher: no clicking back to the list)",
+          row.get("buttons") == ["Go live", "Edit", "Describe", "Unassign", "Hide live link", "Archive", "Delete"], row.get("buttons"))
+    db = P.SessionLocal()
+    it = db.query(accounts.ClassItem).filter_by(assignment_id=by_id[other]).first()
+    arch = db.query(accounts.Assignment).filter_by(slug=other).first().archived
+    gone = db.query(accounts.Assignment).filter_by(slug=doomed).first()
+    db.close()
+    check("  Unassign there unassigns it (the button then says Assign)", it.hidden == 1 and row.get("afterHide") == "Assign", (it.hidden, row))
+    check("  Hide live link hides it (then says Show live link)", it.show_live == 0 and row.get("afterLive") == "Show live link", (it.show_live, row))
+    check("  Describe opens a box, and Save keeps what students see under it",
+          row.get("boxOpen") is True and row.get("saved") == "Saved." and it.description == "Bring your notes.", (it.description, row))
+    check("  Archive archives it (then says Unarchive)", arch == 1 and row.get("afterArchive") == "Unarchive", (arch, row))
+    check("  Delete deletes it, and goes back to the class's page",
+          gone is None and row.get("afterDelete") == "/teacher/class/%d" % c4, row.get("afterDelete"))
 
 print()
 failed = results.count(False)

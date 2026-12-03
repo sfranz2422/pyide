@@ -75,6 +75,33 @@ try {
   await ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
   await sleep(100);
   out.menu.escaped = await ev("document.getElementById('deck-menu').open === false");
+  // The class row's buttons on the assignment's own page (Dec 2026): each
+  // clicked as the teacher would, each reloading the page.
+  const click = async (sel) => {
+    await ev(`document.querySelector(${JSON.stringify(sel)}).click()`);
+    for (let k = 0; k < 50; k++) { await sleep(100); if (await ev("document.readyState === 'complete' && !!document.querySelector('.sheet')")) break; }
+    await sleep(500);
+  };
+  await go(cfg.rowpage);
+  await shot("assignment-row");
+  out.row = { buttons: await ev("[...document.querySelectorAll('#class-row .class-row-actions > *')].map(b => b.textContent.trim())") };
+  await click("#class-row .js-hide");
+  out.row.afterHide = await ev("document.querySelector('#class-row .js-hide').textContent.trim()");
+  await click("#class-row .js-live");
+  out.row.afterLive = await ev("document.querySelector('#class-row .js-live').textContent.trim()");
+  await ev("document.querySelector('#class-row .js-describe').click()");
+  out.row.boxOpen = await ev("!document.querySelector('#class-row .desc-edit').hidden");
+  await ev("document.querySelector('#class-row textarea').value = 'Bring your notes.'");
+  await ev("document.querySelector('#class-row .js-desc-save').click()");
+  await sleep(800);
+  out.row.saved = await ev("document.querySelector('#class-row .js-desc-state').textContent");
+  await click("#class-row .js-archive");
+  out.row.afterArchive = await ev("document.querySelector('#class-row .js-archive').textContent.trim()");
+  await go(cfg.delpage);
+  await ev("window.confirm = () => true; document.querySelector('#class-row .js-delete').click()");
+  for (let k = 0; k < 50; k++) { await sleep(100); if (await ev("location.pathname") !== cfg.delpage) break; }
+  await sleep(300);
+  out.row.afterDelete = await ev("location.pathname");
 } catch (e) {
   out.error = String(e && e.stack || e);
 } finally {

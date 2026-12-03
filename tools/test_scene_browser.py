@@ -129,6 +129,26 @@ check("playing: a talk box over Robo first, then a thought cloud over Ava (the t
 check("  whoever talks bobs (is-talking), and ⏸ Pause stops it where it is (mid-line here: ▶ finishes the line, never leaves it cut off)",
       (m.get("first") or {}).get("talking") is True and m.get("pausedStill") is True, m)
 e = r.get("end") or {}
+lk = r.get("look") or {}
+# The cast and the rooms are files: a name in SCENE_POSES or a url in style.css with no picture behind it
+# shows nothing (a broken image falls back to the drawn figure; a missing room, to the drawn room) — silently.
+import re as _re
+_js = open(os.path.join(ROOT, "static", "notes.js")).read()
+_poses = dict(_re.findall(r'(\w+): (STUDENT_POSES|\[[^\]]*\])', _js[_js.index("var SCENE_POSES"):_js.index("var SCENE_NEAR")]))
+_need = []
+for who, p in _poses.items():
+    for pose in (["talk", "think", "confused", "happy"] if p == "STUDENT_POSES" else _re.findall(r'"(\w+)"', p)):
+        _need.append("%s-%s.webp" % (who, pose))
+_css = open(os.path.join(ROOT, "static", "style.css")).read()
+_need += _re.findall(r'url\("scene/([\w-]+\.webp)"\)', _css)
+_missing = [n for n in _need if not os.path.exists(os.path.join(ROOT, "static", "scene", n))]
+check("every cast member has all four pictures (Robo, Ava, Sam, Maya, Leo, Priya, Kai, Lily) and every room its file",
+      len(_poses) == 8 and len(_need) >= 38 and not _missing, (sorted(_poses), len(_need), _missing))
+check("the board's code is colored as the editor colors it (a name, =, input, its string), and a board: line isn't",
+      lk.get("first") == ["hi-operator:=", "hi-builtin:input", 'hi-string:"Rider name: "'] and lk.get("words") == 0, lk)
+check("  the student stands taller than the robot (the teacher: their proportion was off)",
+      lk.get("student", 0) > lk.get("robo", 0) * 1.15 > 0, lk)
+check("  and they stand in a room (a wall and a floor), not on a flat color", lk.get("stage") is True, lk)
 check("played through: the code typed line by line, its output under it, a board: line in words, the last talk box up",
       e.get("code") == ['rider = input("Rider name: ")', 'print("Go,", rider)', "One box, many uses"] and e.get("out") == ["Go, Jett"]
       and e.get("words") == ["One box, many uses"]

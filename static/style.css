@@ -5284,3 +5284,78 @@ body.lab-page .lab-wrap { flex: 1; height: auto; }
 .scene-figure .scene-art { height: 160px; width: auto; display: block; }
 .scene-actor:has(.has-art) .scene-bubble { bottom: 190px; }
 .scene-floor:has(.has-art) { height: 285px; }
+
+/* The board's code in color (notes.js hiLine): the editor's dark theme's
+   colors (material-darker), on the dark board whatever the slide's theme. */
+.scene-code .hi-keyword { color: #c792ea; }
+.scene-code .hi-string { color: #c3e88d; }
+.scene-code .hi-number { color: #f78c6c; }
+.scene-code .hi-comment { color: #8fa89a; font-style: italic; }
+.scene-code .hi-builtin { color: #ffcb6b; }
+.scene-code .hi-def, .scene-code .hi-call { color: #82aaff; }
+.scene-code .hi-property { color: #eeffff; }
+.scene-code .hi-operator, .scene-code .hi-punct, .scene-code .hi-bracket { color: #89ddff; }
+.scene-code .hi-tag { color: #f07178; }
+.scene-code .hi-attribute { color: #c792ea; }
+
+/* The students stand taller than the robot (Dec 2026, the teacher: their
+   proportion was off at the same height); the floor and their bubbles make
+   room. */
+.scene-actor.is-student .scene-figure.has-art, .scene-actor.is-student .scene-figure .scene-art { height: 205px; }
+.scene-actor.is-student:has(.has-art) .scene-bubble { bottom: 235px; }
+.scene-floor:has(.is-student .has-art) { height: 330px; }
+
+/* The stage behind them: a room, and one to match the slide's theme (Dec
+   2026, the teacher: "a little more interesting and possibly match the
+   theme"). Drawn in CSS: a wall, a baseboard and a floor, each theme its
+   own. The floor's height is fixed so the characters always stand on it.
+   --scene-wall / --scene-ground per theme; a theme with art sets
+   --scene-art (static/scene/bg-<theme>.webp) and it covers both. */
+.scene-stage {
+  --scene-wall: linear-gradient(#f3ecdc, #e7dcc4);
+  --scene-ground: repeating-linear-gradient(90deg, #c79d6e 0 78px, #b88d5f 78px 80px);
+  --scene-trim: #8a6a48;
+  background: var(--scene-art, none) center bottom / cover no-repeat,
+              linear-gradient(var(--scene-trim), var(--scene-trim)) 0 calc(100% - 96px) / 100% 5px no-repeat,
+              var(--scene-ground) 0 100% / 100% 96px no-repeat,
+              var(--scene-wall);
+}
+.scene-floor { background: none; }
+/* The teacher's Gemini rooms (static/scene/bg-<theme>.webp), over the drawn
+   one: the classroom for notes with no theme, and the themes that have one.
+   A theme without a picture keeps its drawn room (none, not the classroom). */
+.scene-stage { --scene-art: url("scene/bg-classroom.webp"); }
+.slide-themed .scene-stage { --scene-art: none; }
+.slide-theme-arcade .scene-stage { --scene-art: url("scene/bg-arcade.webp"); }
+.slide-theme-space .scene-stage { --scene-art: url("scene/bg-space.webp"); }
+.slide-theme-fall .scene-stage { --scene-art: url("scene/bg-fall.webp"); }
+.slide-theme-winter .scene-stage { --scene-art: url("scene/bg-winter.webp"); }
+.slide-theme-christmas .scene-stage { --scene-art: url("scene/bg-christmas.webp"); }
+.slide-theme-ocean .scene-stage { --scene-wall: linear-gradient(#7cc6ea, #2f86b8); --scene-ground: linear-gradient(#f2dfaa, #dcc285); --scene-trim: #fff4d6; }
+.slide-theme-sunset .scene-stage { --scene-wall: linear-gradient(#ffb36b, #f0627d 70%, #9b4f96); --scene-ground: linear-gradient(#6b3f57, #4a2b40); --scene-trim: #ffd08a; }
+.slide-theme-forest .scene-stage { --scene-wall: linear-gradient(#bfe3b4, #6aa86a); --scene-ground: linear-gradient(#5f8f3e, #476f2d); --scene-trim: #3d5f2a; }
+.slide-theme-chalkboard .scene-stage { --scene-wall: linear-gradient(#e8e0cc, #d8ccb0); --scene-ground: repeating-linear-gradient(90deg, #a77b4f 0 70px, #966c43 70px 72px); --scene-trim: #6e4f30; }
+/* Space and the arcade have floors of more than one layer, so they draw the whole stage themselves
+   (a var holding several layers can't sit in one layer of the shorthand). */
+.slide-theme-arcade .scene-stage { background: var(--scene-art, none) center bottom / cover no-repeat,
+  linear-gradient(#ff2bd6, #ff2bd6) 0 calc(100% - 96px) / 100% 4px no-repeat,
+  repeating-linear-gradient(90deg, transparent 0 46px, #ff2bd6 46px 48px) 0 100% / 100% 96px no-repeat,
+  repeating-linear-gradient(transparent 0 22px, #22d3ee 22px 24px) 0 100% / 100% 96px no-repeat,
+  linear-gradient(#14052e, #14052e) 0 100% / 100% 96px no-repeat,
+  linear-gradient(#1a0b3a, #3b1166); }
+.slide-theme-notebook .scene-stage { --scene-wall: repeating-linear-gradient(transparent 0 23px, #b9d3ef 23px 24px), linear-gradient(#fffdf6, #fffdf6); --scene-ground: repeating-linear-gradient(90deg, #c79d6e 0 78px, #b88d5f 78px 80px); --scene-trim: #e57373; }
+.slide-theme-space .scene-stage { background: var(--scene-art, none) center bottom / cover no-repeat,
+  linear-gradient(#7dd3fc, #7dd3fc) 0 calc(100% - 96px) / 100% 4px no-repeat,
+  repeating-linear-gradient(90deg, #5b6478 0 60px, #4a5266 60px 62px) 0 100% / 100% 96px no-repeat,
+  radial-gradient(1.5px 1.5px at 20% 30%, #fff 50%, transparent), radial-gradient(1.5px 1.5px at 70% 18%, #fff 50%, transparent),
+  radial-gradient(2px 2px at 85% 55%, #ffe9a8 50%, transparent), radial-gradient(1.5px 1.5px at 40% 60%, #cfe8ff 50%, transparent),
+  radial-gradient(1.5px 1.5px at 8% 12%, #fff 50%, transparent), radial-gradient(1.5px 1.5px at 55% 8%, #fff 50%, transparent),
+  radial-gradient(circle at 92% 14%, #c4b5fd 0 18px, transparent 19px),
+  linear-gradient(#0b0221, #2a0f4f); }
+.slide-theme-halloween .scene-stage { --scene-wall: radial-gradient(circle at 92% 14%, #fff6c9 0 22px, transparent 23px), linear-gradient(#2b1145, #5b2a6e); --scene-ground: linear-gradient(#3b2a1f, #24180f); --scene-trim: #ff8a1f; }
+.slide-theme-fall .scene-stage { --scene-wall: linear-gradient(#ffe0b2, #f6b26b); --scene-ground: linear-gradient(#b5651d, #8a4b16); --scene-trim: #7a3e12; }
+.slide-theme-thanksgiving .scene-stage { --scene-wall: linear-gradient(#f7e2c4, #e8c08f); --scene-ground: repeating-linear-gradient(90deg, #9c6a3c 0 70px, #8a5c33 70px 72px); --scene-trim: #6b4423; }
+.slide-theme-winter .scene-stage { --scene-wall: linear-gradient(#dcefff, #a9cdee); --scene-ground: linear-gradient(#ffffff, #e4eef7); --scene-trim: #9ec3e6; }
+.slide-theme-christmas .scene-stage { --scene-wall: repeating-linear-gradient(90deg, #b3202a 0 34px, #a51c25 34px 68px); --scene-ground: linear-gradient(#1f6b3a, #17542d); --scene-trim: #f5d76e; }
+.slide-theme-spring .scene-stage { --scene-wall: linear-gradient(#e3f6ff, #fde2f0); --scene-ground: linear-gradient(#8fd17a, #6cb85a); --scene-trim: #f4a6c8; }
+.slide-theme-summer .scene-stage { --scene-wall: linear-gradient(#8fd8ff, #c9f0ff); --scene-ground: linear-gradient(#f6dc9b, #e9c779); --scene-trim: #ffffff; }
