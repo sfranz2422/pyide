@@ -121,6 +121,10 @@ if __name__ == "__main__":
         w, h = Image.open(os.path.join(src, name)).size
         for pose, col, row in GRID_POSES:
             img = cut(os.path.join(src, name), (col * w // 2, row * h // 2, (col + 1) * w // 2, (row + 1) * h // 2))
+            # Mirrored: Gemini drew these five facing right, and a student
+            # stands on the right facing Robo (Ava and Sam face left). Kai
+            # gestured off the stage (Dec 2026, the teacher).
+            img = img.transpose(Image.FLIP_LEFT_RIGHT)
             img.save(os.path.join(OUT, "%s-%s.webp" % (who, pose)), "WEBP", quality=88, method=6)
             print(who, pose, img.size, os.path.getsize(os.path.join(OUT, "%s-%s.webp" % (who, pose))))
     for name, theme in BACKGROUNDS.items():

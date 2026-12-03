@@ -1,2 +1,2 @@
 Copied from ~/presMaker/web by tools/sync_presmaker.py. Edit PresMaker, then sync.
-96e8e10 2026-12-02 Sync from PyIDE (scene cast, lesson preview)
+d4e6ef3 2026-12-03 Sync from PyIDE (scene colors, rooms, cast)

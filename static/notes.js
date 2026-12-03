@@ -2077,6 +2077,10 @@ window.PyIDENotes = (function () {
       wrap.appendChild(bar);
       // A line still being typed when ⏸ was pressed: ▶ finishes it before going on (it was left cut off).
       var pendingType = null;
+      /* A talk box or thought cloud waits for a click before the scene goes
+         on (Dec 2026, the teacher: "a mandatory click before saying the next
+         line"): ▶ Play becomes Next ▶, and a click on the stage does the same. */
+      var waiting = false;
       var at = 0, playing = false, timer = null, still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       function seen() {
         if (wrap.hasAttribute("data-seen")) return;
@@ -2087,8 +2091,10 @@ window.PyIDENotes = (function () {
         wrap.dispatchEvent(ev);
       }
       function paint() {
-        playBtn.textContent = playing ? "⏸ Pause" : at >= sc.beats.length ? "▶ Play" : at ? "▶ Keep going" : "▶ Play";
-        playBtn.hidden = at >= sc.beats.length && !playing;
+        playBtn.textContent = waiting ? "Next ▶" : playing ? "⏸ Pause" : at >= sc.beats.length ? "▶ Play" : at ? "▶ Keep going" : "▶ Play";
+        playBtn.classList.toggle("is-ready", waiting);
+        wrap.classList.toggle("is-waiting", waiting);
+        playBtn.hidden = at >= sc.beats.length && !playing && !waiting;
         replayBtn.hidden = !at;
         skipBtn.hidden = at >= sc.beats.length || !canSkip();
         wrap.setAttribute("data-beat", String(at));
@@ -2148,7 +2154,8 @@ window.PyIDENotes = (function () {
         }
         if (b.kind === "bad") return done(0);
         say(b, instant);
-        done(instant ? 0 : Math.min(7000, 1600 + 55 * b.text.length));
+        if (playing) { waiting = true; playing = false; paint(); return; }   // until Next ▶
+        done(0);
       }
       function step() {
         if (!playing || !wrap.isConnected) return;
@@ -2163,7 +2170,7 @@ window.PyIDENotes = (function () {
         beat(b, still, function (wait) { timer = setTimeout(step, wait); });
       }
       function showAll() {
-        clearTimeout(timer); playing = false; pendingType = null; reset();
+        clearTimeout(timer); playing = false; waiting = false; pendingType = null; reset();
         var lastTalk = null;
         sc.beats.forEach(function (b) {
           if (b.kind === "talk" || b.kind === "think") lastTalk = b;
@@ -2174,7 +2181,10 @@ window.PyIDENotes = (function () {
         at = sc.beats.length;
         paint(); seen();
       }
+      function next() { waiting = false; playing = true; paint(); step(); }
+      stage.addEventListener("click", function () { if (waiting) next(); });
       playBtn.addEventListener("click", function () {
+        if (waiting) { next(); return; }
         if (playing) { playing = false; clearTimeout(timer); paint(); return; }   // pendingType: the line, if one was typing
         if (at >= sc.beats.length) { at = 0; reset(); pendingType = null; }
         playing = true;
@@ -2182,7 +2192,7 @@ window.PyIDENotes = (function () {
         if (pendingType) { var go = pendingType; pendingType = null; go(); }
         else step();
       });
-      replayBtn.addEventListener("click", function () { clearTimeout(timer); pendingType = null; at = 0; reset(); playing = true; paint(); step(); });
+      replayBtn.addEventListener("click", function () { clearTimeout(timer); pendingType = null; waiting = false; at = 0; reset(); playing = true; paint(); step(); });
       skipBtn.addEventListener("click", showAll);
       /* ⏭ Skip only where the teacher reads (the slide viewer marks it,
          data-skippable): students watched nothing and skipped to the end

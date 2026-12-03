@@ -5359,3 +5359,14 @@ body.lab-page .lab-wrap { flex: 1; height: auto; }
 .slide-theme-christmas .scene-stage { --scene-wall: repeating-linear-gradient(90deg, #b3202a 0 34px, #a51c25 34px 68px); --scene-ground: linear-gradient(#1f6b3a, #17542d); --scene-trim: #f5d76e; }
 .slide-theme-spring .scene-stage { --scene-wall: linear-gradient(#e3f6ff, #fde2f0); --scene-ground: linear-gradient(#8fd17a, #6cb85a); --scene-trim: #f4a6c8; }
 .slide-theme-summer .scene-stage { --scene-wall: linear-gradient(#8fd8ff, #c9f0ff); --scene-ground: linear-gradient(#f6dc9b, #e9c779); --scene-trim: #ffffff; }
+/* Every student's picture faces left (they stand on the right, toward Robo).
+   One standing on the LEFT (a scene of two students) is mirrored to face the
+   middle, as is a robot on the right. */
+.scene-actor.is-left.is-student .scene-art, .scene-actor.is-right.is-robo .scene-art { transform: scaleX(-1); }
+
+/* A talk box waiting for its click: Next ▶ pulses (.is-ready, as the slides'
+   Play more does), and the stage says it can be clicked. */
+.scene.is-waiting .scene-stage { cursor: pointer; }
+.scene-play.is-ready { animation: scene-ready 1.1s ease-in-out infinite; }
+@keyframes scene-ready { 50% { box-shadow: 0 0 0 6px rgba(56, 132, 255, .35); } }
+@media (prefers-reduced-motion: reduce) { .scene-play.is-ready { animation: none; outline: 3px solid rgba(56, 132, 255, .6); } }

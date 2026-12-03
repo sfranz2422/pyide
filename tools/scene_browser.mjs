@@ -59,18 +59,29 @@ try {
     return b[0] ? { who: a.querySelector('.scene-name').textContent, kind: b[0].classList.contains('is-think') ? 'is-think' : b[0].classList.contains('is-talk') ? 'is-talk' : '',
       text: b[0].textContent, bubbles: b.length, talking: a.classList.contains('is-talking') } : null; })()`;
   out.mid = {};
+  // A talk box waits for a click (the teacher: "a mandatory click before saying the next line").
+  const PLAYTXT = `${SC}.querySelector('.scene-play').textContent`;
+  const advance = async () => { if ((await ev(PLAYTXT)) === "Next ▶") await ev(`${SC}.querySelector('.scene-play').click(); true`); };
   await ev(`${SC}.querySelector('.scene-play').click(); true`);
   await sleep(500);
   out.mid.first = await ev(BUBBLE);
   await shot("scene-talk");
-  for (let k = 0; k < 80; k++) { await sleep(100); const b = await ev(BUBBLE); if (b && b.who === "Ava") break; }
+  const beatHeld = await ev(`${SC}.getAttribute('data-beat')`);
+  await sleep(3500);
+  out.mid.held = { same: beatHeld === await ev(`${SC}.getAttribute('data-beat')`), still: (await ev(BUBBLE) || {}).text === (out.mid.first || {}).text,
+                   button: await ev(PLAYTXT), pulses: await ev(`${SC}.querySelector('.scene-play').classList.contains('is-ready')`) };
+  // A click on the stage is Next too.
+  await ev(`${SC}.querySelector('.scene-stage').click(); true`);
+  await sleep(400);
+  out.mid.stageNext = await ev(`${SC}.getAttribute('data-beat')`) !== beatHeld;
+  for (let k = 0; k < 80; k++) { await sleep(100); const b = await ev(BUBBLE); if (b && b.who === "Ava") break; await advance(); }
   out.mid.second = await ev(BUBBLE);
   out.mid.skipShown = !(await ev(`${SC}.querySelector('.scene-skip').hidden`));
   const POSES = `[...${SC}.querySelectorAll('.scene-actor')].map(a => { var i = a.querySelector('img.scene-art');
     return a.querySelector('.scene-name').textContent + ':' + (a.getAttribute('data-pose') || '') + ':' + (i && i.complete && i.naturalWidth ? i.getAttribute('src').split('/').pop() : 'drawn'); })`;
   out.mid.posesThink = await ev(POSES);
   // Robo points while the board is written on (still playing; ⏸ comes next, mid-line).
-  for (let k = 0; k < 80; k++) { await sleep(100); if (await ev(`!!${SC}.querySelector('.scene-code-line.is-typing')`)) break; }
+  for (let k = 0; k < 80; k++) { await sleep(100); if (await ev(`!!${SC}.querySelector('.scene-code-line.is-typing')`)) break; await advance(); }
   await sleep(150);
   out.mid.posesCode = await ev(POSES);
   await shot("scene-think");
@@ -80,7 +91,7 @@ try {
   out.mid.pausedStill = beat1 === await ev(`${SC}.getAttribute('data-beat')`) && (await ev(`${SC}.querySelector('.scene-play').textContent`)).indexOf("Keep going") >= 0;
   // Then to the end, at its own pace.
   await ev(`${SC}.querySelector('.scene-play').click(); true`);
-  for (let k = 0; k < 300; k++) { await sleep(100); if (await ev(`${SC}.hasAttribute('data-seen')`)) break; }
+  for (let k = 0; k < 300; k++) { await sleep(100); if (await ev(`${SC}.hasAttribute('data-seen')`)) break; await advance(); }
   await sleep(300);
   out.end = await ev(`({ code: [...${SC}.querySelectorAll('.scene-code-line')].map(l=>l.textContent), out: [...${SC}.querySelectorAll('.scene-out-line')].map(l=>l.textContent),
     words: [...${SC}.querySelectorAll('.scene-text-line')].map(l=>l.textContent), bubble: ([...${SC}.querySelectorAll('.scene-bubble')].find(x=>!x.hidden)||{}).textContent, seen: ${SC}.hasAttribute('data-seen'),

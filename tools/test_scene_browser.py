@@ -129,6 +129,10 @@ check("playing: a talk box over Robo first, then a thought cloud over Ava (the t
 check("  whoever talks bobs (is-talking), and ⏸ Pause stops it where it is (mid-line here: ▶ finishes the line, never leaves it cut off)",
       (m.get("first") or {}).get("talking") is True and m.get("pausedStill") is True, m)
 e = r.get("end") or {}
+hd = (r.get("mid") or {}).get("held") or {}
+check("a talk box waits for a click: the scene doesn't go on by itself, and Play says Next ▶ and pulses (the teacher's request)",
+      hd.get("same") is True and hd.get("still") is True and hd.get("button") == "Next ▶" and hd.get("pulses") is True, hd)
+check("  a click on the stage is Next too", (r.get("mid") or {}).get("stageNext") is True, r.get("mid"))
 lk = r.get("look") or {}
 # The cast and the rooms are files: a name in SCENE_POSES or a url in style.css with no picture behind it
 # shows nothing (a broken image falls back to the drawn figure; a missing room, to the drawn room) — silently.
