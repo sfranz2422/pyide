@@ -39,6 +39,7 @@ GRIDS = {
     "Gemini_Generated_Image_qcyo22qcyo22qcyo.jpeg": "lily",
 }
 GRID_POSES = (("talk", 0, 0), ("think", 1, 0), ("confused", 0, 1), ("happy", 1, 1))
+MIRROR_POSES = ("talk", "confused")
 # The stage's room for a slide theme (bg-<theme>.webp; "classroom" for none):
 # kept whole, 16:9, shrunk for Chromebooks.
 BACKGROUNDS = {
@@ -121,10 +122,15 @@ if __name__ == "__main__":
         w, h = Image.open(os.path.join(src, name)).size
         for pose, col, row in GRID_POSES:
             img = cut(os.path.join(src, name), (col * w // 2, row * h // 2, (col + 1) * w // 2, (row + 1) * h // 2))
-            # Mirrored: Gemini drew these five facing right, and a student
-            # stands on the right facing Robo (Ava and Sam face left). Kai
-            # gestured off the stage (Dec 2026, the teacher).
-            img = img.transpose(Image.FLIP_LEFT_RIGHT)
+            # A student stands on the right, facing Robo (Ava and Sam face
+            # left). Gemini drew these five's talking and confused poses
+            # facing right — Kai gestured off the stage (Dec 2026, the
+            # teacher) — so those two are mirrored. Their thinking and happy
+            # poses already face Robo (a thumbs-up on his side, as Sam's):
+            # mirrored, Kai's face turned away and his thumb pointed off the
+            # stage (the teacher).
+            if pose in MIRROR_POSES:
+                img = img.transpose(Image.FLIP_LEFT_RIGHT)
             img.save(os.path.join(OUT, "%s-%s.webp" % (who, pose)), "WEBP", quality=88, method=6)
             print(who, pose, img.size, os.path.getsize(os.path.join(OUT, "%s-%s.webp" % (who, pose))))
     for name, theme in BACKGROUNDS.items():
