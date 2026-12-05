@@ -64,7 +64,8 @@ code: rider = input("Rider name: ")
 code: print("Go,", rider)
 output: Go, Jett
 board: One box, many uses
-Robo: As many times as you like!
+Robo: `Jett` came from `rider`, and `nope` isn't on the board.
+Ava (happy): As many times as you like!
 oops this line
 ```
 
@@ -159,6 +160,13 @@ check("played through: the code typed line by line, its output under it, a board
       and e.get("bubble") == "As many times as you like!", e)
 check("  watched: the slide lets them on, and ↺ Replay is offered", e.get("seen") is True and r.get("heldAfter") is False and e.get("replay") is True,
       (e, r.get("heldAfter")))
+ti = r.get("tied") or {}
+check("a `backticked` word in a bubble that is on the board lights up in both places at once (the teacher: toDenver in the code and in the bubble together)",
+      ti.get("board") == ["rider", "rider", "Jett"] and ti.get("bubble") == ["Jett", "rider"] and ti.get("pop") is True, ti)
+check("  across the colored code's spans, without changing what the line says", ti.get("lines") == ['rider = input("Rider name: ")', 'print("Go,", rider)'], ti)
+check("  a backticked word that isn't on the board does nothing, nor one said before it's written",
+      ti.get("loose") == ["nope"] and (m.get("first") or {}).get("tied") == 0, (ti, m.get("first")))
+check("  and the next bubble puts the board back as it was", (r.get("end") or {}).get("ties") == 0, r.get("end"))
 k = r.get("skip") or {}
 check("the cast is the teacher's pictures: Robo and Ava drawn from static/scene, each in its talking pose to start",
       (m.get("first") or {}).get("who") == "Robo" and m.get("posesThink") and m["posesThink"][0].startswith("Robo:talk:robo-talk.webp"), m.get("posesThink"))

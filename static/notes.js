@@ -2113,13 +2113,69 @@ window.PyIDENotes = (function () {
       }
       // The robot points while the board is written on (the teacher's art: "robo pointing up at the board").
       function teacherPoints() { Object.keys(actors).forEach(function (k) { if (actors[k].cast === "robo") pose(actors[k], "point"); }); }
+      /* Tied words (Dec 2026, the teacher: "make both toDenver in the code
+         and toDenver in the speech/thinking bubble pop at the same time"):
+         text in `backticks` in a talk box or thought cloud that is ALSO on
+         the board — a code:, output: or board: line — lights up in both
+         places at once, and stays lit while that bubble is up. Only what the
+         teacher marked: matching plain words would light "the" and "city"
+         everywhere. Text that isn't on the board does nothing (a typo can't
+         break a scene). Exact, capitals included. */
+      function untie() {
+        Array.prototype.forEach.call(board.querySelectorAll(".scene-tie"), function (s) {
+          var p = s.parentNode;
+          while (s.firstChild) p.insertBefore(s.firstChild, s);
+          p.removeChild(s);
+          p.normalize();
+        });
+      }
+      // Every place `word` is on this line, wrapped — across the colored
+      // tokens' spans too (`${miles}` is three of them): the line's text
+      // nodes read as one string, and each hit's piece of each node wrapped.
+      function tieIn(line, word, instant) {
+        var texts = [], full = "", n, walk = document.createTreeWalker(line, 4 /* NodeFilter.SHOW_TEXT */);
+        while ((n = walk.nextNode())) { texts.push({ node: n, at: full.length }); full += n.nodeValue; }
+        var parts = [], found = 0;
+        for (var i = full.indexOf(word); i >= 0; i = full.indexOf(word, i + word.length)) {
+          var mine = [], taken = false;
+          texts.forEach(function (t) {
+            var a = Math.max(i, t.at) - t.at, z = Math.min(i + word.length, t.at + t.node.nodeValue.length) - t.at;
+            if (a >= z) return;
+            if (t.node.parentNode.closest(".scene-tie")) taken = true;   // already lit by a longer tied word
+            mine.push({ t: t, a: a, z: z });
+          });
+          if (!taken) { parts = parts.concat(mine); found++; }
+        }
+        // Last piece first: splitText keeps a node's text before the cut, so
+        // the earlier pieces' offsets in it stay right.
+        parts.sort(function (x, y) { return x.t.at - y.t.at || x.a - y.a; }).reverse().forEach(function (p) {
+          var mid = p.t.node.splitText(p.a);
+          mid.splitText(p.z - p.a);
+          var s = el("span", "scene-tie" + (instant ? "" : " is-new"));
+          mid.parentNode.replaceChild(s, mid);
+          s.appendChild(mid);
+        });
+        return found;
+      }
+      function tie(bubble, instant) {
+        var lines = board.querySelectorAll(".scene-code-line, .scene-out-line");
+        var words = Array.prototype.filter.call(bubble.querySelectorAll("code"), function (c) { return c.textContent.trim(); });
+        // Longest first, so `${miles}` is lit whole before `miles` could take part of it.
+        words.sort(function (x, y) { return y.textContent.trim().length - x.textContent.trim().length; }).forEach(function (c) {
+          var w = c.textContent.trim(), hit = 0;
+          Array.prototype.forEach.call(lines, function (l) { if (l.textContent.indexOf(w) >= 0) hit += tieIn(l, w, instant); });
+          if (hit) c.className = "scene-tie" + (instant ? "" : " is-new");
+        });
+      }
       function say(b, instant) {
         Object.keys(actors).forEach(function (k) { actors[k].el.classList.remove("is-talking"); actors[k].bubble.hidden = true; });
+        untie();
         var a = actors[b.who] || actors[sc.names[1]] || actors[sc.names[0]];
         if (!a) return;
         var shape = b.kind === "think" ? "is-think" : "is-talk";   // a thought cloud or a talk box
         a.bubble.className = "scene-bubble " + shape;
         md(a.bubble, b.text, true);
+        tie(a.bubble, instant);
         a.bubble.hidden = false;
         pose(a, b.pose || (b.kind === "think" ? "think" : "talk"));
         if (!instant) { void a.bubble.offsetWidth; a.bubble.classList.add("is-new"); a.el.classList.add("is-talking"); }

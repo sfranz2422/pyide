@@ -57,7 +57,7 @@ try {
   // Played at its own pace: the first beat, then the second.
   const BUBBLE = `(function(){ var b=[...${SC}.querySelectorAll('.scene-bubble')].filter(x=>!x.hidden); var a=b[0] && b[0].closest('.scene-actor');
     return b[0] ? { who: a.querySelector('.scene-name').textContent, kind: b[0].classList.contains('is-think') ? 'is-think' : b[0].classList.contains('is-talk') ? 'is-talk' : '',
-      text: b[0].textContent, bubbles: b.length, talking: a.classList.contains('is-talking') } : null; })()`;
+      text: b[0].textContent, bubbles: b.length, talking: a.classList.contains('is-talking'), tied: ${SC}.querySelectorAll('.scene-board .scene-tie').length } : null; })()`;
   out.mid = {};
   // A talk box waits for a click (the teacher: "a mandatory click before saying the next line").
   const PLAYTXT = `${SC}.querySelector('.scene-play').textContent`;
@@ -91,11 +91,20 @@ try {
   out.mid.pausedStill = beat1 === await ev(`${SC}.getAttribute('data-beat')`) && (await ev(`${SC}.querySelector('.scene-play').textContent`)).indexOf("Keep going") >= 0;
   // Then to the end, at its own pace.
   await ev(`${SC}.querySelector('.scene-play').click(); true`);
-  for (let k = 0; k < 300; k++) { await sleep(100); if (await ev(`${SC}.hasAttribute('data-seen')`)) break; await advance(); }
+  const TIED = `({ board: [...${SC}.querySelectorAll('.scene-board .scene-tie')].map(x=>x.textContent),
+    bubble: [...${SC}.querySelectorAll('.scene-bubble:not([hidden]) code.scene-tie')].map(x=>x.textContent),
+    loose: [...${SC}.querySelectorAll('.scene-bubble:not([hidden]) code:not(.scene-tie)')].map(x=>x.textContent),
+    pop: [...${SC}.querySelectorAll('.scene-tie')].every(x=>x.classList.contains('is-new')),
+    lines: [...${SC}.querySelectorAll('.scene-code-line')].slice(0, 2).map(l=>l.textContent) })`;
+  for (let k = 0; k < 300; k++) {
+    await sleep(100);
+    if (!out.tied && /^Jett came from/.test((await ev(BUBBLE) || {}).text || "")) { out.tied = await ev(TIED); await sleep(1200); await shot("scene-tied"); }
+    if (await ev(`${SC}.hasAttribute('data-seen')`)) break; await advance();
+  }
   await sleep(300);
   out.end = await ev(`({ code: [...${SC}.querySelectorAll('.scene-code-line')].map(l=>l.textContent), out: [...${SC}.querySelectorAll('.scene-out-line')].map(l=>l.textContent),
     words: [...${SC}.querySelectorAll('.scene-text-line')].map(l=>l.textContent), bubble: ([...${SC}.querySelectorAll('.scene-bubble')].find(x=>!x.hidden)||{}).textContent, seen: ${SC}.hasAttribute('data-seen'),
-    replay: !${SC}.querySelector('.scene-replay').hidden })`);
+    replay: !${SC}.querySelector('.scene-replay').hidden, ties: ${SC}.querySelectorAll('.scene-board .scene-tie').length })`);
   // The board's code in color as the editor colors it; the student taller than the robot; a room behind them.
   out.look = await ev(`(() => {
     const kinds = l => [...l.querySelectorAll('span[class^=hi-]')].map(x => x.className + ':' + x.textContent);

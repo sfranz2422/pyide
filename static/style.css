@@ -5270,12 +5270,17 @@ body.lab-page .lab-wrap { flex: 1; height: auto; }
 .scene-actor.is-left .scene-bubble.is-think::before { left: 52px; } .scene-actor.is-left .scene-bubble.is-think::after { left: 58px; }
 .scene-actor.is-right .scene-bubble.is-think::before { right: 52px; } .scene-actor.is-right .scene-bubble.is-think::after { right: 58px; }
 .scene-bubble.is-new { animation: scene-pop .3s ease-out; }
+/* Tied words: `backticked` in a bubble and on the board, lit together and popped at the same moment (notes.js tie). */
+.scene-tie { background: rgba(255, 79, 163, .42); outline: 2px solid #ff4fa3; border-radius: 4px; }
+.scene-bubble code.scene-tie { background: #ffd1e8; color: #1f2328; }
+.scene-tie.is-new { display: inline-block; animation: scene-tie .5s ease-out 2; }
+@keyframes scene-tie { 0% { transform: scale(1); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
 .scene-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 @keyframes scene-pop { from { transform: scale(.6); opacity: 0; } }
 @keyframes scene-bob { to { transform: translateY(-6px); } }
 @keyframes scene-blink { 50% { opacity: 0; } }
 @media (max-width: 640px) { .scene-bubble { width: 170px; } }
-@media (prefers-reduced-motion: reduce) { .scene-actor.is-talking .scene-figure, .scene-bubble.is-new, .scene-out-line.is-new, .scene-code-line.is-typing::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .scene-actor.is-talking .scene-figure, .scene-bubble.is-new, .scene-out-line.is-new, .scene-code-line.is-typing::after, .scene-tie.is-new { animation: none; } }
 .scene-bad { color: var(--red, #d33); margin: 4px 0 0; }
 .scene-text-line { font-family: var(--sans, inherit); font-size: 17px; }
 .lesson-jump { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
