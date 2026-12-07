@@ -1889,11 +1889,35 @@ window.PyIDENotes = (function () {
      student. ▶ Play / ⏸ Pause, ↺ Replay and ⏭ Skip to the end; played
      through once (or skipped), a `locked: yes` slide lets them on
      (data-seen, as the cards do). No sound, by the teacher's choice. */
+  /* A guess (Dec 2026, the teacher chose it from a list of ways to make
+     learning stick: "students answer during the scene"). The scene stops
+     and the class commits to what happens next BEFORE it's shown — a
+     prediction, the strongest thing a scene can ask for:
+
+         code: print("Hi" + rider)
+         guess: What will this print?
+         - [ ] Hi Jett
+         - [x] HiJett
+         hint: + adds nothing between the two strings
+         output: HiJett
+
+     `- [x]` choices to pick from, or `answer:` lines (any one right) for a
+     box to type in; `hint:` lines come out one per wrong try. It goes on
+     only once it's right (as a prediction holds its slide), so `locked:`
+     still means the scene was watched to the end. The lines under a guess
+     belong to it, and only there: anywhere else `answer: …` would be a
+     character named "answer" saying something, as it always was. */
   function parseScene(text) {
     var beats = [], names = [];
     String(text || "").split("\n").forEach(function (ln) {
-      var t = ln.replace(/\s+$/, ""), m;
+      var t = ln.replace(/\s+$/, ""), m, last = beats[beats.length - 1];
       if (!t.trim() || /^\s*#/.test(t)) return;
+      if ((m = /^\s*guess:\s*(.+)$/i.exec(t))) { beats.push({ kind: "guess", text: m[1], choices: [], answers: [], hints: [] }); return; }
+      if (last && last.kind === "guess") {
+        if ((m = /^\s*-\s*\[( |x|X)\]\s*(.+)$/.exec(t))) { last.choices.push({ text: m[2], right: m[1] !== " " }); return; }
+        if ((m = /^\s*answer:\s?(.*)$/i.exec(t))) { last.answers.push(m[1]); return; }
+        if ((m = /^\s*hint:\s*(.+)$/i.exec(t))) { last.hints.push(m[1]); return; }
+      }
       if (/^\s*clear\s*$/i.test(t)) { beats.push({ kind: "clear" }); return; }
       if ((m = /^\s*code:\s?(.*)$/i.exec(t))) { beats.push({ kind: "code", text: m[1] }); return; }
       // board: — words, not code, written on the board the same way (a class that doesn't program).
@@ -1907,6 +1931,14 @@ window.PyIDENotes = (function () {
         return;
       }
       beats.push({ kind: "bad", text: t });
+    });
+    // A guess nobody can get right would hold the scene, and the slide, for good: said instead.
+    beats = beats.map(function (b) {
+      if (b.kind !== "guess") return b;
+      if (b.choices.length ? b.choices.some(function (c) { return c.right; }) : b.answers.length) return b;
+      return { kind: "bad", text: "guess: " + b.text,
+               why: b.choices.length ? "A guess needs one choice marked right, - [x]: "
+                                     : "A guess needs - [x] / - [ ] choices or an answer: line under it: " };
     });
     // The robot always stands on the left, whoever speaks first: it changed
     // sides from one slide to the next otherwise.
@@ -2069,6 +2101,11 @@ window.PyIDENotes = (function () {
         actors[name] = { el: a, bubble: bubble, cast: cast, img: img, fig: fig };
       });
       wrap.appendChild(stage);
+      // A guess's question and its choices (or box), under the stage: over it, it would cover the board they need to read.
+      var guessEl = el("div", "scene-guess");
+      guessEl.hidden = true;
+      wrap.appendChild(guessEl);
+      var asking = false;
       var bar = el("div", "scene-bar");
       var playBtn = button("btn scene-play", "▶ Play", "Play the scene");
       var replayBtn = button("btn scene-replay", "↺ Replay", "Play it again from the start");
@@ -2094,7 +2131,9 @@ window.PyIDENotes = (function () {
         playBtn.textContent = waiting ? "Next ▶" : playing ? "⏸ Pause" : at >= sc.beats.length ? "▶ Play" : at ? "▶ Keep going" : "▶ Play";
         playBtn.classList.toggle("is-ready", waiting);
         wrap.classList.toggle("is-waiting", waiting);
-        playBtn.hidden = at >= sc.beats.length && !playing && !waiting;
+        // While a guess is up the answer is the only way on: no Play to press past it.
+        playBtn.hidden = asking || (at >= sc.beats.length && !playing && !waiting);
+        wrap.classList.toggle("is-asking", asking);
         replayBtn.hidden = !at;
         skipBtn.hidden = at >= sc.beats.length || !canSkip();
         wrap.setAttribute("data-beat", String(at));
@@ -2110,6 +2149,7 @@ window.PyIDENotes = (function () {
         codeEl.textContent = ""; outEl.textContent = "";
         Object.keys(actors).forEach(function (k) { actors[k].bubble.hidden = true; actors[k].el.classList.remove("is-talking"); });
         everyone("talk");
+        asking = false; guessEl.hidden = true; guessEl.textContent = "";
       }
       // The robot points while the board is written on (the teacher's art: "robo pointing up at the board").
       function teacherPoints() { Object.keys(actors).forEach(function (k) { if (actors[k].cast === "robo") pose(actors[k], "point"); }); }
@@ -2170,6 +2210,7 @@ window.PyIDENotes = (function () {
       function say(b, instant) {
         Object.keys(actors).forEach(function (k) { actors[k].el.classList.remove("is-talking"); actors[k].bubble.hidden = true; });
         untie();
+        guessEl.hidden = true;   // the last guess's ✓ stays up through its output, then goes
         var a = actors[b.who] || actors[sc.names[1]] || actors[sc.names[0]];
         if (!a) return;
         var shape = b.kind === "think" ? "is-think" : "is-talk";   // a thought cloud or a talk box
@@ -2180,8 +2221,81 @@ window.PyIDENotes = (function () {
         pose(a, b.pose || (b.kind === "think" ? "think" : "talk"));
         if (!instant) { void a.bubble.offsetWidth; a.bubble.classList.add("is-new"); a.el.classList.add("is-talking"); }
       }
+      /* A guess: the scene stops until it's answered right (parseScene's
+         guess). Wrong tries are marked and give the next hint, never the
+         answer; right, everyone's pleased and the scene goes on by itself,
+         usually to the output: line that shows it. Spaces at the ends and
+         runs of spaces don't count in a typed answer; capitals do, as in a
+         prediction — "HiJett" against "Hi Jett" is the whole point. */
+      function sameGuess(a, b) { return String(a).replace(/\s+/g, " ").trim() === String(b).replace(/\s+/g, " ").trim(); }
+      function ask(b) {
+        Object.keys(actors).forEach(function (k) { actors[k].el.classList.remove("is-talking"); actors[k].bubble.hidden = true; });
+        untie();
+        everyone("think");
+        asking = true; playing = false;
+        guessEl.textContent = "";
+        guessEl.className = "scene-guess";
+        guessEl.hidden = false;
+        guessEl.appendChild(el("div", "scene-guess-label", "🤔 Your guess"));
+        var q = el("div", "scene-guess-q");
+        md(q, b.text, true);
+        guessEl.appendChild(q);
+        tie(q, still);
+        var said = el("p", "scene-guess-said"), tries = 0, controls = [];
+        function wrong() {
+          var h = b.hints[Math.min(++tries, b.hints.length) - 1];
+          said.className = "scene-guess-said is-wrong";
+          said.textContent = "";
+          md(said, "Not quite. " + (h || "Look at the board again."), true);
+        }
+        function right() {
+          said.className = "scene-guess-said is-right";
+          said.textContent = "✓ Right!";
+          guessEl.classList.add("is-done");
+          controls.forEach(function (c) { c.disabled = true; });
+          everyone("happy");
+          // Playing again at once (⏸ works in the pause), so ▶ can't start a second step() beside the timer's.
+          asking = false; playing = true;
+          paint();
+          timer = setTimeout(step, still ? 300 : 900);
+        }
+        if (b.choices.length) {
+          var list = el("div", "scene-guess-choices");
+          b.choices.forEach(function (c) {
+            var btn = button("btn scene-guess-choice", "");
+            md(btn, c.text, true);
+            btn.addEventListener("click", function (e) {
+              e.stopPropagation();
+              if (!asking) return;
+              if (c.right) { btn.classList.add("is-right"); right(); }
+              else { btn.classList.add("is-wrong"); btn.disabled = true; wrong(); }
+            });
+            controls.push(btn);
+            list.appendChild(btn);
+          });
+          guessEl.appendChild(list);
+        } else {
+          var row = el("div", "scene-guess-row");
+          var box = el("input", "scene-guess-box");
+          box.type = "text"; box.spellcheck = false; box.autocomplete = "off";
+          box.setAttribute("aria-label", "Your guess");
+          var check = button("btn scene-guess-check", "Check my guess");
+          var go = function () {
+            if (!asking || !box.value.trim()) return;
+            if (b.answers.some(function (a) { return sameGuess(a, box.value); })) right(); else { wrong(); box.select(); }
+          };
+          check.addEventListener("click", go);
+          box.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go(); } });
+          controls.push(box, check);
+          row.appendChild(box); row.appendChild(check);
+          guessEl.appendChild(row);
+        }
+        guessEl.appendChild(said);
+        paint();
+      }
       // One beat: shown, then `done` after the time it takes to read or type it.
       function beat(b, instant, done) {
+        if (b.kind === "guess") { ask(b); return; }
         if (b.kind === "clear") { codeEl.textContent = ""; outEl.textContent = ""; return done(instant ? 0 : 400); }
         if (b.kind === "output") {
           var o = el("span", "scene-out-line" + (instant ? "" : " is-new"), b.text);
@@ -2230,7 +2344,7 @@ window.PyIDENotes = (function () {
         var lastTalk = null;
         sc.beats.forEach(function (b) {
           if (b.kind === "talk" || b.kind === "think") lastTalk = b;
-          else beat(b, true, function () {});
+          else if (b.kind !== "guess") beat(b, true, function () {});   // skipped to the end: nothing to guess
         });
         if (lastTalk) say(lastTalk, true);
         everyone("happy");
@@ -2257,7 +2371,7 @@ window.PyIDENotes = (function () {
       var canSkip = function () { return !!(wrap.closest && wrap.closest("[data-skippable]")); };
       // A line it can't read is said under the stage, for whoever wrote it.
       sc.beats.filter(function (b) { return b.kind === "bad"; }).forEach(function (b) {
-        wrap.appendChild(el("p", "scene-bad small", "This line isn't a scene line (Name: words, Name thinks: words, code:, board:, output:, clear): " + b.text));
+        wrap.appendChild(el("p", "scene-bad small", (b.why || "This line isn't a scene line (Name: words, Name thinks: words, code:, board:, output:, guess:, clear): ") + b.text));
       });
       reset();
       code.parentNode.parentNode.replaceChild(wrap, code.parentNode);

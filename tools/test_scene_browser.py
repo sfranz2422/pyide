@@ -62,8 +62,15 @@ Robo: Every answer goes in a box called `rider`.
 Ava thinks: Can I open it twice?
 code: rider = input("Rider name: ")
 code: print("Go,", rider)
+guess: What will this print?
+- [ ] Go,rider
+- [x] Go, Jett
+hint: `rider` holds the answer
 output: Go, Jett
 board: One box, many uses
+guess: How many boxes are on the board?
+answer: 1
+answer: one
 Robo: `Jett` came from `rider`, and `nope` isn't on the board.
 Ava (happy): As many times as you like!
 oops this line
@@ -115,6 +122,21 @@ check("the robot stands on the left whoever speaks first; two students in the or
       order.startswith('[["Robo","Ava"],["Ava","Ben"]'), order)
 check("  Sam thinks: is Sam's thought (never a character called \"Sam thinks\"); (confused) asks for a pose; two-word names work",
       order.endswith('[["think","Sam",null],["talk","Ava","confused"],["talk","Ms Lee",null]]]'), order)
+guessParse = subprocess.run(["node", "-e", "global.window={};global.document={};require(process.argv[1]);"
+                        "const P=window.PyIDENotes;const k=t=>P.parseScene(t).beats.map(b=>b.kind+(b.why?'!':'')+(b.who?':'+b.who:''));"
+                        "console.log(JSON.stringify([k('guess: x\\n- [ ] a\\n- [ ] b'), k('guess: x'), k('answer: hi'), k('guess: x\\nanswer: 1\\nhint: h\\nRobo: yo'),"
+                        "P.parseScene('guess: q\\n- [ ] a\\n- [x] b\\nhint: h1\\nhint: h2').beats[0]]))",
+                        os.path.join(ROOT, "static", "notes.js")], capture_output=True, text=True).stdout.strip()
+try:
+    gp = json.loads(guessParse)
+except ValueError:
+    gp = [None] * 5
+check("guess: reads its choices, the right one and its hints; the lines under it belong to it",
+      gp[4] == {"kind": "guess", "text": "q", "choices": [{"text": "a", "right": False}, {"text": "b", "right": True}], "answers": [], "hints": ["h1", "h2"]}
+      and gp[3] == ["guess", "talk:Robo"], guessParse)
+check("  a guess nobody can get right (no - [x], or nothing under it) is said under the stage, never a scene that holds for good",
+      gp[0] == ["bad!"] and gp[1] == ["bad!"], guessParse)
+check("  away from a guess, answer: is still a character speaking, as it always was", gp[2] == ["talk:answer"], guessParse)
 check("the browser run finished", not r.get("error"), r.get("error", ""))
 d = r.get("drawn") or {}
 check("a stage: the robot on the left, the student on the right, an empty board, Play",
@@ -167,6 +189,18 @@ check("  across the colored code's spans, without changing what the line says", 
 check("  a backticked word that isn't on the board does nothing, nor one said before it's written",
       ti.get("loose") == ["nope"] and (m.get("first") or {}).get("tied") == 0, (ti, m.get("first")))
 check("  and the next bubble puts the board back as it was", (r.get("end") or {}).get("ties") == 0, r.get("end"))
+g = r.get("guesses") or [{}, {}]
+g1, g2 = (g + [{}, {}])[:2]
+check("a guess stops the scene: the question under the stage, no Play, the stage click does nothing, the output not shown yet, everyone thinking",
+      g1.get("q") == "What will this print?" and g1.get("playHidden") is True and g1.get("held") is True and g1.get("outBefore") == 0
+      and g1.get("poses") == ["Robo:think:robo-think.webp", "Ava:think:ava-think.webp"], g1)
+check("  a wrong pick is marked and gives the hint, never the answer", g1.get("wrongDisabled") is True
+      and g1.get("said") == "Not quite. rider holds the answer" and "Go, Jett" not in (g1.get("said") or ""), g1)
+check("  the right pick: ✓ Right!, and the scene goes on by itself to the output", g1.get("right") == "✓ Right!" and g1.get("outAfter") == 1
+      and g1.get("askingAfter") is False, g1)
+check("a typed guess: wrong says so (no hint written, so look at the board); right with extra spaces is right",
+      g2.get("q") == "How many boxes are on the board?" and g2.get("said") == "Not quite. Look at the board again."
+      and g2.get("right") == "✓ Right!" and g2.get("askingAfter") is False, g2)
 k = r.get("skip") or {}
 check("the cast is the teacher's pictures: Robo and Ava drawn from static/scene, each in its talking pose to start",
       (m.get("first") or {}).get("who") == "Robo" and m.get("posesThink") and m["posesThink"][0].startswith("Robo:talk:robo-talk.webp"), m.get("posesThink"))
@@ -176,7 +210,8 @@ check("  at the end, everyone happy", r.get("posesEnd") == ["Robo:happy:robo-hap
 check("a student never gets ⏭ Skip, before or while it plays (the teacher: \"kids can skip the movie now, we don't want to allow that\")",
       d.get("skip") is False and m.get("skipShown") is False, (d.get("skip"), m.get("skipShown")))
 check("the teacher's preview on the assignment's page has ⏭ Skip", r.get("teacherSkip") is True, r.get("teacherSkip"))
-check("  ⏭ Skip to the end shows it all at once", k.get("code") == 3 and k.get("out") == 1 and k.get("seen") is True, k)
+check("  ⏭ Skip to the end shows it all at once, with no guess left up", k.get("code") == 3 and k.get("out") == 1 and k.get("seen") is True
+      and k.get("guess") is True, k)
 
 server.shutdown()
 shutil.rmtree(TMP, ignore_errors=True)

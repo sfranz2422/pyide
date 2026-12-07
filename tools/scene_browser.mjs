@@ -61,7 +61,48 @@ try {
   out.mid = {};
   // A talk box waits for a click (the teacher: "a mandatory click before saying the next line").
   const PLAYTXT = `${SC}.querySelector('.scene-play').textContent`;
-  const advance = async () => { if ((await ev(PLAYTXT)) === "Next ▶") await ev(`${SC}.querySelector('.scene-play').click(); true`); };
+  const POSES = `[...${SC}.querySelectorAll('.scene-actor')].map(a => { var i = a.querySelector('img.scene-art');
+    return a.querySelector('.scene-name').textContent + ':' + (a.getAttribute('data-pose') || '') + ':' + (i && i.complete && i.naturalWidth ? i.getAttribute('src').split('/').pop() : 'drawn'); })`;
+  // A guess (guess:): the scene holds until it's answered right. Answered here wrong first, then right.
+  const ASK = `${SC}.classList.contains('is-asking')`;
+  const SAID = `${SC}.querySelector('.scene-guess-said').textContent`;
+  out.guesses = [];
+  const handleGuess = async () => {
+    const g = {};
+    await sleep(300);
+    const beat = await ev(`${SC}.getAttribute('data-beat')`);
+    g.q = await ev(`${SC}.querySelector('.scene-guess-q').textContent`);
+    g.playHidden = await ev(`${SC}.querySelector('.scene-play').hidden`);
+    g.outBefore = await ev(`${SC}.querySelectorAll('.scene-out-line').length`);
+    g.poses = await ev(POSES);
+    await ev(`${SC}.querySelector('.scene-stage').click(); true`);
+    await sleep(1500);
+    g.held = beat === await ev(`${SC}.getAttribute('data-beat')`) && await ev(ASK);
+    if (await ev(`!!${SC}.querySelector('.scene-guess-choice')`)) {
+      await ev(`[...${SC}.querySelectorAll('.scene-guess-choice')].find(b=>b.textContent==='Go,rider').click(); true`);
+      g.wrongDisabled = await ev(`[...${SC}.querySelectorAll('.scene-guess-choice')].find(b=>b.textContent==='Go,rider').disabled`);
+      g.said = await ev(SAID);
+      await shot("scene-guess");
+      await ev(`[...${SC}.querySelectorAll('.scene-guess-choice')].find(b=>b.textContent==='Go, Jett').click(); true`);
+    } else {
+      await ev(`${SC}.querySelector('.scene-guess-box').value='2'; ${SC}.querySelector('.scene-guess-check').click(); true`);
+      g.said = await ev(SAID);
+      await ev(`var b=${SC}.querySelector('.scene-guess-box'); b.value='  1 '; b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); true`);
+    }
+    g.right = await ev(SAID);
+    await sleep(2200);
+    g.askingAfter = await ev(ASK);
+    g.outAfter = await ev(`${SC}.querySelectorAll('.scene-out-line').length`);
+    out.guesses.push(g);
+  };
+  const advance = async () => {
+    if (await ev(ASK)) {
+      // Answered right and still held: say so, rather than answer it again until the test's time runs out.
+      if (out.guesses.length >= 4) throw new Error("a guess answered right never let the scene go on");
+      await handleGuess(); return;
+    }
+    if ((await ev(PLAYTXT)) === "Next ▶") await ev(`${SC}.querySelector('.scene-play').click(); true`);
+  };
   await ev(`${SC}.querySelector('.scene-play').click(); true`);
   await sleep(500);
   out.mid.first = await ev(BUBBLE);
@@ -77,8 +118,6 @@ try {
   for (let k = 0; k < 80; k++) { await sleep(100); const b = await ev(BUBBLE); if (b && b.who === "Ava") break; await advance(); }
   out.mid.second = await ev(BUBBLE);
   out.mid.skipShown = !(await ev(`${SC}.querySelector('.scene-skip').hidden`));
-  const POSES = `[...${SC}.querySelectorAll('.scene-actor')].map(a => { var i = a.querySelector('img.scene-art');
-    return a.querySelector('.scene-name').textContent + ':' + (a.getAttribute('data-pose') || '') + ':' + (i && i.complete && i.naturalWidth ? i.getAttribute('src').split('/').pop() : 'drawn'); })`;
   out.mid.posesThink = await ev(POSES);
   // Robo points while the board is written on (still playing; ⏸ comes next, mid-line).
   for (let k = 0; k < 80; k++) { await sleep(100); if (await ev(`!!${SC}.querySelector('.scene-code-line.is-typing')`)) break; await advance(); }
@@ -134,7 +173,8 @@ try {
   out.teacherSkip = await ev2("!document.querySelector('.scene .scene-skip').hidden");
   await ev2("document.querySelector('.scene .scene-skip').click(); true");
   await sleep(200);
-  out.skip = await ev2(`({ code: document.querySelectorAll('.scene .scene-code-line').length, out: document.querySelectorAll('.scene .scene-out-line').length, seen: document.querySelector('.scene').hasAttribute('data-seen') })`);
+  out.skip = await ev2(`({ code: document.querySelectorAll('.scene .scene-code-line').length, out: document.querySelectorAll('.scene .scene-out-line').length, seen: document.querySelector('.scene').hasAttribute('data-seen'),
+    guess: document.querySelector('.scene .scene-guess').hidden && !document.querySelector('.scene').classList.contains('is-asking') })`);
 } catch (e) {
   out.error = String(e && e.stack || e);
 } finally {

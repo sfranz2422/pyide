@@ -1,2 +1,2 @@
 Copied from ~/presMaker/web by tools/sync_presmaker.py. Edit PresMaker, then sync.
-ae54022 2026-12-05 Sync from PyIDE: scenes tie backticked words to the board
+ffbbce6 2026-12-07 Sync from PyIDE: scenes ask a guess (guess: with - [x] choices or answer: lines)

@@ -5276,6 +5276,22 @@ body.lab-page .lab-wrap { flex: 1; height: auto; }
 .scene-tie.is-new { display: inline-block; animation: scene-tie .5s ease-out 2; }
 @keyframes scene-tie { 0% { transform: scale(1); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
 .scene-bar { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+/* A guess (notes.js guess:): under the stage, the scene held until it's right. */
+.scene-guess { margin-top: 10px; padding: 12px 14px; border-radius: 12px; border: 2px solid #8250df; background: #f6f0ff; color: #1f2328; }
+.scene-guess-label { font: 700 13px/1.3 var(--sans, inherit); color: #8250df; text-transform: uppercase; letter-spacing: .04em; }
+.scene-guess-q { font-size: 19px; font-weight: 700; margin: 4px 0 10px; }
+.scene-guess-q code, .scene-guess-said code, .scene-guess-choice code { background: #e6dcfa; color: #1f2328; padding: 0 4px; border-radius: 4px; }
+.scene-guess-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.scene-guess .scene-guess-choice { font: 600 16px/1.3 var(--mono); padding: 8px 14px; background: #fff; color: #1f2328; border: 2px solid #c9b8ee; }
+.scene-guess .scene-guess-choice:hover:not(:disabled) { border-color: #8250df; }
+.scene-guess .scene-guess-choice.is-wrong { border-color: #d1242f; background: #ffebe9; text-decoration: line-through; opacity: .75; }
+.scene-guess .scene-guess-choice.is-right { border-color: #1a7f37; background: #dafbe1; }
+.scene-guess-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.scene-guess-box { flex: 1 1 220px; font: 600 16px/1.3 var(--mono); padding: 8px 10px; border: 2px solid #c9b8ee; border-radius: 8px; background: #fff; color: #1f2328; }
+.scene-guess-said { margin: 8px 0 0; font-weight: 600; min-height: 1.3em; }
+.scene-guess-said.is-wrong { color: #d1242f; }
+.scene-guess-said.is-right { color: #1a7f37; font-size: 18px; }
+.scene-guess.is-done { border-color: #1a7f37; background: #f0fff4; }
 @keyframes scene-pop { from { transform: scale(.6); opacity: 0; } }
 @keyframes scene-bob { to { transform: translateY(-6px); } }
 @keyframes scene-blink { 50% { opacity: 0; } }
