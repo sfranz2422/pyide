@@ -394,6 +394,10 @@
       "✏ **Your turn:** make one function that serves every order, then press **▶ Run**.",
       "```puzzle\nmatch: kitchen\ndefine: make_sandwich\nmax lines: 7\ntarget:\nbread, ham, bread\nbread, cheese, bread\n```",
       "✓ The parameter is what changes from order to order; the function is what stays the same."),
+    "puzzle-file": puzzleSlide("📝 Puzzle — The Notepad", "The file is a notepad page. \"w\" wipes it, \"a\" adds under what's there, and each fo.write() types onto it.",
+      "✏ **Your turn:** add Sam to the team without losing anyone, then press **▶ Run**.",
+      "```puzzle\nmatch: file\nfile: team.txt\nhint: The team is already in the file. Which mode keeps them?\nhint: \"a\" adds to the end: with open(\"team.txt\", \"a\") as fo:\ncode: with open(\"team.txt\", \"_____\") as fo:\ncode:     fo.write(\"Sam\\n\")\nstart:\nAva\nBen\ntarget:\nAva\nBen\nSam\n```",
+      "✓ \"a\" kept Ava and Ben and wrote Sam under them. \"w\" would have started the file over."),
     "puzzle-boss": puzzleSlide("❔ Boss Level — It Changes Every Run", "Each ? is a gem or nothing, and the boards are new every time you press Run.",
       "✏ **Your turn:** write one program that gets every gem on any board, then press **▶ Run** a few times.",
       "```puzzle\nrandom: 3\nmax lines: 6\nR . . . .\n# ? ? ? ?\n```",
@@ -420,7 +424,7 @@
   };
   // Which puzzles fit which IDE's tutorials (bridge.js PM_SERVER.ide); the Mac app has them all.
   var PUZZLE_KINDS = {
-    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases", "puzzle-order", "puzzle-grid", "puzzle-trace", "puzzle-moves", "puzzle-keys", "puzzle-define", "puzzle-train", "puzzle-lights", "puzzle-conveyor", "puzzle-launch", "puzzle-scale", "puzzle-letters", "puzzle-street", "puzzle-stream", "puzzle-tank", "puzzle-kitchen", "puzzle-boss", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"],
+    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases", "puzzle-order", "puzzle-grid", "puzzle-trace", "puzzle-moves", "puzzle-keys", "puzzle-define", "puzzle-train", "puzzle-lights", "puzzle-conveyor", "puzzle-launch", "puzzle-scale", "puzzle-letters", "puzzle-street", "puzzle-stream", "puzzle-tank", "puzzle-kitchen", "puzzle-file", "puzzle-boss", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"],
     // The click kinds run nothing, so every IDE's tutorials (and lessons) can have them.
     webide: ["puzzle-js", "puzzle-page", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"],
     flaskide: ["puzzle-sql", "puzzle-php", "puzzle-page", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"]

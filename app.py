@@ -11125,6 +11125,14 @@ NOTES_EXTRAS = [
      "a layer on the plate, serve() sends it out; orders is the list of orders. With define: and max "
      "lines: a function with a parameter is the way through.",
      "```puzzle\nmatch: kitchen\ndefine: make_sandwich\nmax lines: 7\ntarget:\nbread, ham, bread\nbread, cheese, bread\n```"),
+    ("puzzle-file", "The notepad (files)",
+     "match: file, file: the file's name, then sections, each alone on a line with the file's lines under it: "
+     "start: (what the file holds before the run; leave it out for no file yet), target: (what it must hold "
+     "after) and/or prints: (what the program must print, for reading), and input: answers. The file is drawn "
+     "as a notepad page and the run is played onto it: \"w\" wipes it, \"a\" adds under it, each fo.write() "
+     "types with \\n shown as ↵, and reads light up the lines they take. Each run starts from start:, so "
+     "nothing is left from an earlier Run.",
+     "```puzzle\nmatch: file\nfile: team.txt\ncode: with open(\"team.txt\", \"_____\") as fo:\ncode:     fo.write(\"Sam\\n\")\nstart:\nAva\nBen\ntarget:\nAva\nBen\nSam\n```"),
     ("puzzle-random", "Boss levels: a new case every Run",
      "random: N tries N different cases every Run, all of which must come out right. {1-99} is a whole "
      "number, {red|blue} one of those, {1-99}*6 six of them; a robot board's ? is a gem or nothing. Where "
