@@ -658,6 +658,7 @@ class PuzzleProgress(Base):
     student_id = Column(Integer, index=True, nullable=False)
     puzzle_key = Column(String(12), nullable=False)
     runs = Column(Integer, nullable=False, default=0)
+    hints = Column(Integer, nullable=False, default=0)   # the puzzle's hint: lines opened (💡 Hint)
     runs_to_solve = Column(Integer)
     solved_at = Column(DateTime)
     last_at = Column(DateTime, nullable=False,
@@ -3033,9 +3034,9 @@ def _puzzles_in(item):
 
 @app.post("/api/puzzle/progress")
 def puzzle_progress_post():
-    """{assignment, key, event: "run" | "solved"} from a signed-in student's
-    page. A run counts one more; a solve is kept the first time, with how
-    many runs it took. The teacher who set it, and other teachers, are
+    """{assignment, key, event: "run" | "solved" | "hint"} from a signed-in
+    student's page. A run counts one more; a solve is kept the first time,
+    with how many runs it took; a hint opened counts one more. The teacher who set it, and other teachers, are
     recorded nowhere (as for answers and hints)."""
     db = SessionLocal()
     try:
@@ -3049,7 +3050,7 @@ def puzzle_progress_post():
         if user.id == item.teacher_id or accounts.is_teacher(user.email):
             return jsonify(ok=True, kept=False)
         key, event = str(data.get("key") or "")[:12], data.get("event")
-        if event not in ("run", "solved") or key not in {p["key"] for p in _puzzles_in(item)}:
+        if event not in ("run", "solved", "hint") or key not in {p["key"] for p in _puzzles_in(item)}:
             return jsonify(error="No such puzzle."), 400
         when = datetime.now(timezone.utc)
         find = lambda: db.query(PuzzleProgress).filter_by(  # noqa: E731
@@ -3057,7 +3058,7 @@ def puzzle_progress_post():
         if find().first() is None:
             try:
                 db.add(PuzzleProgress(assignment_id=item.id, student_id=user.id, puzzle_key=key,
-                                      runs=0, last_at=when))
+                                      runs=0, hints=0, last_at=when))
                 db.commit()
             except IntegrityError:      # the other worker made it just now
                 db.rollback()
@@ -3065,6 +3066,8 @@ def puzzle_progress_post():
         if event == "run":
             find().update({PuzzleProgress.runs: PuzzleProgress.runs + 1, PuzzleProgress.last_at: when},
                           synchronize_session=False)
+        elif event == "hint":
+            find().update({PuzzleProgress.hints: PuzzleProgress.hints + 1}, synchronize_session=False)
         else:
             find().filter(PuzzleProgress.solved_at.is_(None)).update(
                 {PuzzleProgress.solved_at: when, PuzzleProgress.runs_to_solve: PuzzleProgress.runs,
@@ -3086,7 +3089,7 @@ def _puzzle_table(db, item):
     for r in rows:
         if r.puzzle_key in keys:
             by_student.setdefault(r.student_id, {})[r.puzzle_key] = {
-                "runs": r.runs, "solved": r.solved_at is not None, "took": r.runs_to_solve,
+                "runs": r.runs, "hints": r.hints or 0, "solved": r.solved_at is not None, "took": r.runs_to_solve,
                 "last": _utc_iso(r.last_at)}
     people, listed = [], set()
     _, course = _class_of(db, item)

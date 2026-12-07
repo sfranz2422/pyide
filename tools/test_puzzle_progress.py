@@ -57,7 +57,7 @@ def find_chrome():
     return None
 
 
-SORT = "match: sort\nbins: Input, Output\ntarget:\nkeyboard -> Input\nmouse -> Input\nmonitor -> Output"
+SORT = "match: sort\nbins: Input, Output\nhint: Which ones do you use to tell the computer something?\nhint: The keyboard and the mouse are both Input\ntarget:\nkeyboard -> Input\nmouse -> Input\nmonitor -> Output"
 NOTES = """# Parts
 
 ## 🧩 Puzzle 1 — Sort the parts
@@ -153,13 +153,15 @@ post(AMY, K1, "solved")
 for _ in range(6):
     post(ZED, K2, "run")
 post(AMY, K2, "run")
+post(AMY, K2, "hint")
 
 t = client(TEACHER).get("/api/teacher/pzles/puzzles").get_json()
 people = {p["name"]: p for p in t["students"]}
 amy = people.get("Amy Roster", {}).get("cells", {})
 check("runs count up; a solve keeps how many runs it took, and a later solve doesn't move it",
       amy.get(K1, {}).get("runs") == 4 and amy.get(K1, {}).get("took") == 3 and amy.get(K1, {}).get("solved") is True, amy)
-check("  a puzzle tried and not solved is runs only", amy.get(K2) and amy[K2]["runs"] == 1 and amy[K2]["solved"] is False, amy)
+check("  a puzzle tried and not solved is runs only; a hint opened is counted", amy.get(K2) and amy[K2]["runs"] == 1 and amy[K2]["solved"] is False
+      and amy[K2]["hints"] == 1 and amy[K1]["hints"] == 0, amy)
 check("the roster's students are all listed, by their roster name; one never signed in says so",
       "Amy Roster" in people and people.get("Bo Never", {}).get("signedIn") is False and people["Bo Never"]["cells"] == {}, list(people))
 check("  someone off the roster who tried a puzzle is listed too", people.get("Zed Visitor", {}).get("cells", {}).get(K2, {}).get("runs") == 6,
@@ -197,7 +199,7 @@ sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
     json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "student": sign.dumps({"uid": CY}),
-               "page": "/a/pzles", "real": real}, f)
+               "page": "/a/pzles", "real": real, "teacher": sign.dumps({"uid": TEACHER}), "progress": "/teacher/pzles/puzzles"}, f)
 run = subprocess.run(["node", os.path.join(HERE, "puzzle_progress_browser.mjs"), setup, chrome],
                      cwd=ROOT, capture_output=True, text=True, timeout=300)
 try:
@@ -214,9 +216,22 @@ db = P.SessionLocal()
 row = db.query(P.PuzzleProgress).filter_by(assignment_id=A, student_id=CY, puzzle_key=K1).first()
 db.close()
 check("a student's ▶ Check in Chrome is posted: a wrong sort is a run, the right one a run and a solve",
-      r.get("wrong") is False and r.get("right") is True, r)
-check("  and it reaches the teacher's table: 2 runs, solved on the second", row is not None and row.runs == 2 and row.runs_to_solve == 2,
-      row and (row.runs, row.runs_to_solve))
+      r.get("wrong") is False and r.get("wrong2") is False and r.get("right") is True, r)
+h = r.get("hint") or {}
+check("💡 Hint isn't offered after one run that didn't solve it (thinking first)", h.get("after1") is True, h)
+check("  after two it is, and each press shows the next hint, only the newest, then it goes",
+      h.get("after2") is False and h.get("another") == "💡 Another hint" and h.get("first") == "💡 Hint 1 of 2: Which ones do you use to tell the computer something?"
+      and h.get("second") == "💡 Hint 2 of 2: The keyboard and the mouse are both Input" and h.get("gone") is True, h)
+check("  the hint opened is still there after a reload", h.get("reloaded") == h.get("first") and h.get("first"), h)
+check("  and once it's solved there's no button, with a hint still unopened", h.get("solvedBtn") is True, h)
+check("  and it reaches the teacher's table: 5 runs, solved on the third, 2 hints", row is not None and row.runs == 5 and row.runs_to_solve == 3
+      and row.hints == 2, row and (row.runs, row.runs_to_solve, row.hints))
+pp = subprocess.run(["node", "-e", "global.window={};global.document={};require(process.argv[1]);const P=window.IDEPuzzle;"
+                     "console.log(JSON.stringify([P._parse('hint: go right\\nhint: twice\\nR . G').hints, "
+                     "P._parse('match: output\\ntarget:\\nhint: hi').target]))", os.path.join(ROOT, "static", "puzzle.js")],
+                    capture_output=True, text=True).stdout.strip()
+check("hint: lines are the puzzle's hints; under target: a line that says hint: is the target's", pp.startswith('[["go right","twice"]')
+      and "hint: hi" in pp, pp)
 
 server.shutdown()
 shutil.rmtree(TMP, ignore_errors=True)

@@ -281,7 +281,7 @@
   var PUZZLE_SNIPPETS = {
     "puzzle-robot": puzzleSlide("🤖 Puzzle — A Long Walk", "The robot does what the program tells it: `robot.right()`, `robot.down(2)`.",
       "✏ **Your turn:** get the robot to the 💎 in **2 lines** or fewer. Press **▶ Run**.",
-      "```puzzle\nmax lines: 2\nR . . . . . G\n```", "✓ A loop did the same line again and again."),
+      "```puzzle\nmax lines: 2\nhint: The robot needs 6 steps right. What repeats a line?\nhint: A for loop with range(6), and robot.right() indented under it\nR . . . . . G\n```", "✓ A loop did the same line again and again."),
     "puzzle-ask": puzzleSlide("🤖 Puzzle — Steer the Robot", "Your program asks `Which way? `, and you answer: `right`, `left`, `up` or `down`.",
       "✏ **Your turn:** ask `Which way? ` once for every step to the 💎. Press **▶ Run** and answer each question.",
       "```puzzle\nask: Which way?\nR . G\n```", "✓ One `input()` is one question, and one step."),

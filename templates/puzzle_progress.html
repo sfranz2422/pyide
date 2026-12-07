@@ -34,6 +34,7 @@
   .pz-key { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; margin: 6px 0 0; }
   .pz-key span { padding: 2px 8px; border-radius: 6px; }
   .pz-last { font-size: 13px; opacity: .7; }
+  .pz-hints { font-size: 13px; font-weight: 400; }
 </style>
 </head>
 <body class="class-page class-teacher puzzle-progress-page">
@@ -55,6 +56,7 @@
     <span class="pz-trying">2 runs · trying</span>
     <span class="pz-stuck">6 runs · stuck (5 or more runs, not solved)</span>
     <span class="pz-none">– · not started</span>
+    <span>💡2 · hints opened</span>
   </p>
   <div id="pz"></div>
 </main>
@@ -109,6 +111,7 @@
         if (!c) td = el("td", "pz-none", "–");
         else if (c.solved) { td = el("td", "pz-solved", "✓ " + (c.took || 0)); td.title = "Solved in " + (c.took || 0) + " runs (" + c.runs + " in all)"; solved[i]++; }
         else td = el("td", stuckOn(c) ? "pz-stuck" : "pz-trying", c.runs + (c.runs === 1 ? " run" : " runs"));
+        if (c && c.hints) { td.appendChild(el("span", "pz-hints", " 💡" + c.hints)); td.title = (td.title ? td.title + "; " : "") + c.hints + (c.hints === 1 ? " hint" : " hints") + " opened"; }
         tr.appendChild(td);
       });
       if (data.puzzles.some(function (p) { return stuckOn(s.cells[p.key]); })) tr.className = "pz-row-stuck";

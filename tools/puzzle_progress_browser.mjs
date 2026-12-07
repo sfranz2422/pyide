@@ -58,8 +58,29 @@ try {
   };
   out.broken = await ev("[...document.querySelectorAll('.puzzle-broken')].map(x=>x.textContent)");
   out.firstKind = await ev(`${PZ}.className`);
+  const HB = `${PZ}.querySelector('.puzzle-hint-btn')`, HT = `(${PZ}.querySelector('.puzzle-hint').hidden ? '' : ${PZ}.querySelector('.puzzle-hint').textContent)`;
+  out.hint = {};
   out.wrong = await place([["keyboard", "Output"], ["mouse", "Input"], ["monitor", "Input"]]);
+  out.hint.after1 = await ev(`${HB}.hidden`);
+  out.wrong2 = await place([["keyboard", "Input"], ["mouse", "Output"], ["monitor", "Input"]]);
+  out.hint.after2 = await ev(`${HB}.hidden`);
+  await ev(`${HB}.click(); true`); await sleep(150);
+  out.hint.first = await ev(HT);
+  // Solved with a hint still to open: the button goes.
   out.right = await place([["keyboard", "Input"], ["mouse", "Input"], ["monitor", "Output"]]);
+  out.hint.solvedBtn = await ev(`${HB}.hidden`);
+  await sleep(600);
+  await send("Page.reload", {}, S);
+  for (let k = 0; k < 150; k++) { await sleep(100); if (await ev("!!document.querySelector('.puzzle[data-puzzle-key]')")) break; }
+  out.hint.reloaded = await ev(HT);
+  // A later visit, two more runs that don't solve it: the second hint.
+  await place([["keyboard", "Output"], ["mouse", "Input"], ["monitor", "Input"]]);
+  await place([["keyboard", "Output"], ["mouse", "Input"], ["monitor", "Input"]]);
+  out.hint.another = await ev(`${HB}.textContent`);
+  await ev(`${HB}.click(); true`); await sleep(150);
+  out.hint.second = await ev(HT);
+  out.hint.gone = await ev(`${HB}.hidden`);
+  await sleep(600);
   await sleep(800);
   // Every slide's puzzles, as the page draws them.
   const seen = [];
@@ -77,6 +98,14 @@ try {
       await window.PyIDENotes.render(d, ${JSON.stringify(lesson.notes)});
       const keys = [...d.querySelectorAll('[data-puzzle-key]')].map(x => x.dataset.puzzleKey); d.remove();
       return keys.filter((k, i) => keys.indexOf(k) === i); })()`));
+  }
+  // PZ_SHOT=/dir: a picture of the teacher's page too, to look at.
+  if (process.env.PZ_SHOT) {
+    await send("Network.setCookie", { name: "session", value: cfg.teacher, url: cfg.base }, S);
+    await send("Page.navigate", { url: cfg.base + cfg.progress }, S);
+    await sleep(1500);
+    const r = await send("Page.captureScreenshot", { format: "png" }, S);
+    fs.writeFileSync(path.join(process.env.PZ_SHOT, "puzzle-progress.png"), Buffer.from(r.data, "base64"));
   }
 } catch (e) {
   out.error = String(e && e.stack || e);

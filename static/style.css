@@ -2201,6 +2201,9 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
                  border-radius: 6px; background: var(--bg); color: var(--text); }
 .puzzle-answer:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 .puzzle-say { margin: 8px 0 0; font-weight: 600; min-height: 1.2em; }
+/* A puzzle's hint: line, after two runs that didn't solve it (puzzle.js hintOffer). */
+.puzzle-hint { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: rgba(245, 197, 66, .18); border-left: 4px solid #d4a72c; }
+.puzzle .puzzle-hint-btn { border-color: #d4a72c; }
 /* Tinted boxes, the text in the theme's own colour: a green or red text
    colour read on some slide themes' light backgrounds and not on others. */
 .puzzle-say.is-solved, .puzzle-say.is-not, .puzzle-done { padding: 6px 10px; border-radius: 8px; color: var(--text); }

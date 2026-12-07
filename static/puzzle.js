@@ -3382,6 +3382,10 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         sections[section].push(line);
         return;
       }
+      /* hint: … — shown one at a time once two runs haven't solved it (Dec
+         2026, the teacher chose it from a list). Above the code: and target:
+         lines, as a line under a section is that section's. */
+      if ((m = /^\s*hint:\s*(.+)$/i.exec(line))) { (p.hints = p.hints || []).push(m[1].trim()); return; }
       // match: page|php|sql — make the page (or the query's result) match the target.
       if ((m = /^\s*match:\s*(\S+)\s*$/i.exec(line))) {
         p.match = m[1].toLowerCase();
@@ -3849,6 +3853,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (text !== undefined) n.textContent = text;
     return n;
   }
+  // Runs that haven't solved it before 💡 Hint is offered.
+  var HINT_AFTER = 2;
   function hash(text) {
     var h = 0;
     for (var i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
@@ -4488,6 +4494,37 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     reset.type = "button";
     bar.appendChild(go);
     bar.appendChild(reset);
+    /* 💡 Hint: the puzzle's hint: lines, one a press, after HINT_AFTER runs
+       that didn't solve it — a nudge when stuck, never at the start, where
+       it would be read instead of thinking. Only the newest is shown (as the
+       tests' hint card does); what's been opened stays opened after a
+       reload. Free: puzzles are practice. Each one opened is posted for the
+       teacher's Puzzle progress (💡 on the cell). */
+    var hints = p.hints || [], opened = Math.min(+(load(key + ":hints") || 0), hints.length), tries = 0;
+    var hintBtn = el("button", "btn puzzle-hint-btn", "💡 Hint");
+    hintBtn.type = "button";
+    hintBtn.hidden = true;
+    bar.appendChild(hintBtn);
+    var hintEl = el("p", "puzzle-hint");
+    hintEl.hidden = true;
+    function showHint() {
+      if (!opened) { hintEl.hidden = true; return; }
+      hintEl.hidden = false;
+      hintEl.textContent = "💡 " + (hints.length > 1 ? "Hint " + opened + " of " + hints.length + ": " : "") + hints[opened - 1];
+    }
+    function hintOffer() {
+      hintBtn.hidden = !(opened < hints.length && tries >= HINT_AFTER && !wrap.hasAttribute("data-solved-now"));
+      hintBtn.textContent = opened ? "💡 Another hint" : "💡 Hint";
+    }
+    hintBtn.addEventListener("click", function () {
+      if (opened >= hints.length) return;
+      opened++;
+      keep(key + ":hints", String(opened));
+      report("hint");
+      showHint();
+      hintOffer();
+    });
+    showHint();
     var screen = el("div", "try-out puzzle-screen");
     screen.hidden = true;
     var said = el("p", "puzzle-say");
@@ -4501,6 +4538,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     side.appendChild(bar);
     side.appendChild(screen);
     side.appendChild(said);
+    side.appendChild(hintEl);
     wrap.appendChild(boardsEl);
     wrap.appendChild(side);
     wrap.appendChild(done);
@@ -4508,6 +4546,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     function solvedNow() {
       keep(key + ":solved", "1");
       report("solved");
+      wrap.setAttribute("data-solved-now", "");   // solved this visit: no hint button to offer
+      hintOffer();
       if (!wrap.hasAttribute("data-solved")) { wrap.setAttribute("data-solved", ""); announce(wrap); }
     }
     function output(text, error) {
@@ -4523,6 +4563,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     function start() {
       run++;
       report("run");
+      tries++;
+      hintOffer();
       code = area.value;
       views.forEach(function (v) { v.reset(); });
       said.textContent = "";
