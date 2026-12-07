@@ -1015,6 +1015,8 @@ check("  the robot walks into a shut door: a bump; a lamp it never switched on, 
 check("  switch on, open, walk through, finish on the flag: solved — the lamp drawn lit, the door drawn open",
       (mv.get("solved") or {}).get("solved") is True and mv.get("after") == {"on": 1, "open": 1}, (mv.get("solved"), mv.get("after")))
 check("  robot.say() shows its words in a bubble over the robot", mv.get("bubble") == {"text": "Lights on!", "shown": True}, mv.get("bubble"))
+check("  a long say() in a small board's top corner shows whole, above the robot, its tail at the robot, outside the board's clipping",
+      mv.get("whole") == {"seen": True, "inBoard": False, "above": True, "near": True, "tail": True}, mv.get("whole"))
 check("  real Python: is_door, is_wall (a door isn't a wall), on_lamp, and a second light_on is a bump",
       mv.get("query") == "True False True False\n" and mv.get("twice") == "nolamp", (mv.get("query"), mv.get("twice")))
 check("define: stair — moves written out, no function: told to teach the robot stair() (and over the line limit)",

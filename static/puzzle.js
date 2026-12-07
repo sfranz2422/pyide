@@ -3980,19 +3980,39 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     view.robot = el("div", "puzzle-robot", "🤖");
     view.robot.setAttribute("aria-label", "the robot");
     view.el.appendChild(view.robot);
-    // What robot.say() said: a bubble over the robot, until it moves on.
+    /* What robot.say() said: a bubble over the robot, until it moves on.
+       It sits on a stage AROUND the board, never in it: the board clips
+       (overflow: hidden, for its rounded corners), and on a small board the
+       bubble was cut off, mostly hidden (the teacher, Dec 2026). */
+    view.wrap = el("div", "puzzle-stage");
+    view.wrap.appendChild(view.el);
     view.bubble = el("div", "puzzle-bubble");
     view.bubble.hidden = true;
-    view.el.appendChild(view.bubble);
+    view.wrap.appendChild(view.bubble);
     view.say = function (at, text) {
       view.bubble.textContent = text;
       view.bubble.style.setProperty("--r", at[0]);
       view.bubble.style.setProperty("--c", at[1]);
-      view.bubble.classList.toggle("is-below", at[0] === 0);
-      // The board clips what's outside it: near the right edge, the bubble opens to the left.
-      view.bubble.classList.toggle("is-left", at[1] >= b.cols / 2);
       view.bubble.hidden = false;
+      fitBubble(at);
     };
+    /* Across: starting at the robot, slid left only as far as it must to
+       stay inside the puzzle (the notes pane clips too — opening left from a
+       narrow board's right edge cut the start of the words off), the tail
+       still under the robot. */
+    function fitBubble(at) {
+      var bub = view.bubble, cell = view.robot.offsetWidth || 52;
+      var cx = 2 + (at[1] + 0.5) * cell, w = bub.offsetWidth;
+      var box = view.wrap.closest(".puzzle") || view.wrap.parentNode;
+      var room = box ? box.getBoundingClientRect() : null, st = view.wrap.getBoundingClientRect();
+      var left = cx - 20;
+      if (room && room.width) {
+        left = Math.min(left, room.right - st.left - w - 4);
+        left = Math.max(left, room.left - st.left + 4);
+      }
+      bub.style.setProperty("--bx", left + "px");
+      bub.style.setProperty("--tail", Math.max(8, Math.min(w - 24, cx - left - 8)) + "px");
+    }
     view.place = function (at, bump) {
       view.robot.style.setProperty("--r", at[0]);
       view.robot.style.setProperty("--c", at[1]);
@@ -4355,10 +4375,10 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       many = p.boards.length > 1;
       return p.boards.map(function (b, i) {
         var v = drawBoard(b, many ? "Board " + (i + 1) : "");
-        var node = v.el;
+        var node = v.wrap;
         if (many) {
           node = el("figure", "puzzle-fig");
-          node.appendChild(v.el);
+          node.appendChild(v.wrap);
           node.appendChild(el("figcaption", "puzzle-cap", "Board " + (i + 1)));
         }
         boardsEl.appendChild(node);

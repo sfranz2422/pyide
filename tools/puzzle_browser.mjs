@@ -414,6 +414,19 @@ try {
     mv.solved = await runRobot(0, 'robot.right(2)\nrobot.light_on()\nrobot.left()\nrobot.open("down")\nrobot.down(2)\nrobot.right()\nrobot.say("Lights on!")\n');
     mv.after = await ev(`({on: ${P0}.querySelectorAll('.puzzle-cell.is-on').length, open: ${P0}.querySelectorAll('.puzzle-cell.is-open').length})`);
     mv.bubble = await ev(`({text: ${P0}.querySelector('.puzzle-bubble').textContent, shown: !${P0}.querySelector('.puzzle-bubble').hidden})`);
+    // A long say() in the top-right corner of a small board: the whole bubble shows,
+    // never clipped by the board (it was cut off, mostly hidden: the teacher, Dec 2026).
+    await runRobot(0, 'robot.right(2)\nrobot.say("Hello there, I am the robot!")\n');
+    await ev(`(function(){ var b=${P0}.querySelector('.puzzle-bubble'); var r=b.getBoundingClientRect(); window.scrollBy(0, r.top - 150); return 1; })()`);
+    mv.whole = await ev(`(function(){ var b=${P0}.querySelector('.puzzle-bubble'); if (b.hidden) return 'hidden';
+      var r=b.getBoundingClientRect(), robot=${P0}.querySelector('.puzzle-robot').getBoundingClientRect();
+      var my=(r.top+r.bottom)/2, mx=(r.left+r.right)/2, pts=[[r.left+4,my],[r.right-4,my],[mx,r.top+4],[mx,r.bottom-4]];   // its four edges (the corners are rounded off)
+      b.style.pointerEvents='auto';   // elementFromPoint skips pointer-events: none
+      var hit=pts.map(function(p){ var e=document.elementFromPoint(p[0],p[1]); return e===b ? 'ok' : (e ? e.className || e.tagName : 'none'); }), seen=hit.every(function(h){ return h==='ok'; }); b.style.pointerEvents='';
+      return { seen: seen ? true : hit, inBoard: !!b.closest('.puzzle-board'), above: r.bottom <= robot.top + robot.height * 0.5,
+               near: Math.abs((r.left + r.right) / 2 - (robot.left + robot.right) / 2) < r.width,
+               tail: Math.abs(r.left + (parseFloat(b.style.getPropertyValue('--tail')) || 12) + 8 - (robot.left + robot.right) / 2) < robot.width / 2 }; })()`);
+    await shot("19-say-corner");
     await ev(`${P0}.scrollIntoView(); true`);
     await shot("19-moves");
     const g = [["R", ".", "L"], ["#", "D", "#"], [".", ".", "F"]];

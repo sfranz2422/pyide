@@ -1966,14 +1966,18 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .puzzle-cell.is-door { background: color-mix(in srgb, #8b5a2b 45%, var(--bg-panel)); }
 .puzzle-cell.is-door.is-open { background: transparent; }
 .puzzle-cell.is-open .puzzle-door { opacity: .25; transform: scaleX(.35); transition: transform .3s, opacity .3s; }
-.puzzle-bubble { --bx: calc(var(--c, 0) * var(--cell) + var(--cell) * .55); --by: calc(var(--r, 0) * var(--cell) - 70%);
-                 position: absolute; left: 0; top: 0; z-index: 2; width: max-content;
-                 max-width: min(calc(var(--cell) * 4), calc(var(--cell) * var(--puzzle-cols) - 10px));
-                 transform: translate(var(--bx), var(--by));
-                 background: #fff; color: #111; font: 600 14px/1.25 var(--sans, sans-serif); padding: 4px 9px;
-                 border-radius: 10px; border: 2px solid #333; pointer-events: none; }
-.puzzle-bubble.is-below { --by: calc(var(--r, 0) * var(--cell) + var(--cell) * .8); }
-.puzzle-bubble.is-left { --bx: calc(var(--c, 0) * var(--cell) + var(--cell) * .45 - 100%); }
+/* The stage around a board holds the say() bubble (puzzle.js drawBoard): the
+   board itself clips, and a bubble inside it was cut off. The bubble is
+   placed above the robot with a tail pointing down at it; across, puzzle.js
+   fitBubble keeps it inside the puzzle (it may spill past the board). */
+.puzzle-stage { --cell: 52px; position: relative; flex: none; }
+.puzzle-bubble { --bx: 0px;
+                 position: absolute; left: 0; bottom: 100%; z-index: 3; width: max-content; max-width: 220px;
+                 transform: translate(var(--bx), calc(2px + var(--r, 0) * var(--cell) + var(--cell) * .12));
+                 background: #fff; color: #111; font: 600 15px/1.25 var(--sans, sans-serif); padding: 5px 10px;
+                 border-radius: 12px; border: 2px solid #333; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); pointer-events: none; }
+.puzzle-bubble::after { content: ""; position: absolute; top: 100%; left: var(--tail, 12px); border: 8px solid transparent;
+                        border-top-color: #333; border-bottom: 0; }
 .puzzle-limit { margin: 0 0 6px; font-weight: 600; }
 /* A chart puzzle's target (puzzle.js drawTarget) and the student's chart beside it. */
 .puzzle-target { border: 2px solid var(--line); border-radius: 10px; background: var(--bg-panel); padding: 10px 12px 6px; }
