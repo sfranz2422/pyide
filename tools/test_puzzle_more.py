@@ -179,6 +179,51 @@ ACCEPTED = [
     "match: conveyor\nfields: color, weight\ntarget:\nred, 3 -> left\nblue, 7 -> right",  # 3 the old conveyor
 ]
 
+# The notepad (match: file): the file is kept in memory, so these run in
+# this machine's Python exactly as in the snippet worker.
+TEAM = "match: file\nfile: team.txt\nstart:\nAva\nBen\ntarget:\nAva\nBen\nSam"
+NEWF = "match: file\nfile: pets.txt\ntarget:\ncat\ndog"
+READ = "match: file\nfile: snacks.txt\nstart:\nchips\npopcorn\napples\nprints:\nFirst: chips\nSecond: popcorn"
+RUNS.update({
+    "fileA": [TEAM, 'with open("team.txt", "a") as fo:\n    fo.write("Sam\\n")\n'],
+    "fileW": [TEAM, 'with open("team.txt", "w") as fo:\n    fo.write("Sam\\n")\n'],
+    "fileAOnNew": [NEWF + "\nstart:\nold", 'with open("pets.txt", "a") as fo:\n    fo.write("cat\\n")\n    fo.write("dog\\n")\n'],
+    "fileNew": [NEWF, 'with open("pets.txt", "w") as fo:\n    fo.write("cat\\n")\n    fo.write("dog\\n")\n'],
+    "fileGlued": [NEWF, 'with open("pets.txt", "w") as fo:\n    fo.write("cat")\n    fo.write("dog\\n")\n'],
+    "fileNoEnd": [NEWF, 'with open("pets.txt", "w") as fo:\n    fo.write("cat\\n")\n    fo.write("dog")\n'],
+    "fileWrongName": [NEWF, 'with open("pet.txt", "w") as fo:\n    fo.write("cat\\ndog\\n")\n'],
+    "fileBlank": [NEWF, 'with open("pets.txt", "_____") as fo:\n    fo.write("cat\\n")\n'],
+    "readSplit": ["match: file\nfile: words.txt\nstart:\nHello\nprints:\nSay: Hello!", 'with open("words.txt", "r") as fo:\n    word = fo.readline()\nprint(f"Say: {word}!")\n'],
+    "readBound": ["match: file\nfile: words.txt\nstart:\nHello\nprints:\nHello", 'with open("words.txt", "r") as fo:\n    word = fo.readline\nprint(word)\n'],
+    "fileWrongNameStart": [TEAM, 'with open("teams.txt", "a") as fo:\n    fo.write("Sam\\n")\n'],
+    "fileNoInt": ["match: file\nfile: ages.txt\ninput: 12\ntarget:\n13", 'age = input("Age? ")\nwith open("ages.txt", "w") as fo:\n    fo.write(f"{age + 1}\\n")\n'],
+    "fileEmptyWith": [NEWF, 'with open("pets.txt", "w") as fo:\n'],
+    "fileUnsaved": [TEAM, 'with open("team.txt", "r") as fo:\n    team = fo.readlines()\nteam.append("Sam\\n")\n'],
+    "fileNoBreak": ["match: file\nfile: ideas.txt\ninput: Swim, quit\ntarget:\nSwim", 'with open("ideas.txt", "w") as fo:\n    while True:\n        idea = input("Idea? ")\n        fo.write(f"{idea}\\n")\n'],
+    "fileNothing": [NEWF, 'print("hi")\n'],
+    "fileShort": [NEWF, 'with open("pets.txt", "w") as fo:\n    fo.write("cat\\n")\n'],
+    "fileOutside": [NEWF, 'with open("pets.txt", "w") as fo:\n    fo.write("cat\\n")\nfo.write("dog\\n")\n'],
+    "fileNumber": [NEWF, 'with open("pets.txt", "w") as fo:\n    fo.write(5)\n'],
+    "fileReadMode": [NEWF, 'with open("pets.txt", "r") as fo:\n    fo.write("cat\\n")\n'],
+    "fileLoop": [NEWF, 'pets = ["cat", "dog"]\nwith open("pets.txt", "w") as fo:\n    for pet in pets:\n        fo.write(f"{pet}\\n")\n'],
+    "readRight": [READ, 'with open("snacks.txt", "r") as fo:\n    first = fo.readline()\n    second = fo.readline()\nprint(f"First: {first.strip()}")\nprint(f"Second: {second.strip()}")\n'],
+    "readNoStrip": [READ, 'with open("snacks.txt", "r") as fo:\n    first = fo.readline()\n    second = fo.readline()\nprint(f"First: {first}")\nprint(f"Second: {second}")\n'],
+    "readLines": ["match: file\nfile: snacks.txt\nstart:\nchips\npopcorn\nprints:\nchips\npopcorn",
+                  'with open("snacks.txt", "r") as fo:\n    for line in fo.readlines():\n        print(line)\n'],
+    "readMissing": [READ, 'with open("snack.txt", "r") as fo:\n    print(fo.read())\n'],
+    "readWrongLine": [READ, 'with open("snacks.txt", "r") as fo:\n    first = fo.readline()\nprint(f"First: {first.strip()}")\nprint(f"Second: {first.strip()}")\n'],
+    "fileInput": ["match: file\nfile: pet.txt\ninput: Rex, dog\ntarget:\nRex the dog",
+                  'name = input("Name? ")\nkind = input("Kind? ")\nwith open("pet.txt", "w") as fo:\n    fo.write(f"{name} the {kind}\\n")\n'],
+    "fileInputLiteral": ["match: file\nfile: pet.txt\ninput: Rex, dog\ntarget:\nRex the dog",
+                         'name = input("Name? ")\nkind = input("Kind? ")\nwith open("pet.txt", "w") as fo:\n    fo.write("{name} the {kind}\\n")\n'],
+})
+REFUSED += [
+    "match: file\ntarget:\ncat",                                         # no file:
+    "match: file\nfile: pets.txt\nstart:\ncat",                         # no target: or prints:
+    "match: file\nfile: pets.txt\ntarget: cat",                          # target on its own line
+]
+ACCEPTED += ["match: file\nfile: pets.txt\nstart:\nprints:\nnothing"]   # an empty file to start
+
 run = subprocess.run(["node", "-e", NODE, os.path.join(ROOT, "static", "puzzle.js"), sys.executable,
                       json.dumps({"runs": RUNS, "refused": REFUSED, "accepted": ACCEPTED})],
                      capture_output=True, text=True, timeout=600)
@@ -272,6 +317,37 @@ check("  define: — served right without the function: not solved, the function
 check("  a function with a parameter over random orders: solved", solved("sandwiches"), say("sandwiches"))
 check("  max lines: — over it: said", "this kitchen allows 5" in say("tooLong"), say("tooLong"))
 
+print("The notepad (match: file)")
+check("\"a\" adds Sam under the team already in the file: solved", solved("fileA"), say("fileA"))
+check("  \"w\" there: the old lines are gone, and why", "are gone: \"w\" starts a file over" in say("fileW"), say("fileW"))
+check("  \"a\" where it should start over: the old lines are still there", "still in pets.txt: \"a\" adds to the end" in say("fileAOnNew"), say("fileAOnNew"))
+check("  a new file written line by line, and by a loop with an f-string: solved", solved("fileNew") and solved("fileLoop"), (say("fileNew"), say("fileLoop")))
+check("  a missing \\n: the two lines glued, said as glued", "is “catdog”: two lines glued together. Write a \\n after “cat”" in say("fileGlued"), say("fileGlued"))
+check("  the last \\n missing: no ↵ at the end", "Line 2 has no ↵ at the end" in say("fileNoEnd"), say("fileNoEnd"))
+check("  another file name: named", "wrote to pet.txt, but this puzzle's file is pets.txt" in say("fileWrongName"), say("fileWrongName"))
+check("  a blank still in the code (\"_____\" as the mode): fill in every blank", "Fill in every _____ first" in say("fileBlank"), say("fileBlank"))
+check("  a printed line split by the ↵ (\"Say: Hello\" then \"!\"): split, use .strip()", "is split in two" in say("readSplit") and "Use .strip()" in say("readSplit"), say("readSplit"))
+check("  fo.readline without (): put () after it", "put () after it, fo.readline()" in say("readBound"), say("readBound"))
+check("  another name while the puzzle's own file was already there: the name", "wrote to teams.txt, but this puzzle's file is team.txt" in say("fileWrongNameStart"), say("fileWrongNameStart"))
+check("  a number added to text (no int()): make it a number with int()", "first with int()" in say("fileNoInt"), say("fileNoInt"))
+check("  an empty with block: indent the fo lines under it", "indented 4 spaces" in say("fileEmptyWith"), say("fileEmptyWith"))
+check("  a file it started with, never written to: nothing was written", "still holds what it started with" in say("fileUnsaved"), say("fileUnsaved"))
+check("  a loop that never ends runs out of answers: does it break", "answers input() 2 times: does your loop end (break)" in say("fileNoBreak"), say("fileNoBreak"))
+check("  nothing written: open it and write", "Nothing was written to pets.txt" in say("fileNothing"), say("fileNothing"))
+check("  a line short: which line is next", "stops after line 1. Line 2 should be “dog”" in say("fileShort"), say("fileShort"))
+check("  a write after the with block: closed, indent it", "closed file" in say("fileOutside") and "indent every fo. line under the with" in say("fileOutside"), say("fileOutside"))
+check("  write(5): an f-string", "write() takes text only" in say("fileNumber"), say("fileNumber"))
+check("  writing a file opened with \"r\": open with \"w\" or \"a\"", "There's no pets.txt yet" in say("fileReadMode") or "opened with \"r\"" in say("fileReadMode"), say("fileReadMode"))
+check("readline() twice and .strip(): solved", solved("readRight"), say("readRight"))
+check("  print(line) without .strip(): the empty lines and the ↵ said", "Use .strip()" in say("readNoStrip") and "Use .strip()" in say("readLines"), (say("readNoStrip"), say("readLines")))
+check("  a file that isn't there: its name, and the puzzle's", "no file named snack.txt here: this puzzle's file is snacks.txt" in say("readMissing"), say("readMissing"))
+check("  a wrong printed line: which, and what it should be", "Printed line 2 should be “Second: popcorn”, and yours is “Second: chips”" in say("readWrongLine"), say("readWrongLine"))
+check("input: answers the program's questions; an f-string writes them: solved", solved("fileInput"), say("fileInput"))
+check("  the f missing: the braces are written as they are", not solved("fileInputLiteral") and "{name} the {kind}" in say("fileInputLiteral"), say("fileInputLiteral"))
+evs = (n.get("fileA") or {})
+check("each run starts from start: (the file kept in memory, nothing left from an earlier run)",
+      solved("fileA") and not solved("fileW"), (say("fileA"), say("fileW")))
+
 print("Reading the blocks")
 labels = ["a scale with no target", "a scale row without ->", "true in lower case", "letters with no word",
           "letters: a target for each word", "letters drawn with no solution", "a street with no houses",
@@ -279,11 +355,12 @@ labels = ["a scale with no target", "a scale row without ->", "true in lower cas
           "a tank with no size", "a tank random with one size", "a tank with a solution", "a kitchen with no orders",
           "an order foods: lacks", "random: on hit the target", "random: on a train", "a random conveyor with no solution",
           "a random conveyor with no bins:", "? on an ask: puzzle", "random: 9", "watch: on a street", "given: on a scale",
-          "random: on a grid", "random: on a chart"]
+          "random: on a grid", "random: on a chart",
+          "a notepad with no file:", "a notepad with no target: or prints:", "a notepad target: on the same line"]
 ref = n.get("refused") or []
 for i, lab in enumerate(labels):
     check("refused, saying why: " + lab, i < len(ref) and ref[i], ref[i] if i < len(ref) else "missing")
-check("and read: ? squares, a random robot board, a kitchen with define:, the old conveyor",
+check("and read: ? squares, a random robot board, a kitchen with define:, the old conveyor, a notepad starting empty",
       n.get("accepted") and not any(n["accepted"]), n.get("accepted"))
 
 print("Random draws")

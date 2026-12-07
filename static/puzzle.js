@@ -74,7 +74,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft", light_on: "lightOn", is_door: "isDoor", on_lamp: "onLamp", pick_up: "pickUp", has_key: "hasKey" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
   var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order", "grid", "trace", "train", "lights", "conveyor", "launch",
-                 "scale", "letters", "street", "stream", "tank", "kitchen", "steps", "label", "sort", "spot", "bits", "home"];
+                 "scale", "letters", "street", "stream", "tank", "kitchen", "file", "steps", "label", "sort", "spot", "bits", "home"];
 
   /* OBJECTS (`match: objects`; Programming 1's OOP lessons, Nov 2026, the
      teacher: the robot "seems a little strange" for objects). The target is
@@ -3316,13 +3316,300 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     }
   };
 
-  var PLUGS = { scale: SCALE, letters: LETTERS, street: STREET, stream: STREAM, tank: TANK, kitchen: KITCHEN };
+  /* -------------------------------------------------------------- NOTEPAD
+     `match: file` (the files unit; Dec 2026, the teacher: the robot puzzles
+     didn't fit the file-writing lessons). The file is drawn as a notepad
+     page and the program's file work is played onto it: "w" wipes the
+     page, "a" keeps it and adds under it, every fo.write() types its text,
+     a \n shows as ↵ (a missing one glues two lines together, in plain
+     sight), and readline()/read()/readlines() light up the lines they take,
+     ↵ and all, which is why .strip() is needed.
+       file: team.txt        the puzzle's file
+       start:  (section)     what the file holds before the run (none: no file yet)
+       target: (section)     what it must hold after
+       prints: (section)     what the program must print (a reading puzzle)
+       input: Ava, 12        answers for input()
+     The program gets its OWN open(), on files kept in memory for that one
+     run: the snippet worker is shared and reused, so a real file written
+     there would still be there on the next Run (and on the next puzzle),
+     which is exactly the leftover that made a "w"/"a" puzzle say the wrong
+     thing. Only "r", "w" and "a" open; Python's own errors are raised for
+     the mistakes students make (a missing file, writing a number, writing
+     after the with block, reading a file opened to write). */
+  var FILE_PY = [
+    "def _one(c, case):",
+    "    files, ev, answers = {}, [], list(case.get('inputs') or [])",
+    "    if case.get('start') is not None:",
+    "        files[case['name']] = case['start']",
+    "    class _F:",
+    "        def __init__(s, name, mode):",
+    "            s.name, s.mode, s.closed, s.pos = name, mode, False, 0",
+    "        def __enter__(s):",
+    "            return s",
+    "        def __exit__(s, *a):",
+    "            s.close()",
+    "            return False",
+    "        def close(s):",
+    "            if not s.closed:",
+    "                s.closed = True",
+    "                ev.append(['close', s.name])",
+    "        def _ok(s, want):",
+    "            if s.closed:",
+    "                raise ValueError('I/O operation on closed file.')",
+    "            if want == 'r' and s.mode != 'r':",
+    "                raise io.UnsupportedOperation('not readable')",
+    "            if want == 'w' and s.mode == 'r':",
+    "                raise io.UnsupportedOperation('not writable')",
+    "        def write(s, t):",
+    "            s._ok('w')",
+    "            if not isinstance(t, str):",
+    "                raise TypeError('write() argument must be str, not ' + type(t).__name__)",
+    "            files[s.name] += t",
+    "            ev.append(['write', s.name, t])",
+    "            return len(t)",
+    "        def read(s, n=-1):",
+    "            s._ok('r')",
+    "            d = files[s.name]",
+    "            e = len(d) if n is None or n < 0 else min(len(d), s.pos + n)",
+    "            t = d[s.pos:e]",
+    "            ev.append(['read', s.name, s.pos, e, 'read()'])",
+    "            s.pos = e",
+    "            return t",
+    "        def readline(s):",
+    "            s._ok('r')",
+    "            d = files[s.name]",
+    "            e = d.find('\\n', s.pos)",
+    "            e = len(d) if e < 0 else e + 1",
+    "            t = d[s.pos:e]",
+    "            ev.append(['read', s.name, s.pos, e, 'readline()'])",
+    "            s.pos = e",
+    "            return t",
+    "        def readlines(s):",
+    "            s._ok('r')",
+    "            d = files[s.name]",
+    "            t = d[s.pos:]",
+    "            ev.append(['read', s.name, s.pos, len(d), 'readlines()'])",
+    "            s.pos = len(d)",
+    "            return t.splitlines(True)",
+    "        def __iter__(s):",
+    "            while True:",
+    "                l = s.readline()",
+    "                if not l:",
+    "                    return",
+    "                yield l",
+    "    def _open(name, mode='r', *a, **k):",
+    "        name, m = str(name), str(mode).replace('t', '')",
+    "        if m not in ('r', 'w', 'a'):",
+    "            raise ValueError(\"the mode is 'r', 'w' or 'a', not \" + repr(mode))",
+    "        if m == 'r' and name not in files:",
+    "            raise FileNotFoundError(2, 'No such file or directory', name)",
+    "        if m == 'w':",
+    "            files[name] = ''",
+    "        elif m == 'a':",
+    "            files.setdefault(name, '')",
+    "        ev.append(['open', name, m])",
+    "        return _F(name, m)",
+    "    def _input(prompt=''):",
+    "        if not answers:",
+    "            raise EOFError('the program asked more questions than this puzzle answers')",
+    "        a = answers.pop(0)",
+    "        print(str(prompt) + a)",
+    "        return a",
+    "    ns = {'open': _open, 'input': _input}",
+    "    printed, err = _exec(c, ns)",
+    "    return {'files': files, 'events': ev[:400], 'printed': printed, 'error': err}"
+  ];
+  // A file's text as Python would write it: \n shown as \n, in quotes.
+  function padText(t) { return "'" + String(t).replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, "\\n") + "'"; }
+  // "cat\ndog" -> ["cat\n", "dog"]: each line with its own ending, as readlines() gives them.
+  function fileLines(t) { var out = String(t).split(/(?<=\n)/); return out.length === 1 && out[0] === "" ? [] : out; }
+  // The lines a program printed, as an output puzzle reads them: end spaces and blank lines at the very end don't count.
+  function printedLines(t) { var l = String(t || "").split("\n").map(function (x) { return x.replace(/\s+$/, ""); }); while (l.length && !l[l.length - 1]) l.pop(); return l; }
+  function fileTip(err, p) {
+    var m;
+    if ((m = /FileNotFoundError: .*'([^']*)'/.exec(err))) return m[1] === p.name ? " There's no " + p.name + " yet: \"r\" only reads a file that's there." : " There's no file named " + m[1] + " here: this puzzle's file is " + p.name + ".";
+    if (/not writable/.test(err)) return " The file was opened with \"r\", which only reads. Open it with \"w\" or \"a\" to write.";
+    if (/not readable/.test(err)) return " The file was opened to write. Open it with \"r\" to read it.";
+    if (/closed file/.test(err)) return " The file is closed once the with block ends: indent every fo. line under the with.";
+    if (/write\(\) argument must be str/.test(err)) return " write() takes text only: put the number in an f-string, like f\"{score}\\n\".";
+    if (/can only concatenate str \(not "int"\)|unsupported operand type\(s\) for \+: 'int' and 'str'/.test(err)) return " Text and a number can't be added: make the text a number first with int().";
+    if (/expected an indented block/.test(err)) return " The lines that use fo go under the with, indented 4 spaces.";
+    if (/asked more questions than this puzzle answers/.test(err)) return " The puzzle answers input() " + ((p.inputs || []).length) + " time" + ((p.inputs || []).length === 1 ? "" : "s") + ": does your loop end (break) when it should?";
+    return "";
+  }
+  function judgeFile(p, cases, got, code) {
+    var no = function (s) { return { solved: false, say: s, marks: ["no"] }; };
+    // A blank in quotes ("_____" as the mode or the file's name) isn't a
+    // NameError, so blankSay never sees it: the mode error said nothing useful.
+    if (/_{3,}/.test(String(code || ""))) return no("Fill in every _____ first: Python doesn't know what _____ means until you put something there.");
+    if (got.error && !got.rows) return no(stopped(got.error) + fileTip(got.error, p));
+    var r = got.rows[0].got, ev = r.events || [];
+    if (r.error) return no(stopped(r.error) + fileTip(r.error, p));
+    if (p.fileTarget !== null) {
+      var mine = r.files[p.name];
+      if (mine === undefined) {
+        var other = Object.keys(r.files).filter(function (n) { return n !== p.name; });
+        return no(other.length ? "Your program wrote to " + other[0] + ", but this puzzle's file is " + p.name + ". Check the name in open()." :
+                  "Nothing was written to " + p.name + ". Open it with \"w\" or \"a\", then fo.write().");
+      }
+      if (mine !== p.fileTarget) {
+        // Its own file untouched (it was there from start:) and another written: the name.
+        var others = Object.keys(r.files).filter(function (n) { return n !== p.name; });
+        if (others.length && mine === p.startText) return no("Your program wrote to " + others[0] + ", but this puzzle's file is " + p.name + ". Check the name in open().");
+        // Nothing written to it at all: said so, not "line 2 should be …" about the lines it started with.
+        if (mine === p.startText && !ev.some(function (e) { return e[0] === "write" && e[1] === p.name; }))
+          return no("Nothing was written to " + p.name + ": it still holds what it started with. Open it with \"w\" or \"a\" and write to it.");
+        var opens = ev.filter(function (e) { return e[0] === "open" && e[1] === p.name; }).map(function (e) { return e[2]; });
+        var start = p.startText || "";
+        // "w" where the old lines belonged: they're gone.
+        if (start && p.fileTarget.indexOf(start) === 0 && mine.indexOf(start) !== 0 && opens.indexOf("w") >= 0)
+          return no("The lines that were already in " + p.name + " are gone: \"w\" starts a file over. \"a\" adds to the end.");
+        // "a" where the file should have started over: the old lines are still on top.
+        if (start && p.fileTarget.indexOf(start) !== 0 && mine.indexOf(start) === 0 && opens.indexOf("a") >= 0)
+          return no("The old lines are still in " + p.name + ": \"a\" adds to the end. \"w\" starts the file over.");
+        var wl = fileLines(p.fileTarget), gl = fileLines(mine), i = 0;
+        while (i < wl.length && i < gl.length && wl[i] === gl[i]) i++;
+        var w = wl[i], g = gl[i], n = i + 1, plain = function (t) { return t.replace(/\n$/, ""); };
+        if (g === undefined) return no("Your file stops after line " + i + ". Line " + n + " should be “" + plain(w) + "”.");
+        if (w === undefined) return no("Your file has an extra line " + n + ": “" + plain(g) + "”. The target has " + wl.length + " line" + (wl.length === 1 ? "" : "s") + ".");
+        if (!/\n$/.test(g) && plain(w) === g) return no("Line " + n + " has no ↵ at the end: finish it with \\n.");
+        if (plain(g).indexOf(plain(w)) === 0 && plain(g).length > plain(w).length && /\n$/.test(w))
+          return no("Line " + n + " is “" + plain(g) + "”: two lines glued together. Write a \\n after “" + plain(w) + "”.");
+        return no("Line " + n + " should be “" + plain(w) + "”, and yours is “" + plain(g) + "”.");
+      }
+    }
+    if (p.prints !== null) {
+      var want = p.prints, mineP = printedLines(r.printed);
+      if (mineP.join("\n") !== want.join("\n")) {
+        if (!mineP.length) return no("Your program printed nothing. Print what you read.");
+        // fo.readline without (): Python prints the method itself, in its own words.
+        var bound = /<bound method [\w.<>]*?\._F\.(\w+)/.exec(r.printed || "");
+        if (bound) return no("You printed fo." + bound[1] + " itself, not what it reads: put () after it, fo." + bound[1] + "().");
+        // print(line) with the \n still on: a blank line after each one.
+        var noBlanks = mineP.filter(function (x) { return x !== ""; });
+        if (noBlanks.join("\n") === want.join("\n") && want.every(function (x) { return x !== ""; }))
+          return no("There's an empty line after each line: each line from the file still ends with ↵ (\\n). Use .strip().");
+        for (var k = 0; k < Math.max(want.length, mineP.length); k++) if (want[k] !== mineP[k]) break;
+        // A line from the file printed with its ↵ inside an f-string: the rest goes to the next line.
+        if (mineP[k] !== undefined && mineP[k + 1] !== undefined && want[k] === mineP[k] + mineP[k + 1])
+          return no("Printed line " + (k + 1) + " is split in two: “" + mineP[k] + "” then “" + mineP[k + 1] + "”. The line from the file still ends with ↵ (\\n). Use .strip().");
+        if (mineP[k] === undefined) return no("Your program stops printing after line " + k + ". Printed line " + (k + 1) + " should be “" + want[k] + "”.");
+        if (want[k] === undefined) return no("Your program printed an extra line " + (k + 1) + ": “" + mineP[k] + "”.");
+        return no("Printed line " + (k + 1) + " should be “" + want[k] + "”, and yours is “" + mineP[k] + "”.");
+      }
+    }
+    return { solved: true, marks: ["ok"], say: "📝 Solved! " + (p.fileTarget !== null ? p.name + " holds exactly what it should" + (p.prints !== null ? ", and it printed just right." : ".") : "It printed just what it should.") };
+  }
+  // A notepad page: each line as it is, its ↵ drawn; `hl` [from, to] lights up what a read took.
+  function paintPad(pad, text, hl, cls) {
+    pad._lines.textContent = "";
+    if (text === null) { pad._lines.appendChild(el("p", "pz-pad-none", "(no file yet)")); return; }
+    if (text === "") { pad._lines.appendChild(el("p", "pz-pad-none", "(empty)")); return; }
+    var at = 0;
+    fileLines(text).forEach(function (line) {
+      var row = el("div", "pz-pad-line"), body = line.replace(/\n$/, "");
+      row.appendChild(el("span", "pz-pad-text", body || "​"));
+      if (/\n$/.test(line)) row.appendChild(el("span", "pz-pad-nl", "↵"));
+      var end = at + line.length;
+      if (hl && hl[0] < end && hl[1] > at) row.classList.add(cls || "is-read");
+      at = end;
+      pad._lines.appendChild(row);
+    });
+  }
+  function drawPad(title, sub) {
+    var pad = el("div", "pz-pad");
+    var bar = el("div", "pz-pad-bar");
+    bar.appendChild(el("span", "pz-pad-name", "📄 " + title));
+    if (sub) bar.appendChild(el("span", "pz-pad-sub", sub));
+    pad.appendChild(bar);
+    pad._lines = el("div", "pz-pad-page");
+    pad.appendChild(pad._lines);
+    pad._say = el("p", "pz-pad-say", "");
+    pad.appendChild(pad._say);
+    return pad;
+  }
+  var FILE = {
+    py: FILE_PY,
+    parse: function (p, sections, targetText) {
+      var name = String(p.keys.file || "").trim();
+      if (!/^[\w.-]+$/.test(name)) throw new Error("A notepad puzzle needs file: its file's name, like file: team.txt");
+      if (targetText) throw new Error("target: goes alone on a line, with the file's lines under it.");
+      var text = function (lines) {
+        lines = lines.slice();
+        while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+        return lines.length ? lines.join("\n") + "\n" : "";
+      };
+      p.name = name;
+      p.startText = sections.start ? text(sections.start) : null;
+      p.fileTarget = sections.target ? text(sections.target) : null;
+      p.prints = sections.prints ? printedLines(sections.prints.join("\n")) : null;
+      if (p.fileTarget === null && p.prints === null) throw new Error("A notepad puzzle needs target: (what " + name + " must hold) or prints: (what the program must print), or both.");
+    },
+    cases: function (p) { return [{ name: p.name, start: p.startText, inputs: p.inputs || [] }]; },
+    judge: judgeFile,
+    placeholder: function (p) { return p.fileTarget !== null ? "with open(\"" + p.name + "\", \"w\") as fo:\n    fo.write(\"…\\n\")" : "with open(\"" + p.name + "\", \"r\") as fo:\n    …"; },
+    draw: function (p) {
+      var host = el("div", "pz-pads"), mine = drawPad(p.name, "your file"), goal = null, should = null;
+      host.appendChild(mine);
+      if (p.fileTarget !== null) { goal = drawPad(p.name, "the target"); goal.classList.add("is-target"); host.appendChild(goal); paintPad(goal, p.fileTarget); }
+      if (p.prints !== null) {
+        should = el("div", "pz-pad pz-pad-out");
+        var sb = el("div", "pz-pad-bar"); sb.appendChild(el("span", "pz-pad-name", "🖥 It should print")); should.appendChild(sb);
+        var pre = el("pre", "pz-pad-print", p.prints.join("\n")); should.appendChild(pre);
+        host.appendChild(should);
+      }
+      return {
+        el: host,
+        show: function () {
+          mine.classList.remove("is-ok", "is-no", "is-wiping");
+          paintPad(mine, p.startText);
+          mine._say.textContent = "";
+        },
+        play: function (cases, got, v, done, alive) {
+          var r = got.rows[0].got, ev = (r.events || []).filter(function (e) { return e[1] === p.name; }).slice(0, 80), j = 0;
+          var text = p.startText, mode = "";
+          (function step() {
+            if (!alive()) return;
+            if (j >= ev.length) {
+              var fin = r.files[p.name];
+              paintPad(mine, fin === undefined ? null : fin);
+              mine._say.textContent = "";
+              mine.classList.add(v.marks[0] === "ok" ? "is-ok" : "is-no");
+              return done();
+            }
+            var e = ev[j++], wait = 520;
+            mine.classList.remove("is-wiping");
+            if (e[0] === "open") {
+              mode = e[2];
+              if (mode === "w") { if (text) mine.classList.add("is-wiping"); text = ""; mine._say.textContent = "open(\"" + p.name + "\", \"w\"): a fresh, empty page"; }
+              else if (mode === "a") { text = text === null ? "" : text; mine._say.textContent = "open(\"" + p.name + "\", \"a\"): adding to the end"; }
+              else mine._say.textContent = "open(\"" + p.name + "\", \"r\"): reading";
+              paintPad(mine, text);
+            } else if (e[0] === "write") {
+              var from = text.length;
+              text += e[2];
+              paintPad(mine, text, [from, text.length], "is-new");
+              mine._say.textContent = "fo.write(" + padText(e[2]) + ")";
+            } else if (e[0] === "read") {
+              paintPad(mine, text, [e[2], e[3]], "is-read");
+              var took = (text || "").slice(e[2], e[3]);
+              mine._say.textContent = "fo." + e[4] + " → " + (e[4] === "readlines()" ? "[" + fileLines(took).map(pyText).join(", ") + "]" : padText(took));
+              wait = 700;
+            } else { wait = 120; }
+            setTimeout(step, wait);
+          })();
+        }
+      };
+    }
+  };
+
+  var PLUGS = { scale: SCALE, letters: LETTERS, street: STREET, stream: STREAM, tank: TANK, kitchen: KITCHEN, file: FILE };
 
   /* The plug kinds' lines, read in parse(): what each needs, and what's
      refused where it means nothing. */
   function parsePlug(p, sections, targetText, groups) {
     if (groups.length) throw new Error("A " + p.match + " puzzle has no board: its lines are like name: value.");
-    if (p.inputs) throw new Error("input: is for an output puzzle or a robot's program.");
+    if (p.inputs && p.match !== "file") throw new Error("input: is for an output puzzle, a notepad or a robot's program.");
     if (sections.setup || sections.extra) throw new Error("setup: and extra: aren't for a " + p.match + " puzzle.");
     if (p.define && p.match !== "kitchen") throw new Error("define: is for a robot puzzle or a kitchen.");
     if (p.maxLines && p.match !== "kitchen") throw new Error("max lines: is for a robot puzzle or a kitchen.");
@@ -3372,13 +3659,17 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     var p = { ask: null, start: [], boards: [], maxLines: 0, only: null, lang: "python", chart: null, target: null, match: null, anyOrder: false,
               given: [], keys: {}, random: 0, solution: null },
         rows = [], groups = [], targetText = null, section = null, sections = {};
+    // A notepad's sections also include start: (the file before the run) and prints:.
+    var sectionLine = function (line) {
+      return (p.match === "file" ? /^\s*(setup|target|extra|solution|start|prints):\s*$/i : /^\s*(setup|target|extra|solution):\s*$/i).exec(line);
+    };
     String(text || "").split("\n").forEach(function (line) {
       var m;
       /* A match puzzle's sections: `setup:` or `target:` alone on a line,
          and every line after it, as it is, until the next one or the end.
          So they come last, after the `code:` lines. */
       if (section) {
-        if ((m = /^\s*(setup|target|extra|solution):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = sections[section] || []; return; }
+        if ((m = sectionLine(line))) { section = m[1].toLowerCase(); sections[section] = sections[section] || []; return; }
         sections[section].push(line);
         return;
       }
@@ -3392,7 +3683,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         if (MATCHES.indexOf(p.match) < 0) throw new Error("match: is " + MATCHES.slice(0, -1).join(", ") + " or " + MATCHES[MATCHES.length - 1] + ", not “" + m[1] + "”.");
         return;
       }
-      if ((p.match || /^\s*solution:\s*$/i.test(line)) && (m = /^\s*(setup|target|extra|solution):\s*$/i.exec(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
+      if ((p.match || /^\s*solution:\s*$/i.test(line)) && (m = sectionLine(line))) { section = m[1].toLowerCase(); sections[section] = []; return; }
       // random: 3 — how many different cases a Run tries, drawn afresh every Run.
       if ((m = /^\s*random:\s*(.*)$/i.exec(line))) {
         p.random = +m[1];
@@ -3400,7 +3691,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         return;
       }
       // The newer kinds' lines: word:, size:, bucket:, count:, bins:, foods: — and given: (any number).
-      if (p.match && (m = /^\s*(word|size|bucket|count|bins|foods|image|text|bits|rules|actions):\s*(.*)$/i.exec(line))) { p.keys[m[1].toLowerCase()] = m[2].trim(); return; }
+      if (p.match && (m = /^\s*(word|size|bucket|count|bins|foods|image|text|bits|rules|actions|file):\s*(.*)$/i.exec(line))) { p.keys[m[1].toLowerCase()] = m[2].trim(); return; }
       /* cards: yes — a robot puzzle built from arrow cards, no typing (the
          non-programming classes): run on the JavaScript robot, no Python to load. */
       if (!p.match && /^\s*cards:\s*yes\s*$/i.test(line)) { p.cards = true; return; }

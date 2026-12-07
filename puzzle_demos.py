@@ -16,7 +16,7 @@ replaces them). Kinds with no box to type in say how they're answered:
 each input() question after `answer` runs.
 """
 
-GROUPS = ["Starting out", "Decisions", "Loops", "Functions", "Strings", "Lists, objects and data", "Boss levels", "No code: Hardware and Inf Sys", "Web pages", "Databases"]
+GROUPS = ["Starting out", "Decisions", "Loops", "Functions", "Strings", "Lists, objects and data", "Files", "Boss levels", "No code: Hardware and Inf Sys", "Web pages", "Databases"]
 
 DEMOS = [
     # ------------------------------------------------------------ Starting out
@@ -115,6 +115,14 @@ DEMOS = [
          answer='import pandas as pd\nimport matplotlib.pyplot as plt\n'
                 'df = pd.DataFrame({"day": ["Mon", "Tue", "Wed"], "shows": [3, 5, 2]})\n'
                 'plt.bar(df["day"], df["shows"])\nplt.show()\n'),
+    dict(id="file", group="Files", title="A notepad: add to a file", icon="📝",
+         good="Writing files: the file is a notepad page. \"w\" wipes it, \"a\" adds under what's there, and every fo.write() types onto it, with each \\n shown as ↵. Here the team is already in the file, so only \"a\" keeps them.",
+         block='```puzzle\nmatch: file\nfile: team.txt\ncode: with open("team.txt", "_____") as fo:\ncode:     fo.write("Sam\\n")\nstart:\nAva\nBen\ntarget:\nAva\nBen\nSam\n```',
+         answer='with open("team.txt", "a") as fo:\n    fo.write("Sam\\n")\n'),
+    dict(id="file-read", group="Files", title="A notepad: read a file", icon="📖",
+         good="Reading files: readline() lights up the line it takes, ↵ and all, so the program has to .strip() it before printing.",
+         block='```puzzle\nmatch: file\nfile: snacks.txt\ncode: with open("snacks.txt", "r") as fo:\ncode:     first = fo.readline()\ncode:     second = fo.readline()\nstart:\nchips\npopcorn\napples\nprints:\nFirst: chips\nSecond: popcorn\n```',
+         answer='with open("snacks.txt", "r") as fo:\n    first = fo.readline()\n    second = fo.readline()\nprint(f"First: {first.strip()}")\nprint(f"Second: {second.strip()}")\n'),
     # ------------------------------------------- Dec 2026: the newer kinds
     dict(id="scale", group="Decisions", title="Balance scales", icon="⚖️",
          good="True, False and the comparison signs: weigh(age >= 13) puts it on a scale, and each row's scale has to say what the target says (13 is the row that catches > for >=).",
