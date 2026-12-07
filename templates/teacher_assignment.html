@@ -57,6 +57,11 @@
       <a class="btn" id="student-preview" href="{{ url_for('student_preview', slug=assignment.slug) }}"
          title="See the lesson exactly as a student does, from the start. Nothing is saved.">👁 Student preview</a>
     {% endif %}
+    {#  Who has solved which puzzle, and who's stuck (teacher_puzzles; Dec 2026). #}
+    {% if puzzle_count %}
+      <a class="btn" id="puzzle-progress" href="{{ url_for('puzzle_progress_page', slug=assignment.slug) }}"
+         title="Each student's puzzles: solved, how many runs it took, and who is stuck">🧩 Puzzle progress</a>
+    {% endif %}
     {#  The teacher's own HTML slides (teacher_deck) — open, show to the
         class, edit in PresMaker, download, upload — in one menu: they were
         five buttons of a header that wrapped onto a second line (Nov 2026).

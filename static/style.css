@@ -5292,6 +5292,8 @@ body.lab-page .lab-wrap { flex: 1; height: auto; }
 .scene-guess-said.is-wrong { color: #d1242f; }
 .scene-guess-said.is-right { color: #1a7f37; font-size: 18px; }
 .scene-guess.is-done { border-color: #1a7f37; background: #f0fff4; }
+/* While a guess is up a click on the stage does nothing (it is Next only between talk boxes): no hand cursor promising one. */
+.scene.is-asking .scene-stage { cursor: default; }
 @keyframes scene-pop { from { transform: scale(.6); opacity: 0; } }
 @keyframes scene-bob { to { transform: translateY(-6px); } }
 @keyframes scene-blink { 50% { opacity: 0; } }

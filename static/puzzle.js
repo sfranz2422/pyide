@@ -4008,10 +4008,21 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   }
 
   function build(p, source) {
-    var key = "pyide-puzzle:" + location.pathname + ":" + hash(String(source).trim());
+    var pkey = hash(String(source).trim());
+    var key = "pyide-puzzle:" + location.pathname + ":" + pkey;
+    /* Each Run and each solve, for the teacher's 🧩 Puzzle progress (app.py
+       puzzle_progress_post): snippets.js posts it when the page is a signed-in
+       student's assignment, and drops it anywhere else (the help page, the
+       samples, PresMaker, a teacher's own editor). pkey is the hash the server
+       works out from the notes (app.py puzzle_key), so they must stay one rule. */
+    function report(event) {
+      var S = window.IDESnippets;
+      if (S && S.puzzleProgress) S.puzzleProgress(pkey, event);
+    }
     var matchKind = p.match, chartKind = !!p.chart, robotKind = p.ask === null && !chartKind && !matchKind;
     var wrap = el("div", "puzzle" + (robotKind ? " puzzle-commands" : "") + (chartKind ? " puzzle-chart" : "") + (matchKind ? " puzzle-match puzzle-match-" + matchKind : ""));
     wrap.setAttribute("data-puzzle", "");
+    wrap.setAttribute("data-puzzle-key", pkey);
     if (load(key + ":solved")) wrap.setAttribute("data-solved", "");
 
     var boardsEl = el("div", "puzzle-boards");
@@ -4496,6 +4507,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
     function solvedNow() {
       keep(key + ":solved", "1");
+      report("solved");
       if (!wrap.hasAttribute("data-solved")) { wrap.setAttribute("data-solved", ""); announce(wrap); }
     }
     function output(text, error) {
@@ -4510,6 +4522,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     var run = 0, at = p.robot, answers = [], prompts = [], code = "", notes = [];
     function start() {
       run++;
+      report("run");
       code = area.value;
       views.forEach(function (v) { v.reset(); });
       said.textContent = "";
@@ -5002,7 +5015,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     });
   }
 
-  return { renderBlocks: renderBlocks, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
+  return { renderBlocks: renderBlocks, _hash: hash, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
            _judgeObjects: judgeObjects, _objectsProgram: objectsProgram, _pyText: pyText,
            _judgeData: judgeData, _dataProgram: dataProgram, _liftImports: liftImports, _judgeOutput: judgeOutput,
            _judgeCases: judgeCases, _casesProgram: casesProgram, _judgeOrder: judgeOrder, _seededShuffle: seededShuffle,

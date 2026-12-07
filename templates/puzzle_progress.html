@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puzzle progress · {{ assignment.title }} — Online IDE</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Sans+3:wght@400;600;700&family=Ubuntu:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='site_look.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='teacher_nav.css') }}">
+<script>
+  try {
+    var saved = {{ (user_theme or "")|tojson }} || localStorage.getItem("pyide-theme");
+    if (saved) {
+      document.documentElement.setAttribute("data-theme", saved);
+    }
+  } catch (e) {}
+</script>
+<style>
+  /* Colors that read on every theme: a tint over whatever the sheet is. */
+  .pz-table { border-collapse: collapse; margin-top: 12px; font-size: 15px; }
+  .pz-table th, .pz-table td { padding: 6px 10px; border-bottom: 1px solid rgba(127, 127, 127, .3); text-align: center; }
+  .pz-table th:first-child, .pz-table td:first-child { text-align: left; white-space: nowrap; }
+  .pz-table thead th { font-weight: 600; vertical-align: bottom; max-width: 170px; }
+  .pz-table tfoot td { font-weight: 600; }
+  .pz-solved { background: rgba(46, 160, 67, .22); }
+  .pz-trying { background: rgba(210, 153, 34, .18); }
+  .pz-stuck { background: rgba(248, 81, 73, .28); font-weight: 600; }
+  .pz-none { opacity: .45; }
+  .pz-row-stuck td:first-child::before { content: "⚠ "; }
+  .pz-key { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; margin: 6px 0 0; }
+  .pz-key span { padding: 2px 8px; border-radius: 6px; }
+  .pz-last { font-size: 13px; opacity: .7; }
+</style>
+</head>
+<body class="class-page class-teacher puzzle-progress-page">
+
+{% from "_teacher_nav.html" import teacher_nav with context %}
+{% call teacher_nav(course=in_class, here=assignment.title ~ " · Puzzles", site="classes") %}
+  <a class="btn" href="{{ url_for('teacher_assignment', slug=assignment.slug) }}">Back to the assignment</a>
+  <label class="small"><input type="checkbox" id="stuck-first"> Stuck first</label>
+{% endcall %}
+
+<main class="sheet">
+  <h1>🧩 Puzzle progress</h1>
+  <p class="dim">
+    Each puzzle in this assignment's notes, and how each student is getting on.
+    It's practice: none of it is graded. The page updates itself every 10 seconds.
+  </p>
+  <p class="pz-key">
+    <span class="pz-solved">✓ 3 · solved, in 3 runs</span>
+    <span class="pz-trying">2 runs · trying</span>
+    <span class="pz-stuck">6 runs · stuck (5 or more runs, not solved)</span>
+    <span class="pz-none">– · not started</span>
+  </p>
+  <div id="pz"></div>
+</main>
+
+<script type="application/json" id="pz-data">{{ table|tojson }}</script>
+<script>
+(function () {
+  "use strict";
+  var STUCK = 5, slug = {{ assignment.slug|tojson }};
+  var box = document.getElementById("pz"), stuckFirst = document.getElementById("stuck-first");
+  var data = JSON.parse(document.getElementById("pz-data").textContent);
+  try { stuckFirst.checked = localStorage.getItem("pyide-pz-stuck-first") === "1"; } catch (e) {}
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function stuckOn(c) { return c && !c.solved && c.runs >= STUCK; }
+  function ago(iso) {
+    if (!iso) return "";
+    var s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago"
+         : s < 86400 ? Math.round(s / 3600) + " h ago" : new Date(iso).toLocaleDateString();
+  }
+  function draw() {
+    box.textContent = "";
+    if (!data.puzzles.length) { box.appendChild(el("p", "dim", "These notes have no puzzles.")); return; }
+    if (!data.students.length) { box.appendChild(el("p", "dim", "Nobody has tried a puzzle yet, and the class has no roster to list.")); return; }
+    var people = data.students.slice();
+    if (stuckFirst.checked) {
+      people.sort(function (a, b) {
+        var sa = data.puzzles.some(function (p) { return stuckOn(a.cells[p.key]); }) ? 0 : 1;
+        var sb = data.puzzles.some(function (p) { return stuckOn(b.cells[p.key]); }) ? 0 : 1;
+        return sa - sb || a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+      });
+    }
+    var t = el("table", "pz-table"), head = el("tr");
+    head.appendChild(el("th", "", "Student"));
+    data.puzzles.forEach(function (p) { head.appendChild(el("th", "", p.label)); });
+    head.appendChild(el("th", "", "Last run"));
+    t.appendChild(el("thead")).appendChild(head);
+    var body = el("tbody"), solved = data.puzzles.map(function () { return 0; });
+    people.forEach(function (s) {
+      var tr = el("tr");
+      var name = el("td", "", s.name);
+      if (!s.signedIn) { name.appendChild(el("span", "pz-last", " (never signed in)")); }
+      tr.appendChild(name);
+      data.puzzles.forEach(function (p, i) {
+        var c = s.cells[p.key], td;
+        if (!c) td = el("td", "pz-none", "–");
+        else if (c.solved) { td = el("td", "pz-solved", "✓ " + (c.took || 0)); td.title = "Solved in " + (c.took || 0) + " runs (" + c.runs + " in all)"; solved[i]++; }
+        else td = el("td", stuckOn(c) ? "pz-stuck" : "pz-trying", c.runs + (c.runs === 1 ? " run" : " runs"));
+        tr.appendChild(td);
+      });
+      if (data.puzzles.some(function (p) { return stuckOn(s.cells[p.key]); })) tr.className = "pz-row-stuck";
+      tr.appendChild(el("td", "pz-last", ago(s.last)));
+      body.appendChild(tr);
+    });
+    t.appendChild(body);
+    var foot = el("tr");
+    foot.appendChild(el("td", "", "Solved"));
+    solved.forEach(function (n) { foot.appendChild(el("td", "", n + " / " + people.length)); });
+    foot.appendChild(el("td"));
+    t.appendChild(el("tfoot")).appendChild(foot);
+    box.appendChild(t);
+  }
+  stuckFirst.addEventListener("change", function () {
+    try { localStorage.setItem("pyide-pz-stuck-first", stuckFirst.checked ? "1" : "0"); } catch (e) {}
+    draw();
+  });
+  // Every 10 s while the tab is in view: the class works on its own and the teacher glances here.
+  setInterval(function () {
+    if (document.hidden) return;
+    fetch("/api/teacher/" + encodeURIComponent(slug) + "/puzzles").then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && d.puzzles) { data = d; draw(); } }).catch(function () {});
+  }, 10000);
+  draw();
+})();
+</script>
+</body>
+</html>

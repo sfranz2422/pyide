@@ -991,7 +991,24 @@ window.IDESnippets = (function () {
     // An assignment's page: a first-try prediction is posted for its XP.
     if ("assignment" in o) {
       page.claim = o.assignment && o.signedIn && !o.viewOnly ? function (code) { claimXp(o.assignment, code); } : null;
+      // A puzzle's runs and solves, for the teacher's 🧩 Puzzle progress (puzzle.js report).
+      page.puzzle = o.assignment && o.signedIn && !o.viewOnly ? o.assignment : null;
     }
+  }
+  /* Never waited on by the student: progress is the teacher's view, and a
+     failed post costs nothing but a count. But one after another, never two
+     at once: a Run that solves posts "run" then "solved" a moment apart, and
+     sent together the solve could land first and be kept as solved in one
+     run fewer than it took (it did, in the test). */
+  var puzzlePosts = typeof Promise !== "undefined" ? Promise.resolve() : null;
+  function puzzleProgress(key, event) {
+    if (!page.puzzle || !puzzlePosts || typeof fetch === "undefined") return;
+    var body = JSON.stringify({ assignment: page.puzzle, key: key, event: event });
+    puzzlePosts = puzzlePosts.then(function () {
+      return fetch("/api/puzzle/progress", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: body
+      }).catch(function () {});
+    });
   }
   /* The server pays once per block per student, and only for a block
      that's really in the assignment's notes (app.py, predict_xp). */
@@ -1006,7 +1023,7 @@ window.IDESnippets = (function () {
       .catch(function () {});
   }
 
-  return { renderBlocks: renderBlocks, run: run, ask: ask, drive: drive, chart: chart, runJs: runJs, configure: configure, _splitPick: splitPick,
+  return { renderBlocks: renderBlocks, run: run, ask: ask, drive: drive, chart: chart, runJs: runJs, configure: configure, puzzleProgress: puzzleProgress, _splitPick: splitPick,
            TIME_LIMIT: TIME_LIMIT, _same: same, _splitHints: splitHints, _outLines: outLines,
            _splitSetup: splitSetup, _sqlProgram: sqlProgram, _pageLines: pageLines };
 })();

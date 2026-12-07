@@ -643,6 +643,28 @@ class HintTaken(Base):
     __table_args__ = (UniqueConstraint("assignment_id", "student_id", "test_key", "level"),)
 
 
+class PuzzleProgress(Base):
+    """How one student is getting on with one ```puzzle in one assignment's
+    notes ("Puzzle progress" below): how many times they've pressed Run,
+    and when they first solved it and how many runs that took. Practice
+    only — it touches no grade and pays no XP; it's for the teacher to see
+    who is stuck while the class works on its own. The puzzle is the same
+    short hash of its text that puzzle.js keeps its localStorage under, so
+    the page and the server name it alike. PyIDE's own table."""
+    __tablename__ = "puzzle_progress"
+
+    id = Column(Integer, primary_key=True)
+    assignment_id = Column(Integer, index=True, nullable=False)
+    student_id = Column(Integer, index=True, nullable=False)
+    puzzle_key = Column(String(12), nullable=False)
+    runs = Column(Integer, nullable=False, default=0)
+    runs_to_solve = Column(Integer)
+    solved_at = Column(DateTime)
+    last_at = Column(DateTime, nullable=False,
+                     default=lambda: datetime.now(timezone.utc))
+    __table_args__ = (UniqueConstraint("assignment_id", "student_id", "puzzle_key"),)
+
+
 class DiscussionPost(Base):
     """One post in a discussion assignment ("Discussions" below): a reply to
     the teacher's prompt (parent_id NULL) or to another post. Never edited
@@ -2954,6 +2976,169 @@ def predict_xp():
         db.close()
 
 
+# --------------------------------------------------------------------------
+# Puzzle progress (Dec 2026, the teacher picked it from a list: puzzles kept
+# their state in each student's browser only, so the teacher walking the
+# room couldn't tell who was stuck on which). puzzle.js posts each Run and
+# each solve (through snippets.js, which knows the assignment); the
+# teacher's page reads it every few seconds. Practice only: no grade, no XP,
+# and a claim can only be about a puzzle really in the notes.
+# --------------------------------------------------------------------------
+
+_PUZZLE_FENCE = re.compile(r"^([ \t]*)```puzzle[ \t]*\n(.*?)^[ \t]*```[ \t]*$", re.M | re.S)
+_HEADING = re.compile(r"^#{1,6}[ \t]+(.+?)[ \t#]*$", re.M)
+
+
+def puzzle_key(text):
+    """puzzle.js's hash() of the block's text: h * 31 + each UTF-16 unit,
+    kept to 32 bits, in base 36. Both sides must agree to the character, or
+    every post is refused as a puzzle that isn't there."""
+    h = 0
+    data = text.encode("utf-16-le")
+    for i in range(0, len(data), 2):
+        h = (h * 31 + (data[i] | data[i + 1] << 8)) & 0xFFFFFFFF
+    digits, out = "0123456789abcdefghijklmnopqrstuvwxyz", ""
+    while True:
+        h, r = divmod(h, 36)
+        out = digits[r] + out
+        if not h:
+            return out
+
+
+def _puzzles_in(item):
+    """[{key, label}] for every ```puzzle in an assignment's notes, in order.
+    The text is what the page hashes: the block's lines, each with the
+    fence's own indent taken off (as marked does), then trimmed. The label
+    is the heading the puzzle sits under, so the teacher's columns read as
+    the lesson does ("🧩 Puzzle 2 — …")."""
+    out, seen = [], set()
+    files = item.file_map()
+    for name in sorted(n for n in files if n.lower().endswith(".md")):
+        text = (files[name] or "").replace("\r\n", "\n")
+        for m in _PUZZLE_FENCE.finditer(text):
+            indent = len(m.group(1))
+            body = "\n".join(ln[indent:] if ln[:indent].strip() == "" else ln.lstrip()
+                             for ln in m.group(2).split("\n"))
+            key = puzzle_key(body.strip())
+            if key in seen:
+                continue
+            seen.add(key)
+            heads = _HEADING.findall(text[:m.start()])
+            out.append({"key": key, "label": heads[-1].strip() if heads else ""})
+    for i, p in enumerate(out):
+        if "puzzle" not in p["label"].lower():
+            p["label"] = ("Puzzle %d" % (i + 1)) + (" · " + p["label"] if p["label"] else "")
+    return out
+
+
+@app.post("/api/puzzle/progress")
+def puzzle_progress_post():
+    """{assignment, key, event: "run" | "solved"} from a signed-in student's
+    page. A run counts one more; a solve is kept the first time, with how
+    many runs it took. The teacher who set it, and other teachers, are
+    recorded nowhere (as for answers and hints)."""
+    db = SessionLocal()
+    try:
+        user = current_user(db)
+        if user is None:
+            return jsonify(error="Sign in to keep your progress."), 401
+        data = request.get_json(silent=True) or {}
+        item = _quiz_assignment(db, data.get("assignment"))
+        if item is None:
+            return jsonify(error="No such assignment."), 404
+        if user.id == item.teacher_id or accounts.is_teacher(user.email):
+            return jsonify(ok=True, kept=False)
+        key, event = str(data.get("key") or "")[:12], data.get("event")
+        if event not in ("run", "solved") or key not in {p["key"] for p in _puzzles_in(item)}:
+            return jsonify(error="No such puzzle."), 400
+        when = datetime.now(timezone.utc)
+        find = lambda: db.query(PuzzleProgress).filter_by(  # noqa: E731
+            assignment_id=item.id, student_id=user.id, puzzle_key=key)
+        if find().first() is None:
+            try:
+                db.add(PuzzleProgress(assignment_id=item.id, student_id=user.id, puzzle_key=key,
+                                      runs=0, last_at=when))
+                db.commit()
+            except IntegrityError:      # the other worker made it just now
+                db.rollback()
+        # One UPDATE each, so two posts at once both count (a read-then-write would lose one).
+        if event == "run":
+            find().update({PuzzleProgress.runs: PuzzleProgress.runs + 1, PuzzleProgress.last_at: when},
+                          synchronize_session=False)
+        else:
+            find().filter(PuzzleProgress.solved_at.is_(None)).update(
+                {PuzzleProgress.solved_at: when, PuzzleProgress.runs_to_solve: PuzzleProgress.runs,
+                 PuzzleProgress.last_at: when}, synchronize_session=False)
+        db.commit()
+        return jsonify(ok=True, kept=True)
+    finally:
+        db.close()
+
+
+def _puzzle_table(db, item):
+    """What the teacher's page shows: the puzzles, and a row per student —
+    the class's roster (those never signed in too, so an empty row stands
+    out) and anyone else with progress — each puzzle's runs and solve."""
+    puzzles = _puzzles_in(item)
+    keys = {p["key"] for p in puzzles}
+    rows = db.query(PuzzleProgress).filter_by(assignment_id=item.id).all()
+    by_student = {}
+    for r in rows:
+        if r.puzzle_key in keys:
+            by_student.setdefault(r.student_id, {})[r.puzzle_key] = {
+                "runs": r.runs, "solved": r.solved_at is not None, "took": r.runs_to_solve,
+                "last": _utc_iso(r.last_at)}
+    people, listed = [], set()
+    _, course = _class_of(db, item)
+    if course is not None:
+        for e, u in _class_students(db, course):
+            name = e.name or (u.name if u is not None else "") or e.email
+            cells = by_student.get(u.id, {}) if u is not None else {}
+            people.append({"name": name, "signedIn": u is not None, "cells": cells})
+            if u is not None:
+                listed.add(u.id)
+    others = [sid for sid in by_student if sid not in listed]
+    if others:
+        for u in db.query(accounts.User).filter(accounts.User.id.in_(others)):
+            people.append({"name": u.name or u.email, "signedIn": True, "cells": by_student[u.id]})
+    for p in people:
+        lasts = [c["last"] for c in p["cells"].values() if c.get("last")]
+        p["last"] = max(lasts) if lasts else None
+    people.sort(key=lambda p: p["name"].lower())
+    return {"puzzles": puzzles, "students": people}
+
+
+@app.get("/teacher/<slug>/puzzles")
+def puzzle_progress_page(slug):
+    db = SessionLocal()
+    try:
+        user, bounce = _require_teacher(db)
+        if bounce:
+            return bounce
+        item = db.query(accounts.Assignment).filter(
+            accounts.Assignment.slug == slug, accounts.Assignment.app.in_(EDITOR_IDES)).first()
+        if item is None or item.teacher_id != user.id:
+            abort(404)
+        _, course = _class_of(db, item)
+        ctx = user_context(db)
+        ctx.update(assignment=item, in_class=course, table=_puzzle_table(db, item))
+        return render_template("puzzle_progress.html", **ctx)
+    finally:
+        db.close()
+
+
+@app.get("/api/teacher/<slug>/puzzles")
+def puzzle_progress_json(slug):
+    db = SessionLocal()
+    try:
+        user, item, bad = _own_assignment(db, slug)
+        if bad:
+            return bad
+        return jsonify(_puzzle_table(db, item))
+    finally:
+        db.close()
+
+
 @app.post("/api/tests/self")
 def tests_self():
     """A student's own Check my work, kept for the teacher to see. It counts
@@ -4718,6 +4903,7 @@ def teacher_assignment(slug):
                        live_waiting=_waiting(lesson))
         lab_points = sum(t["points"] for t in lab["tasks"]) if lab else 0
         ctx.update(lab=lab, lab_points=lab_points, discussion=_is_discussion(item))
+        ctx.update(puzzle_count=len(_puzzles_in(item)))   # 🧩 Puzzle progress, when the notes have any
         ctx.update(quiz_count=len(possible),
                    quiz_points=_score_text(sum(q["points"] for q in possible)))
         ctx.update(waiting=_ungraded(db, [item.id]).get(item.id, 0))
