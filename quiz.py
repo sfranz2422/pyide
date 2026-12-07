@@ -561,6 +561,39 @@ def keys(md):
     return found
 
 
+_HEAD = re.compile(r"^ {0,3}#{1,6}[ \t]+(.+?)[ \t#]*$")
+
+
+def exit_ticket(md):
+    """The questions on the notes' exit ticket: every ```quiz whose nearest
+    heading above it says "Exit ticket" (any capitals; "Exit Ticket (2 of
+    2)" too). Headings are read only outside code fences — a `# comment`
+    in a ```python block is not a heading. (Dec 2026, the teacher: two
+    quick questions on the day's main idea, after the exercise and before
+    the challenge, which not everyone attempts.)"""
+    if not md or "quiz" not in md:
+        return []
+    found, heading, fence = [], "", None
+    for piece in _blocks(md):
+        if piece[0] == "quiz":
+            q = parse("\n".join(piece[2]))
+            if q["qid"] and re.search(r"exit[ \t-]*ticket", heading, re.I):
+                found.append(q)
+            continue
+        ln = piece[1]
+        f = FENCE.match(ln)
+        if f:
+            if fence is None:
+                fence = f.group(1)
+            elif f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence) and not f.group(2).strip():
+                fence = None
+            continue
+        h = _HEAD.match(ln) if fence is None else None
+        if h:
+            heading = h.group(1)
+    return found
+
+
 def file_keys(files):
     found = []
     for name, text in (files or {}).items():

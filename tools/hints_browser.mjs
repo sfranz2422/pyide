@@ -153,6 +153,49 @@ try {
   await r("window.IDEHints.predictCard({ title: 'Not yet', hints: ['first nudge', 'second nudge'] }); true");
   out.predictHints = await r(PANEL);
 
+  // A lecture scene before the step: after the hints, 📺 Rewatch the scene
+  // stands where the code would be; it goes to the scene, ↩ Back waits for
+  // its end, and coming back offers the code. Kept after a reload.
+  const v = await open(cfg.student, cfg.scene);
+  await v("document.querySelector('.slide-nav .slide-btn[title=\"Next slide\"]').click(); true");
+  await until(v, "!!document.querySelector('.tests-card .tests-run')");
+  await v(answer([{ label: "Prints Hello", ok: false, detail: "It printed: Hi" }]));
+  await v(press);
+  await until(v, "!!document.querySelector('.hint-panel:not([hidden]) .hint-go')");
+  await v(go);
+  await until(v, "document.querySelectorAll('.hint-panel .hint-text').length === 1");
+  await v(go);
+  await until(v, "[...document.querySelectorAll('.hint-panel .hint-text')].some(e => /one line/.test(e.textContent))");
+  out.rewatchOffered = await v(PANEL);
+  await v(go);
+  await until(v, "!!document.querySelector('.rewatch-bar')");
+  out.onScene = await v("({ bar: !!document.querySelector('.rewatch-bar'), scene: !!document.querySelector('.scene'), backDisabled: document.querySelector('.rewatch-back').disabled, panelHidden: document.querySelector('.hint-panel').hidden })");
+  // ⏸ while the scene's LAST line types: Play must stay, or it can never end (it hid).
+  await v("document.querySelector('.scene-play').click(); true");          // ▶ Play
+  await until(v, "document.querySelector('.scene-play').textContent.indexOf('Next') >= 0");
+  await v("document.querySelector('.scene-play').click(); true");          // Next ▶
+  await until(v, "!!document.querySelector('.scene-code-line.is-typing')", 4000);
+  await v("document.querySelector('.scene-play').click(); true");          // ⏸
+  await sleep(1200);
+  out.pausedLast = await v("({ shown: !document.querySelector('.scene-play').hidden, text: document.querySelector('.scene-play').textContent })");
+  await v("window.__ends = 0; document.addEventListener('scene-done', function(){ window.__ends++; }); window.__log=[]; true");
+  for (let k = 0; k < 12; k++) {
+    await v("(function(){ var w=document.querySelector('.scene'); var p=w&&w.querySelector('.scene-play'); window.__log.push((p&&p.textContent)+'/'+(p&&p.hidden)+'/'+document.querySelectorAll('.scene').length); return 1; })()");
+    if (!(await v("document.querySelector('.rewatch-back').disabled"))) break;
+    await v("(function(){ var b=document.querySelector('.scene-play'); if(b && !b.hidden && b.textContent.indexOf('Pause') < 0) b.click(); return 1; })()");
+    await sleep(900);
+  }
+  out.watched = await v("!document.querySelector('.rewatch-back').disabled");
+  out.sceneState = await v("(function(){ var w=document.querySelector('.scene'); var p=w&&w.querySelector('.scene-play'); return { log: window.__log, ends: window.__ends, play: p&&p.textContent, hidden: p&&p.hidden, seen: w&&w.hasAttribute('data-seen'), board: (w&&w.querySelector('.scene-code')||{}).textContent, inBody: !!document.querySelector('.rewatch-bar') }; })()");
+  await v.shot("5-rewatch");
+  await v("document.querySelector('.rewatch-back').click(); true");
+  await until(v, "!!document.querySelector('.hint-panel:not([hidden]) .hint-go')");
+  out.afterRewatch = await v(PANEL);
+  out.backOnStep = await v("!!document.querySelector('.tests-card') && !document.querySelector('.rewatch-bar')");
+  await v(go);
+  await until(v, "!!document.querySelector('.hint-panel .hint-code')");
+  out.rewatchCode = await v(PANEL);
+
   // A quiz: nothing at all.
   const q = await open(cfg.student, cfg.quiz);
   await q(answer([{ label: "Prints Hello", ok: false, detail: "It printed: Hi" }]));

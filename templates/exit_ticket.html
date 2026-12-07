@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exit ticket · {{ assignment.title }} — Online IDE</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Sans+3:wght@400;600;700&family=Ubuntu:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='site_look.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='teacher_nav.css') }}">
+<script>
+  try {
+    var saved = {{ (user_theme or "")|tojson }} || localStorage.getItem("pyide-theme");
+    if (saved) {
+      document.documentElement.setAttribute("data-theme", saved);
+    }
+  } catch (e) {}
+</script>
+<style>
+  /* Colors that read on every theme: a tint over whatever the sheet is. */
+  .ex-qs { display: grid; gap: 10px; margin-top: 12px; }
+  .ex-q { padding: 10px 14px; border: 1px solid rgba(127, 127, 127, .35); border-radius: 10px; }
+  .ex-q-top { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .ex-q-label { font-weight: 700; }
+  .ex-q-score { font-weight: 600; }
+  .ex-q-wrong { font-size: 14px; margin-top: 4px; }
+  .ex-q-wrong code { white-space: pre-wrap; }
+  .ex-table { border-collapse: collapse; margin-top: 16px; font-size: 15px; }
+  .ex-table th, .ex-table td { padding: 6px 10px; border-bottom: 1px solid rgba(127, 127, 127, .3); text-align: center; }
+  .ex-table th:first-child, .ex-table td:first-child { text-align: left; white-space: nowrap; }
+  .ex-right { background: rgba(46, 160, 67, .22); }
+  .ex-part { background: rgba(210, 153, 34, .18); }
+  .ex-wrong { background: rgba(248, 81, 73, .28); }
+  .ex-none { opacity: .45; }
+  .ex-said { display: block; font-size: 12px; opacity: .8; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ex-low { color: inherit; }
+  .ex-low::before { content: "⚠ "; }
+</style>
+</head>
+<body class="class-page class-teacher exit-ticket-page">
+
+{% from "_teacher_nav.html" import teacher_nav with context %}
+{% call teacher_nav(course=in_class, here=assignment.title ~ " · Exit ticket", site="classes") %}
+  <a class="btn" href="{{ url_for('teacher_assignment', slug=assignment.slug) }}">Back to the assignment</a>
+  <label class="small"><input type="checkbox" id="missed-first"> Missed first</label>
+{% endcall %}
+
+<main class="sheet">
+  <h1>🎟 Exit ticket</h1>
+  <p class="dim">
+    The questions on this lesson's Exit ticket slide: who got the main idea, and the wrong
+    answers the class gave most. They count toward the grade like any question.
+    The page updates itself every 10 seconds.
+  </p>
+  <div id="ex"></div>
+</main>
+
+<script type="application/json" id="ex-data">{{ table|tojson }}</script>
+<script>
+(function () {
+  "use strict";
+  var slug = {{ assignment.slug|tojson }};
+  var box = document.getElementById("ex"), missedFirst = document.getElementById("missed-first");
+  var data = JSON.parse(document.getElementById("ex-data").textContent);
+  try { missedFirst.checked = localStorage.getItem("pyide-ex-missed-first") === "1"; } catch (e) {}
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function missed(s) {
+    return data.questions.some(function (q) { var c = s.cells[q.qid]; return c && (c.mark === "wrong" || c.mark === "part"); });
+  }
+  function draw() {
+    box.textContent = "";
+    if (!data.questions.length) { box.appendChild(el("p", "dim", "These notes have no Exit ticket slide.")); return; }
+    var qs = el("div", "ex-qs");
+    data.questions.forEach(function (q) {
+      var card = el("div", "ex-q"), top = el("div", "ex-q-top");
+      top.appendChild(el("span", "ex-q-label", q.label));
+      top.appendChild(el("span", "", q.prompt));
+      var score = q.kind === "long" ? q.answered + " answered (marked by hand)"
+                : q.right + " / " + q.answered + " right";
+      var low = q.kind !== "long" && q.answered >= 3 && q.right / q.answered < 0.7;
+      top.appendChild(el("span", "ex-q-score" + (low ? " ex-low" : ""), score));
+      card.appendChild(top);
+      if (q.wrong.length) {
+        var w = el("div", "ex-q-wrong dim", "Wrong answers: ");
+        q.wrong.forEach(function (x, i) {
+          if (i) w.appendChild(document.createTextNode(", "));
+          w.appendChild(el("code", "", x.said || "(blank)"));
+          w.appendChild(document.createTextNode(" × " + x.n));
+        });
+        card.appendChild(w);
+      }
+      qs.appendChild(card);
+    });
+    box.appendChild(qs);
+    if (!data.students.length) { box.appendChild(el("p", "dim", "Nobody has answered yet, and the class has no roster to list.")); return; }
+    var people = data.students.slice();
+    if (missedFirst.checked) {
+      people.sort(function (a, b) { return (missed(a) ? 0 : 1) - (missed(b) ? 0 : 1) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()); });
+    }
+    var t = el("table", "ex-table"), head = el("tr");
+    head.appendChild(el("th", "", "Student"));
+    data.questions.forEach(function (q) { var th = el("th", "", q.label); th.title = q.prompt; head.appendChild(th); });
+    t.appendChild(el("thead")).appendChild(head);
+    var body = el("tbody");
+    people.forEach(function (s) {
+      var tr = el("tr"), name = el("td", "", s.name);
+      if (!s.signedIn) name.appendChild(el("span", "dim small", " (never signed in)"));
+      tr.appendChild(name);
+      data.questions.forEach(function (q) {
+        var c = s.cells[q.qid], td;
+        if (!c) td = el("td", "ex-none", "–");
+        else if (c.mark === "right") td = el("td", "ex-right", "✓");
+        else if (c.mark === "part") td = el("td", "ex-part", Math.round(c.part * 100) + "%");
+        else if (c.mark === "wrong") td = el("td", "ex-wrong", "✗");
+        else td = el("td", "", "✎");
+        if (c && c.mark !== "right") { var said = el("span", "ex-said", c.said || "(blank)"); td.appendChild(said); td.title = c.said; }
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    t.appendChild(body);
+    box.appendChild(t);
+  }
+  missedFirst.addEventListener("change", function () {
+    try { localStorage.setItem("pyide-ex-missed-first", missedFirst.checked ? "1" : "0"); } catch (e) {}
+    draw();
+  });
+  setInterval(function () {
+    if (document.hidden) return;
+    fetch("/api/teacher/" + encodeURIComponent(slug) + "/exit").then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && d.questions) { data = d; draw(); } }).catch(function () {});
+  }, 10000);
+  draw();
+})();
+</script>
+</body>
+</html>

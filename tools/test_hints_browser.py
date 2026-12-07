@@ -87,6 +87,28 @@ code: print("Pumpkin")
 ```
 """
 
+# A lecture slide with a scene, then the step it teaches: the code waits for
+# the scene to be watched again (📺 Rewatch the scene, notes.js rewatch).
+SCENE = """:::lecture
+# Printing
+
+```scene
+Robo: Words go in quotes.
+code: print("Hello")
+```
+
+---
+
+# Say hello
+
+```tests
+prints Hello
+hint: Use print() with the words inside quotes.
+hint: It's one line: print, brackets, then "Hello" in quotes.
+code: print("Hello")
+```
+"""
+
 chrome = find_chrome()
 if not chrome or not shutil.which("node"):
     print("Chrome and node are needed.")
@@ -99,7 +121,7 @@ db.add_all([t, s])
 db.commit()
 tid, sid = t.id, s.id
 slugs, ids = {}, {}
-for key, notes in (("page", NOTES), ("quiz", "quiz: yes\n" + NOTES), ("try", TRY)):
+for key, notes in (("page", NOTES), ("quiz", "quiz: yes\n" + NOTES), ("try", TRY), ("scene", SCENE)):
     a = accounts.Assignment(slug="hint" + key[:4], app="pyide", teacher_id=tid, title="Hello " + key,
                             code="# hello\n", files=json.dumps({"notes.md": notes}))
     db.add(a)
@@ -114,7 +136,7 @@ sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
     json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/" + slugs["page"],
-               "quiz": "/a/" + slugs["quiz"], "tryit": "/a/" + slugs["try"], "slug": slugs["page"], "student": sign.dumps({"uid": sid})}, f)
+               "quiz": "/a/" + slugs["quiz"], "tryit": "/a/" + slugs["try"], "scene": "/a/" + slugs["scene"], "slug": slugs["page"], "student": sign.dumps({"uid": sid})}, f)
 run = subprocess.run(["node", os.path.join(HERE, "hints_browser.mjs"), setup, chrome],
                      cwd=ROOT, capture_output=True, text=True, timeout=300)
 try:
@@ -186,6 +208,19 @@ check("a right prediction after an earlier check: its ✓ card stays up (it flas
       pa.get("pass") is True and "Right on the first try" in (pa.get("title") or ""), r.get("predictAfterCheck"))
 check("a wrong prediction's card shows only the newest hint",
       (r.get("predictHints") or {}).get("hints") == ["💡 second nudge"], r.get("predictHints"))
+ro = r.get("rewatchOffered") or {}
+check("with a lecture scene before the step, the code waits: 📺 Rewatch the scene stands in its place",
+      ro.get("button") == "📺 Rewatch the scene" and not ro.get("code"), ro)
+os_ = r.get("onScene") or {}
+check("  it goes to the scene, the card out of the way, ↩ Back greyed until the end",
+      os_ == {"bar": True, "scene": True, "backDisabled": True, "panelHidden": True}, os_)
+check("  ⏸ while a scene's last line types leaves ▶ Keep going (Play hid, and the scene could never end)",
+      r.get("pausedLast") == {"shown": True, "text": "▶ Keep going"}, r.get("pausedLast"))
+check("  played to its end, ↩ Back opens", r.get("watched") is True, r.get("sceneState"))
+ar = r.get("afterRewatch") or {}
+check("  back on the step, the card is up again offering the code",
+      ar.get("button") == "👀 Show me the code" and r.get("backOnStep") is True, (ar, r.get("backOnStep")))
+check("  and the code comes", "print(\"Hello\")" in (r.get("rewatchCode") or {}).get("code", ""), r.get("rewatchCode"))
 check("a quiz: no panel at all", r.get("quiz") is True, r.get("quiz"))
 
 print()

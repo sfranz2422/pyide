@@ -77,6 +77,9 @@ window.IDEHints = (function () {
     if (backdrop) backdrop.hidden = true;
   }
 
+  function rewatchKey(label) { return "pyide-rewatched:" + location.pathname + ":" + label; }
+  function rewatched(label) { try { return localStorage.getItem(rewatchKey(label)) === "1"; } catch (e) { return false; } }
+  function markRewatched(label) { try { localStorage.setItem(rewatchKey(label), "1"); } catch (e) { /* this visit: the card is shown again now */ } }
   function steps(label) { return (info.tests[label] || { steps: [] }).steps; }
   function takenOf(label) { return info.taken[label] || []; }
   function costOf(label, level) {
@@ -216,6 +219,34 @@ window.IDEHints = (function () {
       }
       row.appendChild(back);
       panel.appendChild(row);
+      return;
+    }
+    /* The code only after the scene that taught it, watched again (Dec
+       2026, the teacher: "don't present them the final hint (show code)
+       until they rewatch the scene"): 📺 Rewatch the scene takes them to
+       the lecture slide before this step (notes.js rewatch), and coming
+       back from it to the end opens this card again with the code on offer.
+       Once per test, kept in this browser. Where there's no scene to go to,
+       or the slides aren't theirs to move (live), the code is offered as
+       before. A student could get round it in the browser; it's a nudge
+       back to the teaching, not a lock on the answer. */
+    var N = window.PyIDENotes;
+    if (next === 3 && !rewatched(label) && N && N.canRewatch && N.canRewatch()) {
+      panel.appendChild(el("div", "hint-rewatch-say", "Before the code: watch the scene that teaches this step again."));
+      var w = el("button", "btn hint-go hint-rewatch", "📺 Rewatch the scene");
+      w.type = "button";
+      w.addEventListener("click", function () {
+        var was = current;
+        hide();
+        N.rewatch(function () {
+          markRewatched(label);
+          if (current === was) show(was);
+        });
+      });
+      row.appendChild(w);
+      row.appendChild(back);
+      panel.appendChild(row);
+      try { w.focus({ preventScroll: true }); } catch (e) { /* old browser */ }
       return;
     }
     var cost = costOf(label, next), paid = cost > 0 && info.signed_in;

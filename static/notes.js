@@ -546,6 +546,10 @@ window.PyIDENotes = (function () {
      show() once a second; rendering that often would replace a link, or a
      question's half-typed answer, under the student's hand. */
   var PINNED_WHY = "Your teacher is moving the slides";
+  /* The student's own slide view (their editor, a lesson's link), for
+     hints.js's 📺 Rewatch the scene. Never live or the teacher's: there the
+     slides aren't the student's to move. */
+  var rewatchView = null;
 
   function slideView(body, opts) {
     var bar = document.createElement("div");
@@ -1075,7 +1079,46 @@ window.PyIDENotes = (function () {
     prev.addEventListener("click", function () { step(-1); });
     next.addEventListener("click", function () { step(1); });
 
-    return {
+    /* REWATCH THE SCENE (Dec 2026, the teacher: a student "can't see the
+       final hint (show code) until they rewatch the scene"). hints.js asks
+       before offering the code: the lecture slide that taught this step is
+       the nearest one at or before it with a scene. rewatch(done) goes
+       there and puts a bar over the slide — "↩ Back to my step", greyed
+       out until a scene on it has been played to its end (scene-done) —
+       which brings them back and calls done. Moving away by the arrows
+       instead just leaves it unwatched. */
+    function lectureBefore() {
+      if (!ownReading || pinned >= 0 || !cut.length) return -1;
+      for (var i = at; i >= 0; i--) if (isLecture(cut[i]) && /^ {0,3}(`{3,}|~{3,})[ \t]*scene[ \t]*$/im.test(cut[i])) return i;
+      return -1;
+    }
+    function rewatch(done) {
+      var to = lectureBefore(), from = at;
+      if (to < 0) return false;
+      Promise.resolve(go(to)).then(function () {
+        if (at !== to) return;
+        var strip = el("div", "rewatch-bar");
+        strip.appendChild(el("span", "rewatch-say", "📺 Watch the scene again to the end, then go back to your step."));
+        var back = el("button", "btn rewatch-back", "↩ Back to my step");
+        back.type = "button";
+        back.disabled = true;
+        strip.appendChild(back);
+        body.insertBefore(strip, body.firstChild);
+        body.addEventListener("scene-done", function ready() {
+          body.removeEventListener("scene-done", ready);
+          back.disabled = false;
+          back.classList.add("is-ready");
+          strip.querySelector(".rewatch-say").textContent = "✓ Watched. Your step is waiting.";
+        });
+        back.addEventListener("click", function () {
+          Promise.resolve(go(from)).then(function () { if (moved) moved(at); if (done) done(); });
+        });
+      });
+      return true;
+    }
+    var api = {
+      rewatch: rewatch,
+      canRewatch: function () { return lectureBefore() >= 0; },
       show: function (text, i) {
         md = text || "";
         noteTryOrder(md);
@@ -1156,6 +1199,8 @@ window.PyIDENotes = (function () {
       onMove: function (fn) { moved = fn; },
       bar: bar
     };
+    if (ownReading) rewatchView = api;
+    return api;
   }
 
   /* One section, played into view: word by word ("words") or letter by
@@ -2118,7 +2163,15 @@ window.PyIDENotes = (function () {
          on (Dec 2026, the teacher: "a mandatory click before saying the next
          line"): ▶ Play becomes Next ▶, and a click on the stage does the same. */
       var waiting = false;
+      var over = false;   // played to its end (or skipped there); see paint's `paused`
       var at = 0, playing = false, timer = null, still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // Played to its end, every time (seen() is the first time only): a 📺 Rewatch listens for it (slideView rewatch).
+      function ended() {
+        var ev;
+        try { ev = new CustomEvent("scene-done", { bubbles: true }); }
+        catch (e) { ev = document.createEvent("Event"); ev.initEvent("scene-done", true, false); }
+        wrap.dispatchEvent(ev);
+      }
       function seen() {
         if (wrap.hasAttribute("data-seen")) return;
         wrap.setAttribute("data-seen", "");
@@ -2128,11 +2181,15 @@ window.PyIDENotes = (function () {
         wrap.dispatchEvent(ev);
       }
       function paint() {
-        playBtn.textContent = waiting ? "Next ▶" : playing ? "⏸ Pause" : at >= sc.beats.length ? "▶ Play" : at ? "▶ Keep going" : "▶ Play";
+        /* `paused`: ⏸ while the LAST beat was still typing or in its pause
+           after (at is already past it, `over` not yet set). It was "at the end" to paint, so Play hid and the scene
+           could never finish — never seen, so `locked:` held the slide. */
+        var paused = !playing && !over && at >= sc.beats.length;
+        playBtn.textContent = waiting ? "Next ▶" : playing ? "⏸ Pause" : paused ? "▶ Keep going" : at >= sc.beats.length ? "▶ Play" : at ? "▶ Keep going" : "▶ Play";
         playBtn.classList.toggle("is-ready", waiting);
         wrap.classList.toggle("is-waiting", waiting);
         // While a guess is up the answer is the only way on: no Play to press past it.
-        playBtn.hidden = asking || (at >= sc.beats.length && !playing && !waiting);
+        playBtn.hidden = asking || (at >= sc.beats.length && !playing && !waiting && !paused);
         wrap.classList.toggle("is-asking", asking);
         replayBtn.hidden = !at;
         skipBtn.hidden = at >= sc.beats.length || !canSkip();
@@ -2150,6 +2207,7 @@ window.PyIDENotes = (function () {
         Object.keys(actors).forEach(function (k) { actors[k].bubble.hidden = true; actors[k].el.classList.remove("is-talking"); });
         everyone("talk");
         asking = false; guessEl.hidden = true; guessEl.textContent = "";
+        over = false;
       }
       // The robot points while the board is written on (the teacher's art: "robo pointing up at the board").
       function teacherPoints() { Object.keys(actors).forEach(function (k) { if (actors[k].cast === "robo") pose(actors[k], "point"); }); }
@@ -2333,7 +2391,8 @@ window.PyIDENotes = (function () {
           playing = false;
           Object.keys(actors).forEach(function (k) { actors[k].el.classList.remove("is-talking"); });
           everyone("happy");   // the end of a scene: everyone pleased with it
-          paint(); seen(); return;
+          over = true;
+          paint(); seen(); ended(); return;
         }
         var b = sc.beats[at++];
         paint();
@@ -2348,15 +2407,15 @@ window.PyIDENotes = (function () {
         });
         if (lastTalk) say(lastTalk, true);
         everyone("happy");
-        at = sc.beats.length;
-        paint(); seen();
+        at = sc.beats.length; over = true;
+        paint(); seen(); ended();
       }
       function next() { waiting = false; playing = true; paint(); step(); }
       stage.addEventListener("click", function () { if (waiting) next(); });
       playBtn.addEventListener("click", function () {
         if (waiting) { next(); return; }
         if (playing) { playing = false; clearTimeout(timer); paint(); return; }   // pendingType: the line, if one was typing
-        if (at >= sc.beats.length) { at = 0; reset(); pendingType = null; }
+        if (over) { at = 0; reset(); pendingType = null; }
         playing = true;
         paint();
         if (pendingType) { var go = pendingType; pendingType = null; go(); }
@@ -3255,6 +3314,9 @@ window.PyIDENotes = (function () {
     shownLevels: shownLevels,
     levelMarks: levelMarks,
     _levels: function () { return { level: myLevel, preview: preview }; },
-    slideView: slideView
+    slideView: slideView,
+    // hints.js: 📺 Rewatch the scene before the code (slideView rewatch).
+    canRewatch: function () { return !!rewatchView && rewatchView.canRewatch(); },
+    rewatch: function (done) { return !!rewatchView && rewatchView.rewatch(done); }
   };
 })();

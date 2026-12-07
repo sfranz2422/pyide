@@ -3142,6 +3142,123 @@ def puzzle_progress_json(slug):
         db.close()
 
 
+# ---------------------------------------------------------------------------
+# The exit ticket (Dec 2026, the teacher picked it from a list: "who got the
+# day's main idea", not only who finished). It is ordinary ```quiz questions
+# on a slide headed "Exit ticket" (quiz.exit_ticket), after the exercise and
+# before the challenge, so a student who never tries the challenge still
+# meets it. They are marked and counted as any question is; this page only
+# picks them out, a row per student and the class's wrong answers per
+# question, so the teacher can see what to go over again.
+# ---------------------------------------------------------------------------
+
+def _exit_questions(item):
+    seen, out = set(), []
+    files = item.file_map()
+    for name in sorted(n for n in files if quiz.is_notes(n)):
+        for q in quiz.exit_ticket(files[name] or ""):
+            if q["qid"] not in seen:
+                seen.add(q["qid"])
+                out.append(q)
+    return out
+
+
+def _said(kind, response):
+    """A response as the teacher reads it: a list's parts joined, long text cut."""
+    if kind in ("blank", "match", "order", "sort"):
+        return " · ".join(quiz.items(response))
+    text = " ".join(str(response or "").split())
+    return text if len(text) <= 80 else text[:77] + "…"
+
+
+def _exit_table(db, item):
+    """The exit ticket's questions — each with how many got it right and the
+    wrong answers given most — and a row per student (the roster, never
+    signed in too, then anyone else who answered): ✓, ✗ with what they
+    said, part right, or not answered."""
+    questions = _exit_questions(item)
+    qids = [q["qid"] for q in questions]
+    keys = {k.qid: k for k in db.query(accounts.QuizQuestion).filter(
+        accounts.QuizQuestion.assignment_id == item.id, accounts.QuizQuestion.qid.in_(qids or [""]))}
+    by_student, tally = {}, {qid: {"right": 0, "answered": 0, "wrong": {}} for qid in qids}
+    for a in db.query(accounts.QuizAnswer).filter(
+            accounts.QuizAnswer.assignment_id == item.id, accounts.QuizAnswer.qid.in_(qids or [""])):
+        key = keys.get(a.qid)
+        if key is None:
+            continue
+        said = _said(key.kind, a.response)
+        if key.kind == "long":
+            cell = {"mark": "long", "said": said}
+        else:
+            got = _mark(key, a.response)
+            cell = {"mark": "right" if got >= 1 else "part" if got > 0 else "wrong", "said": said,
+                    "part": round(got, 2)}
+        by_student.setdefault(a.student_id, {})[a.qid] = cell
+        t = tally[a.qid]
+        t["answered"] += 1
+        if cell["mark"] == "right":
+            t["right"] += 1
+        elif cell["mark"] in ("wrong", "part"):
+            t["wrong"][said] = t["wrong"].get(said, 0) + 1
+    out_q = []
+    for i, q in enumerate(questions):
+        t = tally[q["qid"]]
+        wrong = sorted(t["wrong"].items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+        # Fences' marks out and a blank's key shown as a blank, as the student read it.
+        prompt = re.sub(r"\[\[.*?\]\]", "___", re.sub(r"(?m)^[ \t]*(`{3,}|~{3,})\w*[ \t]*$", "", q["prompt"]))
+        prompt = " ".join(prompt.split())
+        out_q.append({"qid": q["qid"], "label": "Q%d" % (i + 1), "kind": q["kind"],
+                      "prompt": prompt if len(prompt) <= 140 else prompt[:137] + "…",
+                      "right": t["right"], "answered": t["answered"],
+                      "wrong": [{"said": w, "n": n} for w, n in wrong]})
+    people, listed = [], set()
+    _, course = _class_of(db, item)
+    if course is not None:
+        for e, u in _class_students(db, course):
+            name = e.name or (u.name if u is not None else "") or e.email
+            people.append({"name": name, "signedIn": u is not None,
+                           "cells": by_student.get(u.id, {}) if u is not None else {}})
+            if u is not None:
+                listed.add(u.id)
+    others = [sid for sid in by_student if sid not in listed]
+    if others:
+        for u in db.query(accounts.User).filter(accounts.User.id.in_(others)):
+            people.append({"name": u.name or u.email, "signedIn": True, "cells": by_student[u.id]})
+    people.sort(key=lambda p: p["name"].lower())
+    return {"questions": out_q, "students": people}
+
+
+@app.get("/teacher/<slug>/exit")
+def exit_ticket_page(slug):
+    db = SessionLocal()
+    try:
+        user, bounce = _require_teacher(db)
+        if bounce:
+            return bounce
+        item = db.query(accounts.Assignment).filter(
+            accounts.Assignment.slug == slug, accounts.Assignment.app.in_(EDITOR_IDES)).first()
+        if item is None or item.teacher_id != user.id:
+            abort(404)
+        _, course = _class_of(db, item)
+        ctx = user_context(db)
+        ctx.update(assignment=item, in_class=course, table=_exit_table(db, item))
+        return render_template("exit_ticket.html", **ctx)
+    finally:
+        db.close()
+
+
+@app.get("/api/teacher/<slug>/exit")
+def exit_ticket_json(slug):
+    db = SessionLocal()
+    try:
+        user, item, bad = _own_assignment(db, slug)
+        if bad:
+            return bad
+        return jsonify(_exit_table(db, item))
+    finally:
+        db.close()
+
+
 @app.post("/api/tests/self")
 def tests_self():
     """A student's own Check my work, kept for the teacher to see. It counts
@@ -4907,6 +5024,7 @@ def teacher_assignment(slug):
         lab_points = sum(t["points"] for t in lab["tasks"]) if lab else 0
         ctx.update(lab=lab, lab_points=lab_points, discussion=_is_discussion(item))
         ctx.update(puzzle_count=len(_puzzles_in(item)))   # 🧩 Puzzle progress, when the notes have any
+        ctx.update(exit_count=len(_exit_questions(item)))   # 🎟 Exit ticket, when the notes have one
         ctx.update(quiz_count=len(possible),
                    quiz_points=_score_text(sum(q["points"] for q in possible)))
         ctx.update(waiting=_ungraded(db, [item.id]).get(item.id, 0))

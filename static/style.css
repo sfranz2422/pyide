@@ -2226,6 +2226,15 @@ body.notes-wide .notes-body .puzzle-code, body.notes-wide .notes-body .puzzle-sc
 .hint-go, .hint-back { font-size: 19px; padding: 10px 18px; }
 .hint-go.is-paid { border-color: var(--amber); }
 .hint-go.is-armed { background: var(--amber); color: var(--bg); border-color: var(--amber); }
+/* 📺 Rewatch the scene, in place of the code until the scene's been watched again (hints.js). */
+.hint-rewatch-say { font-size: 19px; margin-top: 14px; }
+/* The bar over the lecture slide while rewatching (notes.js rewatch): ↩ Back waits for the scene's end. */
+.rewatch-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 12px;
+  padding: 10px 14px; border: 2px solid var(--accent); border-radius: 10px; font-size: 18px; }
+.rewatch-say { flex: 1; }
+.rewatch-back { font-size: 18px; }
+.rewatch-back.is-ready { animation: ready-pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .rewatch-back.is-ready { animation: none; outline: 3px solid var(--accent); } }
 .hint-close { position: absolute; top: 12px; right: 14px; font-size: 24px; line-height: 1; padding: 4px 8px;
               border: none; background: transparent; color: var(--muted); cursor: pointer; }
 .hint-close:hover { color: var(--text); }
