@@ -247,12 +247,25 @@ try {
       film.guessDocked = await ev2(`(() => { const w = ${W}, st = w.querySelector('.scene-stage'), q = st.querySelector(':scope > .scene-guess'); if (!q) return 'not on the stage';
         const f = st.getBoundingClientRect(), top = q.getBoundingClientRect().top;
         return [...w.querySelectorAll('.scene-code-line')].every(l => { const r = document.createRange(); r.selectNodeContents(l); const x = r.getBoundingClientRect(); return x.top >= f.top - 1 && x.bottom <= top + 1 && x.right <= f.right + 1; }); })()`);
+      // What a mouse would hit at the right choice's middle: the choice itself.
+      // A .click() from script goes through anything on top, and a hidden
+      // card lay over every choice while this test passed (Dec 2026).
+      film.choiceOnTop = await ev2(`(() => { const b = [...${W}.querySelectorAll('.scene-guess-choice')].find(b => b.textContent.startsWith('yes')); b.scrollIntoView({block: 'center'});
+        const r = b.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && (t === b || b.contains(t)); })()`);
       await ev2(`[...${W}.querySelectorAll('.scene-guess-choice')].find(b => b.textContent.startsWith('yes')).click(); true`);
     }
     if (st.waiting) await ev2(`${W}.querySelector('.scene-play').click(); true`);
     if (st.seen) { await sleep(1000); film.offAtEnd = st.samOff; film.zoomEnd = await ev2(`${SCALE}`) !== 1; film.rollingEnd = await ev2(`${W}.classList.contains('is-rolling')`); break; }
   }
   out.film = film;
+  // The SQL slide: skipped to its end, the board's file name and colors.
+  const Q = "[...document.querySelectorAll('.scene')].find(s => [...s.querySelectorAll('.scene-name')].some(n => n.textContent === 'Lily') && s.offsetParent)";
+  for (let k = 0; k < 10 && !(await ev2(`!!${Q}`)); k++) {
+    await ev2("[...document.querySelectorAll('.slide-nav .slide-btn')].find(b=>b.textContent.trim()==='▶').click(); true"); await sleep(700);
+  }
+  await ev2(`${Q}.querySelector('.scene-skip').click(); true`); await sleep(300);
+  out.sql = await ev2(`(() => { const w = ${Q}, spans = l => [...l.querySelectorAll('span[class^=hi-]')].map(s => s.className + ':' + s.textContent), lines = w.querySelectorAll('.scene-code-line');
+    return { tabs: [...w.querySelectorAll('.scene-pane-tab')].map(x => x.textContent), first: spans(lines[0]), second: spans(lines[1]) }; })()`);
 } catch (e) {
   out.error = String(e && e.stack || e);
 } finally {

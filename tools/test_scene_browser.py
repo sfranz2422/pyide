@@ -130,6 +130,17 @@ guess: Is the code still on the board, right where it was before the question ca
 zoom: nobody
 room: moon
 ```
+
+---
+
+## SQL
+
+```scene
+Lily: Which pets are cats?
+code: SELECT name FROM pets
+code: WHERE kind = 'cat'; -- only cats
+output: Tom
+```
 """
 
 chrome = find_chrome()
@@ -263,6 +274,12 @@ check("  Robo points while code is typed onto the board", m.get("posesCode") and
 check("  at the end, everyone happy", r.get("posesEnd") == ["Robo:happy:robo-happy.webp", "Ava:happy:ava-happy.webp"], r.get("posesEnd"))
 check("a student never gets ⏭ Skip, before or while it plays (the teacher: \"kids can skip the movie now, we don't want to allow that\")",
       d.get("skip") is False and m.get("skipShown") is False, (d.get("skip"), m.get("skipShown")))
+check("a guess's choices can be clicked: nothing lies over them (a gone card did, and no click got through)",
+      (r.get("film") or {}).get("choiceOnTop") is True, (r.get("film") or {}).get("choiceOnTop"))
+sq = r.get("sql") or {}
+check("a SQL scene's board is query.sql, colored as SQL (it said script.js and colored it as JavaScript)",
+      sq.get("tabs") == ["query.sql", "Output"] and sq.get("first") == ["hi-keyword:SELECT", "hi-keyword:FROM"]
+      and sq.get("second") == ["hi-keyword:WHERE", "hi-operator:=", "hi-string:'cat'", "hi-comment:-- only cats"], sq)
 check("the teacher's preview on the assignment's page has ⏭ Skip", r.get("teacherSkip") is True, r.get("teacherSkip"))
 check("  ⏭ Skip to the end shows it all at once, with no guess left up", k.get("code") == 3 and k.get("out") == 1 and k.get("seen") is True
       and k.get("guess") is True, k)

@@ -2080,21 +2080,27 @@ window.PyIDENotes = (function () {
      whole scene) and HTML (a line starting with <). */
   var HI_PY_KW = /^(False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)$/;
   var HI_PY_BI = /^(print|input|len|int|float|str|range|list|dict|set|tuple|type|sum|min|max|abs|round|sorted|open|isinstance|enumerate|zip|bool|self)$/;
+  var HI_SQL_KW = /^(SELECT|FROM|WHERE|AND|OR|NOT|IN|IS|NULL|AS|ON|JOIN|INNER|LEFT|ORDER|BY|ASC|DESC|LIMIT|GROUP|HAVING|DISTINCT|INSERT|INTO|VALUES|CREATE|TABLE|PRIMARY|KEY|FOREIGN|REFERENCES|INTEGER|TEXT|REAL|UPDATE|SET|DELETE|DROP|ALTER|LIKE|BETWEEN|UNIQUE|DEFAULT|CHECK)$/i;
+  var HI_SQL_BI = /^(COUNT|SUM|AVG|MIN|MAX|ROUND|LENGTH|UPPER|LOWER)$/i;
   var HI_JS_KW = /^(let|const|var|function|return|if|else|for|while|do|of|in|new|class|this|true|false|null|undefined|break|continue|switch|case|default|typeof|async|await|try|catch|throw)$/;
   var HI_JS_BI = /^(console|document|window|alert|prompt|Math|JSON|parseInt|parseFloat|Number|String|Array)$/;
   function hiEsc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
   function hiSpan(cls, t) { return t ? '<span class="hi-' + cls + '">' + hiEsc(t) + "</span>" : ""; }
   function sceneLang(beats) {
     var code = beats.filter(function (b) { return b.kind === "code"; }).map(function (b) { return b.text; }).join("\n");
+    // SQL first: its statements end with ; too, and the board said
+    // script.js over a SELECT and colored it as JavaScript (Dec 2026).
+    if (/^\s*(SELECT|INSERT|CREATE|UPDATE|DELETE|DROP|ALTER|FROM|WHERE|ORDER BY|INNER JOIN)\b/im.test(code)) return "sql";
     return /\b(let|const|var|function|console\.|document\.|alert\()|=>|;\s*$/m.test(code) ? "js" : "py";
   }
   function hiLine(text, lang) {
     if (/^\s*</.test(text)) return hiHtml(text);
-    var out = "", i = 0, n = text.length, js = lang === "js", prev = "", m;
+    var out = "", i = 0, n = text.length, js = lang === "js", sql = lang === "sql", prev = "", m;
+    if (sql) js = true;   // strings and numbers as JavaScript reads them; words and comments its own
     while (i < n) {
       var c = text[i], rest = text.slice(i);
-      if ((!js && c === "#") || (js && rest.slice(0, 2) === "//")) { out += hiSpan("comment", rest); break; }
-      if (js && c === "`") {
+      if (sql ? rest.slice(0, 2) === "--" : (!js && c === "#") || (js && rest.slice(0, 2) === "//")) { out += hiSpan("comment", rest); break; }
+      if (js && !sql && c === "`") {
         // A template literal: its words a string, each ${…} code again.
         var j = i + 1, part = "`";
         while (j < n && text[j] !== "`") {
@@ -2120,7 +2126,8 @@ window.PyIDENotes = (function () {
       if ((m = /^\d+(\.\d+)?/.exec(rest)) && !/[\w$]/.test(text[i - 1] || "")) { out += hiSpan("number", m[0]); i += m[0].length; prev = "x"; continue; }
       if ((m = /^[A-Za-z_$][\w$]*/.exec(rest))) {
         var w = m[0], after = text.slice(i + w.length);
-        var cls = (js ? HI_JS_KW : HI_PY_KW).test(w) ? "keyword"
+        var cls = sql ? (HI_SQL_KW.test(w) ? "keyword" : HI_SQL_BI.test(w) ? "builtin" : "")
+                : (js ? HI_JS_KW : HI_PY_KW).test(w) ? "keyword"
                 : prev === "def" || prev === "class" || prev === "function" ? "def"
                 : (js ? HI_JS_BI : HI_PY_BI).test(w) ? "builtin"
                 : /^\s*\(/.test(after) ? "call"
@@ -2164,7 +2171,7 @@ window.PyIDENotes = (function () {
       if (split) {
         board.classList.add("is-split");
         var codePane = el("div", "scene-pane scene-pane-code"), side = el("div", "scene-side"), term = el("div", "scene-pane scene-term");
-        codePane.appendChild(el("div", "scene-pane-tab", lang === "js" ? "script.js" : "main.py"));
+        codePane.appendChild(el("div", "scene-pane-tab", lang === "js" ? "script.js" : lang === "sql" ? "query.sql" : "main.py"));
         codePane.appendChild(codeEl);
         term.appendChild(el("div", "scene-pane-tab", "Output"));
         term.appendChild(outEl);
