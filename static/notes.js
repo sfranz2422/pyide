@@ -1968,6 +1968,17 @@ window.PyIDENotes = (function () {
       // board: — words, not code, written on the board the same way (a class that doesn't program).
       if ((m = /^\s*board:\s?(.*)$/i.exec(t))) { beats.push({ kind: "board", text: m[1] }); return; }
       if ((m = /^\s*output:\s?(.*)$/i.exec(t))) { beats.push({ kind: "output", text: m[1] }); return; }
+      // What the student TYPES at an input() prompt (Dec 2026, the teacher: typed answers and
+      // printed output looked the same, and what went into a file wasn't shown at all).
+      // input: goes on the end of the last output line, the prompt, in green with ⏎.
+      if ((m = /^\s*input:\s?(.*)$/i.exec(t))) { beats.push({ kind: "input", text: m[1] }); return; }
+      // A file, drawn as a sheet of paper beside the output: `file team.txt: Ava` writes a line
+      // on it (the sheet appears the first time), `wipe team.txt` is "w" starting it over, and
+      // `read team.txt` (or `read team.txt: Ava`, one line) lights up what a read takes.
+      // Parsed before a character's line, or `file team.txt: Ava` is someone named "file team.txt".
+      if ((m = /^\s*file\s+([\w.\/-]+):\s?(.*)$/i.exec(t))) { beats.push({ kind: "file", name: m[1], text: m[2] }); return; }
+      if ((m = /^\s*wipe\s+([\w.\/-]+)\s*$/i.exec(t))) { beats.push({ kind: "wipe", name: m[1] }); return; }
+      if ((m = /^\s*read\s+([\w.\/-]+?)(?::\s?(.*))?\s*$/i.exec(t))) { beats.push({ kind: "read", name: m[1], text: m[2] == null ? null : m[2] }); return; }
       // `Ava (confused): …` asks for a pose by name (SCENE_POSES); thinks: is the thought cloud.
       if ((m = /^\s*([A-Za-z][\w.'-]*(?: (?!thinks\b)[A-Za-z][\w.'-]*)?)(\s+thinks)?(?:\s*\((talk|point|think|confused|happy)\))?:\s*(.+)$/i.exec(t))) {
         var who = m[1].trim();
@@ -2114,8 +2125,38 @@ window.PyIDENotes = (function () {
       wrap.setAttribute("data-scene", "");
       var stage = el("div", "scene-stage"), board = el("div", "scene-board");
       var codeEl = el("pre", "scene-code"), outEl = el("pre", "scene-out");
-      board.appendChild(codeEl);
-      board.appendChild(outEl);
+      // With code AND something it prints, types or writes, the board is laid out like the
+      // editor: the code on the left, the output as a terminal on the right and each file as
+      // a sheet of paper under it. A scene of code alone, or board: words, keeps the one board.
+      var has = function (k) { return sc.beats.some(function (b) { return k.indexOf(b.kind) >= 0; }); };
+      var split = has(["code"]) && has(["output", "input", "file", "wipe", "read"]);
+      var filesEl = null, sheets = {};
+      if (split) {
+        board.classList.add("is-split");
+        var codePane = el("div", "scene-pane scene-pane-code"), side = el("div", "scene-side"), term = el("div", "scene-pane scene-term");
+        codePane.appendChild(el("div", "scene-pane-tab", lang === "js" ? "script.js" : "main.py"));
+        codePane.appendChild(codeEl);
+        term.appendChild(el("div", "scene-pane-tab", "Output"));
+        term.appendChild(outEl);
+        side.appendChild(term);
+        if (has(["file", "wipe", "read"])) { filesEl = el("div", "scene-files"); side.appendChild(filesEl); }
+        board.appendChild(codePane);
+        board.appendChild(side);
+      } else {
+        board.appendChild(codeEl);
+        board.appendChild(outEl);
+      }
+      function sheet(name) {
+        if (sheets[name]) return sheets[name];
+        var box = el("div", "scene-sheet"), page = el("pre", "scene-sheet-page");
+        box.appendChild(el("div", "scene-sheet-name", "📄 " + name));
+        box.appendChild(page);
+        (filesEl || board).appendChild(box);
+        return (sheets[name] = { el: box, page: page });
+      }
+      function unread() {
+        Array.prototype.forEach.call(board.querySelectorAll(".scene-file-line.is-read"), function (l) { l.classList.remove("is-read"); });
+      }
       stage.appendChild(board);
       // The characters stand on a floor of their own under the board, so a
       // bubble never covers the board's code (it did in a narrow notes pane).
@@ -2256,7 +2297,7 @@ window.PyIDENotes = (function () {
         return found;
       }
       function tie(bubble, instant) {
-        var lines = board.querySelectorAll(".scene-code-line, .scene-out-line");
+        var lines = board.querySelectorAll(".scene-code-line, .scene-out-line, .scene-file-line");
         var words = Array.prototype.filter.call(bubble.querySelectorAll("code"), function (c) { return c.textContent.trim(); });
         // Longest first, so `${miles}` is lit whole before `miles` could take part of it.
         words.sort(function (x, y) { return y.textContent.trim().length - x.textContent.trim().length; }).forEach(function (c) {
@@ -2354,10 +2395,43 @@ window.PyIDENotes = (function () {
       // One beat: shown, then `done` after the time it takes to read or type it.
       function beat(b, instant, done) {
         if (b.kind === "guess") { ask(b); return; }
-        if (b.kind === "clear") { codeEl.textContent = ""; outEl.textContent = ""; return done(instant ? 0 : 400); }
+        if (b.kind === "clear") {
+          codeEl.textContent = ""; outEl.textContent = "";
+          Object.keys(sheets).forEach(function (k) { sheets[k].el.remove(); delete sheets[k]; });
+          return done(instant ? 0 : 400);
+        }
         if (b.kind === "output") {
-          var o = el("span", "scene-out-line" + (instant ? "" : " is-new"), b.text);
+          var o = el("span", "scene-out-line" + (instant ? "" : " is-new") + (/^(Traceback|\w*Error\b)/.test(b.text) ? " is-error" : ""), b.text);
           outEl.appendChild(o);
+          return done(instant ? 0 : 1100);
+        }
+        if (b.kind === "input") {
+          // On the prompt's line when it's waiting for one (the last line, nothing typed on it yet).
+          var at0 = outEl.lastElementChild;
+          if (!at0 || at0.querySelector(".scene-typed")) { at0 = el("span", "scene-out-line"); outEl.appendChild(at0); }
+          var typed = el("span", "scene-typed" + (instant ? "" : " is-new"), b.text);
+          if (at0.textContent) at0.appendChild(document.createTextNode(" "));   // an output: line loses its trailing space
+          at0.appendChild(typed);
+          return done(instant ? 0 : 1100);
+        }
+        if (b.kind === "file") {
+          unread();
+          var sh = sheet(b.name), fl = el("span", "scene-file-line" + (instant ? "" : " is-new"), b.text);
+          sh.page.appendChild(fl);
+          return done(instant ? 0 : 1100);
+        }
+        if (b.kind === "wipe") {
+          var sw = sheet(b.name);
+          sw.page.textContent = "";
+          if (!instant) { sw.el.classList.remove("is-wiped"); void sw.el.offsetWidth; sw.el.classList.add("is-wiped"); }
+          return done(instant ? 0 : 900);
+        }
+        if (b.kind === "read") {
+          unread();
+          var sr = sheet(b.name);
+          Array.prototype.forEach.call(sr.page.children, function (l) {
+            if (b.text == null || l.textContent === b.text) l.classList.add("is-read");
+          });
           return done(instant ? 0 : 1100);
         }
         if (b.kind === "code" || b.kind === "board") {

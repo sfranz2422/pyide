@@ -81,6 +81,27 @@ oops this line
 ## After
 
 Done.
+
+---
+
+## Files
+
+```scene
+Robo: Watch what goes where.
+code: name = input("Name? ")
+output: Name?
+input: Rex
+code: with open("team.txt", "w") as fo:
+code:     fo.write(f"{name}\\n")
+wipe team.txt
+file team.txt: Rex
+file team.txt: Mo
+code: with open("team.txt", "r") as fo:
+code:     print(fo.readline())
+read team.txt: Rex
+output: Rex
+output: TypeError: oops
+```
 """
 
 chrome = find_chrome()
@@ -212,6 +233,28 @@ check("a student never gets ⏭ Skip, before or while it plays (the teacher: \"k
 check("the teacher's preview on the assignment's page has ⏭ Skip", r.get("teacherSkip") is True, r.get("teacherSkip"))
 check("  ⏭ Skip to the end shows it all at once, with no guess left up", k.get("code") == 3 and k.get("out") == 1 and k.get("seen") is True
       and k.get("guess") is True, k)
+
+f = r.get("files") or {}
+parsed = subprocess.run(["node", "-e", "global.window={};global.document={};require(process.argv[1]);"
+                         "console.log(JSON.stringify(window.PyIDENotes.parseScene('input: Rex\\nfile team.txt: Rex\\nwipe team.txt\\nread team.txt\\nread team.txt: Rex').beats))",
+                         os.path.join(ROOT, "static", "notes.js")], capture_output=True, text=True).stdout.strip()
+check("input:, file NAME:, wipe NAME and read NAME[: line] are beats, never a character named \"file team.txt\"",
+      parsed == '[{"kind":"input","text":"Rex"},{"kind":"file","name":"team.txt","text":"Rex"},{"kind":"wipe","name":"team.txt"},'
+                '{"kind":"read","name":"team.txt","text":null},{"kind":"read","name":"team.txt","text":"Rex"}]', parsed)
+check("a scene with code and output is laid out like the editor (Dec 2026, the teacher: typed answers looked like output): code left, output right",
+      r.get("firstSplit") is True and f.get("split") is True and f.get("side") is True and f.get("tabs") == ["main.py", "Output"], (r.get("firstSplit"), f))
+check("  what the student typed sits on the prompt's line, in green, apart from the printed lines",
+      f.get("out") == ["Name? Rex", "Rex", "TypeError: oops"] and f.get("typed") == ["Rex"]
+      and f.get("typedColor") == "rgb(126, 231, 135)" and f.get("outColor") != f.get("typedColor"), f)
+check("  an error line is red", f.get("error") == ["TypeError: oops"], f.get("error"))
+check("  a file is a sheet of paper under the output, its lines written by file:, emptied by wipe, lit by read",
+      f.get("sheets") == ["📄 team.txt"] and f.get("lines") == ["Rex", "Mo"] and f.get("read") == ["Rex"]
+      and f.get("paper") == "rgb(255, 253, 247)", f)
+
+wd = r.get("wide") or {}
+check("code in the split never wraps (the teacher: \"kids are not going to like a line overflowing\"), and on full-screen slides the scene is up to 1150px wide",
+      f.get("codeOneLine") is True and wd.get("inBody") is True and wd.get("wide") == 1150 and wd.get("narrow", 9999) < 820
+      and wd.get("fits") is True and wd.get("oneLine") is True, (f.get("codeOneLine"), wd))
 
 server.shutdown()
 shutil.rmtree(TMP, ignore_errors=True)

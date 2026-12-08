@@ -175,6 +175,32 @@ try {
   await sleep(200);
   out.skip = await ev2(`({ code: document.querySelectorAll('.scene .scene-code-line').length, out: document.querySelectorAll('.scene .scene-out-line').length, seen: document.querySelector('.scene').hasAttribute('data-seen'),
     guess: document.querySelector('.scene .scene-guess').hidden && !document.querySelector('.scene').classList.contains('is-asking') })`);
+  out.firstSplit = await ev2("document.querySelector('.scene .scene-board').classList.contains('is-split')");
+  // The files scene: the editor split, a typed answer, a sheet of paper.
+  for (let k = 0; k < 20 && !(await ev2("!!document.querySelector('.scene .scene-files')")); k++) {
+    await ev2("[...document.querySelectorAll('.slide-nav .slide-btn')].find(b=>b.textContent.trim()==='▶').click(); true"); await sleep(700);
+  }
+  await ev2("document.querySelector('.scene .scene-skip').click(); true");
+  await sleep(300);
+  out.files = await ev2(`(() => { const w = document.querySelector('.scene'), q = s => [...w.querySelectorAll(s)];
+    return { split: w.querySelector('.scene-board').classList.contains('is-split'),
+      tabs: q('.scene-pane-tab').map(x => x.textContent), out: q('.scene-out-line').map(l => l.textContent),
+      typed: q('.scene-typed').map(x => x.textContent), typedColor: getComputedStyle(w.querySelector('.scene-typed')).color,
+      outColor: getComputedStyle(w.querySelector('.scene-out-line')).color, error: q('.scene-out-line.is-error').map(l => l.textContent),
+      sheets: q('.scene-sheet-name').map(x => x.textContent), lines: q('.scene-file-line').map(l => l.textContent),
+      read: q('.scene-file-line.is-read').map(l => l.textContent), paper: getComputedStyle(w.querySelector('.scene-sheet')).backgroundColor,
+      width: Math.round(w.querySelector('.scene-stage').getBoundingClientRect().width),
+      codeOneLine: (() => { const lh = parseFloat(getComputedStyle(w.querySelector('.scene-code')).lineHeight); return q('.scene-code-line').every(l => l.getBoundingClientRect().height < lh * 1.5); })(),
+      side: (() => { const a = w.querySelector('.scene-pane-code').getBoundingClientRect(), b = w.querySelector('.scene-side').getBoundingClientRect(); return b.left > a.right - 1; })() }; })()`);
+  await ev2("document.querySelector('.scene').scrollIntoView({block: 'center'}); true"); await sleep(300);
+  if (process.env.SCENE_SHOT) { const r = await send("Page.captureScreenshot", { format: "png" }, S2); fs.writeFileSync(path.join(process.env.SCENE_SHOT, "scene-files.png"), Buffer.from(r.data, "base64")); }
+  // A student's full-screen reading slides: the split scene comes out of the reading column, its code on one line.
+  out.wide = await ev2(`(async () => { const w = document.querySelector('.scene'); const narrow = Math.round(w.getBoundingClientRect().width);
+    document.body.classList.add('notes-wide'); await new Promise(r => setTimeout(r, 300));
+    const c = w.querySelector('.scene-code'), lh = parseFloat(getComputedStyle(c).lineHeight);
+    return { narrow, inBody: !!w.closest('.notes-body'), wide: Math.round(w.getBoundingClientRect().width), fits: c.scrollWidth <= c.clientWidth,
+      oneLine: [...w.querySelectorAll('.scene-code-line')].every(l => l.getBoundingClientRect().height < lh * 1.5), font: getComputedStyle(c).fontSize }; })()`);
+  if (process.env.SCENE_SHOT) { await ev2("document.querySelector('.scene').scrollIntoView({block: 'center'}); true"); await sleep(300); const r = await send("Page.captureScreenshot", { format: "png" }, S2); fs.writeFileSync(path.join(process.env.SCENE_SHOT, "scene-files-wide.png"), Buffer.from(r.data, "base64")); }
 } catch (e) {
   out.error = String(e && e.stack || e);
 } finally {

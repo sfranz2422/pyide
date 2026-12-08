@@ -5293,6 +5293,38 @@ body.lab-page .lab-wrap { flex: 1; height: auto; }
 .scene-out { margin-top: 6px; color: #ffe08a; }
 .scene-out:empty { display: none; }
 .scene-out-line.is-new { animation: scene-pop .35s ease-out; }
+/* The editor split (notes.js `split`; Dec 2026, the teacher: typed answers looked like output,
+   and nothing showed what went into a file): code left as in main.py; on the right a terminal,
+   printed lines light, what the student typed green with ⏎, errors red; each file a sheet of
+   plain paper (no lines) under it. Stacked when the scene is narrow (a container query: the
+   notes pane can be narrow in a wide window). */
+.scene-stage { container-type: inline-size; }
+.scene-board.is-split { max-width: 100%; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; align-items: start;
+  padding: 10px; background: #263238; border-color: #37474f; }
+@container (max-width: 520px) { .scene-board.is-split { grid-template-columns: minmax(0, 1fr); } }
+.scene-pane { border-radius: 8px; overflow: hidden; }
+.scene-pane-code { background: #1e272c; min-height: 100%; }
+.scene-pane-tab { font: 700 12px/1 var(--mono); letter-spacing: .03em; padding: 6px 10px; color: #b0bec5; background: rgba(255,255,255,.06); }
+.scene-board.is-split .scene-code { padding: 8px 10px; }
+.scene-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.scene-term { background: #0b0f14; }
+.scene-board.is-split .scene-out { display: block; margin: 0; padding: 8px 10px; min-height: 3em; color: #e6edf3; }
+.scene-out-line.is-error { color: #ff7b72; }
+.scene-typed { color: #7ee787; font-weight: 800; }
+.scene-typed::after { content: " ⏎"; color: #7ee787; opacity: .7; }
+.scene-typed.is-new { animation: scene-pop .35s ease-out; }
+.scene-files { display: flex; flex-direction: column; gap: 10px; }
+.scene-sheet { background: #fffdf7; color: #222; border-radius: 4px; box-shadow: 0 3px 8px rgba(0,0,0,.35); overflow: hidden; }
+.scene-sheet-name { font: 700 12px/1 var(--mono); padding: 6px 10px; color: #555; border-bottom: 1px solid #e6e0d0; background: #f4efe2; }
+.scene .scene-sheet-page { margin: 0; padding: 8px 12px; min-height: 2.9em; background: transparent; border: 0; color: #222;
+  white-space: pre-wrap; overflow-wrap: anywhere; font: 600 15px/1.45 var(--mono); }
+.scene-file-line { display: block; min-height: 1.45em; }
+.scene-file-line.is-new { animation: scene-write .6s ease-out; }
+.scene-file-line.is-read { background: #ffe58a; box-shadow: 0 0 0 2px #ffe58a; border-radius: 2px; }
+.scene-sheet.is-wiped { animation: scene-wipe .7s ease-out; }
+@keyframes scene-write { from { opacity: 0; transform: translateX(-6px); background: #fff3b0; } to { opacity: 1; transform: none; } }
+@keyframes scene-wipe { 0% { background: #fffdf7; } 30% { background: #ffd6d6; } 100% { background: #fffdf7; } }
+@media (prefers-reduced-motion: reduce) { .scene-typed.is-new, .scene-file-line.is-new, .scene-sheet.is-wiped { animation: none; } }
 .scene-actor { position: absolute; bottom: 8px; width: 120px; display: flex; flex-direction: column; align-items: center; }
 .scene-actor.is-left { left: 6%; } .scene-actor.is-right { right: 6%; }
 .scene-figure { width: 96px; height: 125px; }
@@ -5437,3 +5469,14 @@ body.lab-page .lab-wrap { flex: 1; height: auto; }
 .scene-play.is-ready { animation: scene-ready 1.1s ease-in-out infinite; }
 @keyframes scene-ready { 50% { box-shadow: 0 0 0 6px rgba(56, 132, 255, .35); } }
 @media (prefers-reduced-motion: reduce) { .scene-play.is-ready { animation: none; outline: 3px solid rgba(56, 132, 255, .6); } }
+/* Code in the split never wraps (the teacher: "kids are not going to like a line overflowing to
+   the next line"). The code pane is as wide as its longest line; the output and the paper take
+   what's left. The words shrink a little with the scene (cqi: the stage's width) and only a
+   scene too narrow even then scrolls sideways. On a student's full-screen reading slides
+   (body.notes-wide) a split scene comes out of the 76ch reading column, up to 1150px. */
+.scene-board.is-split { grid-template-columns: minmax(0, max-content) minmax(220px, 1fr); }
+@container (max-width: 520px) { .scene-board.is-split { grid-template-columns: minmax(0, 1fr); } }
+.scene-board.is-split .scene-code { white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+.scene-board.is-split .scene-code, .scene-board.is-split .scene-out, .scene .scene-board.is-split .scene-sheet-page { font-size: clamp(12px, 2.2cqi, 18px); }
+body.notes-wide .notes-body .scene:has(.scene-board.is-split), body.notes-wide #live-notes .scene:has(.scene-board.is-split) {
+  --scene-w: min(1150px, calc(100vw - 48px)); width: var(--scene-w); max-width: none; position: relative; left: 50%; margin-left: calc(var(--scene-w) / -2); }
