@@ -226,6 +226,8 @@ try {
     if (st.beat >= 3 && st.beat <= 4 && !st.samOff) film.onAfterEnter = true;
     if (st.shocked) film.shocked = true;
     if (st.beat === 6 || st.beat === 7) film.zoomBoard = Math.max(film.zoomBoard || 0, st.scale);
+    if (st.beat === 7) { await sleep(1100); film.zoomFits = await ev2(`(() => { const w = ${W}, f = w.querySelector('.scene-stage').getBoundingClientRect();
+      return [...w.querySelectorAll('.scene-code-line')].every(l => { const r = document.createRange(); r.selectNodeContents(l); const q = r.getBoundingClientRect(); return q.left >= f.left - 1 && q.right <= f.right + 1; }); })()`); }
     if (st.beat === 8 && st.scale === 1) film.wideAfter = true;
     if (st.beat === 10 || st.beat === 11) film.zoomSam = Math.max(film.zoomSam || 0, st.scale);
     if (st.room) film.room = st.room;

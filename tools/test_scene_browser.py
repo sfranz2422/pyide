@@ -112,7 +112,7 @@ card: Two hours earlier…
 Robo: This is our classroom.
 enter: Sam
 Sam (shocked): My game won't save!
-code: save()
+code: save_the_game_for_every_single_player_in_the_whole_class_now()
 zoom: board
 output: NameError: save
 wide
@@ -279,6 +279,8 @@ check("  enter: — Sam starts off the stage and walks on; exit: walks him off",
 check("  (shocked) jolts the figure", fm.get("shocked") is True, fm)
 check("  zoom: board pushes the camera in (scaled up), wide pulls it back, and the scene ends wide",
       (fm.get("zoomBoard") or 0) > 1.05 and fm.get("wideAfter") is True and fm.get("zoomEnd") is False, fm)
+check("  a close-up never cuts its code off: the longest line still fits inside the frame (an error was cut off mid-word)",
+      fm.get("zoomFits") is True and (fm.get("zoomBoard") or 0) > 1.05, fm)
 check("  zoom: Sam pushes in on him", (fm.get("zoomSam") or 0) > 1.05, fm)
 check("  room: arcade cuts to the arcade", "bg-arcade" in (fm.get("room") or ""), fm)
 check("  a zoom on nobody in the scene and a room with no picture are said under the stage",

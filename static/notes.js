@@ -2257,11 +2257,26 @@ window.PyIDENotes = (function () {
         if (target) {
           var c = cam.getBoundingClientRect(), r = target.getBoundingClientRect();
           var x = r.left - c.left, y = r.top - c.top, w = r.width, h = r.height;
-          if (target.classList.contains("scene-actor")) { y = Math.max(0, y - 95); h += 95; x -= 60; w += 120; }   // their bubble too
+          var actor = target.classList.contains("scene-actor");
+          if (actor) { y = Math.max(0, y - 95); h += 95; x -= 60; w += 120; }   // their bubble too
+          else {
+            /* The code or the output: framed on its TEXT, never cropped. The
+               board and its panes are wider than what's written on them, so
+               framing the box left no zoom at all, and letting a close-up
+               crop the sides cut an error message off mid-word. */
+            var left = Infinity, right = -Infinity;
+            Array.prototype.forEach.call(target.querySelectorAll(".scene-code-line, .scene-out-line, .scene-file-line, .scene-pane-tab"), function (l) {
+              if (!l.textContent) return;
+              var rg = document.createRange();
+              rg.selectNodeContents(l);
+              var q = rg.getBoundingClientRect();
+              if (q.width) { left = Math.min(left, q.left - c.left); right = Math.max(right, q.right - c.left); }
+            });
+            if (right > left) { x = left - 14; w = right - left + 28; }
+          }
           var W = c.width, H = c.height;
           if (W && H && w && h) {
-            // Fit its height; its width may be cropped, as a close-up's is (the board is the stage's whole width, so fitting that left no zoom at all).
-            var s = Math.max(1, Math.min(1.9, 0.92 * H / h, Math.max(1.5, 0.92 * W / w)));
+            var s = Math.max(1, Math.min(1.9, 0.92 * H / h, (actor ? 0.92 : 0.98) * W / w));
             var tx = Math.min(0, Math.max(W - s * W, W / 2 - s * (x + w / 2)));
             var ty = Math.min(0, Math.max(H - s * H, H / 2 - s * (y + h / 2)));
             to = "translate(" + tx.toFixed(1) + "px, " + ty.toFixed(1) + "px) scale(" + s.toFixed(3) + ")";
