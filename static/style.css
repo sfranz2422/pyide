@@ -5510,3 +5510,15 @@ body.notes-wide .notes-body .scene:has(.scene-board.is-split), body.notes-wide #
   .scene-cam, .scene-actor, .scene-card, .scene-stage::before, .scene-stage::after { transition: none; }
   .scene-cut.is-on, .scene-figure.is-shocked { animation: none; }
 }
+
+/* The guess ON the stage, over the floor, the board in sight above it
+   (Dec 2026, the teacher: kids had to scroll to see the question). Above
+   the letterbox; under a card or a cut. */
+.scene-stage > .scene-guess { position: absolute; left: 12px; right: 12px; bottom: 16px; z-index: 5; margin: 0; max-height: 300px; overflow: auto;
+  box-shadow: 0 6px 24px rgba(0,0,0,.35); animation: scene-guess-up .35s ease-out; }
+@keyframes scene-guess-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.scene-card { z-index: 7; } .scene-cut { z-index: 6; }
+/* The code pane's width from the start: the longest code: line, held by a line nobody sees. */
+.scene-code-sizer { display: block; height: 0; overflow: hidden; visibility: hidden; }
+.scene-code-sizer::before { content: attr(data-w); }
+@media (prefers-reduced-motion: reduce) { .scene-stage > .scene-guess { animation: none; } }

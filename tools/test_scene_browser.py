@@ -119,6 +119,14 @@ wide
 room: arcade
 zoom: Sam
 exit: Sam
+clear
+code: total = 2 + 3
+code: print(total)
+zoom: board
+guess: Is the code still on the board, right where it was before the question came up?
+- [x] yes, both lines of it are still there to read while you answer
+- [ ] no, the board was wiped clean the moment the question came up
+- [ ] only the first line is left on the board, and the second is gone
 zoom: nobody
 room: moon
 ```
@@ -235,6 +243,11 @@ g1, g2 = (g + [{}, {}])[:2]
 check("a guess stops the scene: the question under the stage, no Play, the stage click does nothing, the output not shown yet, everyone thinking",
       g1.get("q") == "What will this print?" and g1.get("playHidden") is True and g1.get("held") is True and g1.get("outBefore") == 0
       and g1.get("poses") == ["Robo:think:robo-think.webp", "Ava:think:ava-think.webp"], g1)
+check("  the question is ON the stage, over the floor, the board whole above it (the teacher: kids had to scroll to see it)",
+      g1.get("docked") is True, g1.get("docked"))
+check("  on a Chromebook-sized window the question is on the screen when it comes up, no scrolling", g1.get("inView") is True and g2.get("inView") is True, (g1.get("inView"), g2.get("inView")))
+check("the code pane is its full width before a line is typed, and stays that width (the teacher: it grew as the text came)",
+      r.get("paneBefore") and r.get("paneBefore") == r.get("paneAfter"), (r.get("paneBefore"), r.get("paneAfter")))
 check("  a wrong pick is marked and gives the hint, never the answer", g1.get("wrongDisabled") is True
       and g1.get("said") == "Not quite. rider holds the answer" and "Go, Jett" not in (g1.get("said") or ""), g1)
 check("  the right pick: ✓ Right!, and the scene goes on by itself to the output", g1.get("right") == "✓ Right!" and g1.get("outAfter") == 1
@@ -281,6 +294,8 @@ check("  zoom: board pushes the camera in (scaled up), wide pulls it back, and t
       (fm.get("zoomBoard") or 0) > 1.05 and fm.get("wideAfter") is True and fm.get("zoomEnd") is False, fm)
 check("  a close-up never cuts its code off: the longest line still fits inside the frame (an error was cut off mid-word)",
       fm.get("zoomFits") is True and (fm.get("zoomBoard") or 0) > 1.05, fm)
+check("  zoomed on the code with a guess up, every code line is in the frame, above the question",
+      fm.get("guessDocked") is True, fm.get("guessDocked"))
 check("  zoom: Sam pushes in on him", (fm.get("zoomSam") or 0) > 1.05, fm)
 check("  room: arcade cuts to the arcade", "bg-arcade" in (fm.get("room") or ""), fm)
 check("  a zoom on nobody in the scene and a room with no picture are said under the stage",

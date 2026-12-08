@@ -2176,6 +2176,21 @@ window.PyIDENotes = (function () {
         board.appendChild(codeEl);
         board.appendChild(outEl);
       }
+      /* The code pane is as wide as the scene's longest code: line from the
+         start (Dec 2026, the teacher: "the left panel gets bigger to
+         accommodate the text"). A hidden line holding it sets the width; it
+         goes back in whenever the code is cleared. Not a .scene-code-line,
+         so ties and the camera never see it. */
+      var sizer = null;
+      if (split) {
+        var longest = "";
+        sc.beats.forEach(function (b) { if (b.kind === "code" && b.text.length > longest.length) longest = b.text; });
+        // Drawn from an attribute (::before), so the board's text stays only what's been typed.
+        sizer = el("span", "scene-code-sizer");
+        sizer.setAttribute("data-w", longest);
+        sizer.setAttribute("aria-hidden", "true");
+      }
+      function clearCode() { codeEl.textContent = ""; if (sizer) codeEl.appendChild(sizer); }
       function sheet(name) {
         if (sheets[name]) return sheets[name];
         var box = el("div", "scene-sheet"), page = el("pre", "scene-sheet-page");
@@ -2275,10 +2290,12 @@ window.PyIDENotes = (function () {
             if (right > left) { x = left - 14; w = right - left + 28; }
           }
           var W = c.width, H = c.height;
+          // A guess up over the floor: frame it in what's left above the panel.
+          if (!guessEl.hidden && guessEl.offsetHeight) H = Math.max(80, Math.min(H, guessEl.offsetTop - 8));
           if (W && H && w && h) {
             var s = Math.max(1, Math.min(1.9, 0.92 * H / h, (actor ? 0.92 : 0.98) * W / w));
             var tx = Math.min(0, Math.max(W - s * W, W / 2 - s * (x + w / 2)));
-            var ty = Math.min(0, Math.max(H - s * H, H / 2 - s * (y + h / 2)));
+            var ty = Math.min(0, Math.max(c.height - s * c.height, H / 2 - s * (y + h / 2)));
             to = "translate(" + tx.toFixed(1) + "px, " + ty.toFixed(1) + "px) scale(" + s.toFixed(3) + ")";
           }
         }
@@ -2295,9 +2312,14 @@ window.PyIDENotes = (function () {
       }
       wrap.appendChild(stage);
       // A guess's question and its choices (or box), under the stage: over it, it would cover the board they need to read.
+      /* The guess sits ON the stage, over the floor where the characters
+         stand, with the board left in sight above it (Dec 2026, the teacher:
+         "the kids have to scroll to see the question"; under the stage, it
+         was below the fold on a Chromebook). The camera frames the code in
+         what's left above it (aim). */
       var guessEl = el("div", "scene-guess");
       guessEl.hidden = true;
-      wrap.appendChild(guessEl);
+      stage.appendChild(guessEl);
       var asking = false;
       var bar = el("div", "scene-bar");
       var playBtn = button("btn scene-play", "▶ Play", "Play the scene");
@@ -2353,10 +2375,10 @@ window.PyIDENotes = (function () {
       }
       function everyone(p) { Object.keys(actors).forEach(function (k) { pose(actors[k], p); }); }
       function reset() {
-        codeEl.textContent = ""; outEl.textContent = "";
+        clearCode(); outEl.textContent = "";
         Object.keys(actors).forEach(function (k) { actors[k].bubble.hidden = true; actors[k].el.classList.remove("is-talking"); });
         everyone("talk");
-        asking = false; guessEl.hidden = true; guessEl.textContent = "";
+        asking = false; guessEl.hidden = true; guessEl.textContent = ""; stage.classList.remove("is-guessing");
         over = false;
         cardEl.hidden = true; cardEl.classList.remove("is-on");
         room(null, true);
@@ -2422,7 +2444,7 @@ window.PyIDENotes = (function () {
       function say(b, instant) {
         Object.keys(actors).forEach(function (k) { actors[k].el.classList.remove("is-talking"); actors[k].bubble.hidden = true; });
         untie();
-        guessEl.hidden = true;   // the last guess's ✓ stays up through its output, then goes
+        hideGuess();   // the last guess's ✓ stays up through its output, then goes
         var a = actors[b.who] || actors[sc.names[1]] || actors[sc.names[0]];
         if (!a) return;
         // Someone talking off the stage walks on; the camera on someone else, or the board, pulls back so the line is seen.
@@ -2444,6 +2466,13 @@ window.PyIDENotes = (function () {
          usually to the output: line that shows it. Spaces at the ends and
          runs of spaces don't count in a typed answer; capitals do, as in a
          prediction — "HiJett" against "Hi Jett" is the whole point. */
+      // The panel gone, the camera has the whole frame again.
+      function hideGuess() {
+        if (guessEl.hidden) return;
+        guessEl.hidden = true;
+        stage.classList.remove("is-guessing");
+        if (camOn) aim(camOn);
+      }
       function sameGuess(a, b) { return String(a).replace(/\s+/g, " ").trim() === String(b).replace(/\s+/g, " ").trim(); }
       function ask(b) {
         Object.keys(actors).forEach(function (k) { actors[k].el.classList.remove("is-talking"); actors[k].bubble.hidden = true; });
@@ -2508,6 +2537,16 @@ window.PyIDENotes = (function () {
           guessEl.appendChild(row);
         }
         guessEl.appendChild(said);
+        stage.classList.add("is-guessing");
+        if (camOn) aim(camOn, still);   // the code into the part of the frame the panel leaves
+        /* On a Chromebook the stage alone is taller than what's below the
+           slide's heading, so its bottom, and the question, can still be
+           under the fold: scrolled just far enough to show it ("nearest"
+           never scrolls a question already in sight, and the board is
+           right above it). */
+        if (guessEl.scrollIntoView) {
+          try { guessEl.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" }); } catch (e) { guessEl.scrollIntoView(false); }
+        }
         paint();
       }
       // One beat: shown, then `done` after the time it takes to read or type it.
@@ -2532,7 +2571,7 @@ window.PyIDENotes = (function () {
           return done(instant ? 0 : Math.max(1800, 1000 + 280 * b.text.split(/\s+/).length));
         }
         if (b.kind === "clear") {
-          codeEl.textContent = ""; outEl.textContent = "";
+          clearCode(); outEl.textContent = "";
           Object.keys(sheets).forEach(function (k) { sheets[k].el.remove(); delete sheets[k]; });
           return done(instant ? 0 : 400);
         }

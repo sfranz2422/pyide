@@ -33,7 +33,8 @@ try {
   const { sessionId: S } = await send("Target.attachToTarget", { targetId, flatten: true });
   await send("Network.enable", {}, S);
   await send("Network.setCookie", { name: "session", value: cfg.student, url: cfg.base }, S);
-  await send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 900, deviceScaleFactor: 1, mobile: false }, S);
+  // A Chromebook's window: the stage alone is about as tall as what's under the heading.
+  await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 650, deviceScaleFactor: 1, mobile: false }, S);
   await send("Page.enable", {}, S);
   await send("Page.navigate", { url: cfg.base + cfg.page }, S);
   const ev = async (e) => (await send("Runtime.evaluate", { expression: e, returnByValue: true, awaitPromise: true }, S)).result?.value;
@@ -75,6 +76,12 @@ try {
     g.playHidden = await ev(`${SC}.querySelector('.scene-play').hidden`);
     g.outBefore = await ev(`${SC}.querySelectorAll('.scene-out-line').length`);
     g.poses = await ev(POSES);
+    // On the stage, over the floor: the board whole above it, and all of it inside the stage (no scrolling under it).
+    g.docked = await ev(`(() => { const st = ${SC}.querySelector('.scene-stage'), q = st.querySelector(':scope > .scene-guess'); if (!q) return 'not on the stage';
+      const s = st.getBoundingClientRect(), r = q.getBoundingClientRect(), b = st.querySelector('.scene-board').getBoundingClientRect();
+      return r.top >= b.bottom - 1 && r.bottom <= s.bottom + 1 && r.top >= s.top; })()`);
+    await sleep(700);
+    g.inView = await ev(`(() => { const r = ${SC}.querySelector('.scene-guess').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; })()`);
     await ev(`${SC}.querySelector('.scene-stage').click(); true`);
     await sleep(1500);
     g.held = beat === await ev(`${SC}.getAttribute('data-beat')`) && await ev(ASK);
@@ -180,8 +187,10 @@ try {
   for (let k = 0; k < 20 && !(await ev2("!!document.querySelector('.scene .scene-files')")); k++) {
     await ev2("[...document.querySelectorAll('.slide-nav .slide-btn')].find(b=>b.textContent.trim()==='▶').click(); true"); await sleep(700);
   }
+  out.paneBefore = await ev2("Math.round(document.querySelector('.scene .scene-pane-code').getBoundingClientRect().width)");
   await ev2("document.querySelector('.scene .scene-skip').click(); true");
   await sleep(300);
+  out.paneAfter = await ev2("Math.round(document.querySelector('.scene .scene-pane-code').getBoundingClientRect().width)");
   out.files = await ev2(`(() => { const w = document.querySelector('.scene'), q = s => [...w.querySelectorAll(s)];
     return { split: w.querySelector('.scene-board').classList.contains('is-split'),
       tabs: q('.scene-pane-tab').map(x => x.textContent), out: q('.scene-out-line').map(l => l.textContent),
@@ -220,7 +229,7 @@ try {
     const st = await ev2(`(() => { const w = ${W}, sam = [...w.querySelectorAll('.scene-actor')].find(a => /Sam/.test(a.textContent));
       return { beat: +w.getAttribute('data-beat'), waiting: w.classList.contains('is-waiting'), card: !w.querySelector('.scene-card').hidden,
         samOff: sam.classList.contains('is-offstage'), shocked: !!w.querySelector('.scene-figure.is-shocked'), scale: ${SCALE},
-        room: w.querySelector('.scene-stage').style.getPropertyValue('--scene-art'), seen: w.hasAttribute('data-seen'),
+        room: w.querySelector('.scene-stage').style.getPropertyValue('--scene-art'), seen: w.hasAttribute('data-seen'), asking: w.classList.contains('is-asking'),
         bubble: (w.querySelector('.scene-bubble:not([hidden])') || {}).textContent || '' }; })()`);
     if (st.beat >= 2 && !st.card) film.cardGone = true;
     if (st.beat >= 3 && st.beat <= 4 && !st.samOff) film.onAfterEnter = true;
@@ -232,6 +241,14 @@ try {
     if (st.beat === 10 || st.beat === 11) film.zoomSam = Math.max(film.zoomSam || 0, st.scale);
     if (st.room) film.room = st.room;
     if (st.beat === 6 && process.env.SCENE_SHOT && !film.shot) { film.shot = 1; await sleep(900); const r = await send("Page.captureScreenshot", { format: "png" }, S2); fs.writeFileSync(path.join(process.env.SCENE_SHOT, "scene-film-zoom.png"), Buffer.from(r.data, "base64")); }
+    if (st.asking && !film.guessDocked) {
+      await sleep(1200);
+      // Zoomed on the code with a guess up: every code line is in the frame and above the panel.
+      film.guessDocked = await ev2(`(() => { const w = ${W}, st = w.querySelector('.scene-stage'), q = st.querySelector(':scope > .scene-guess'); if (!q) return 'not on the stage';
+        const f = st.getBoundingClientRect(), top = q.getBoundingClientRect().top;
+        return [...w.querySelectorAll('.scene-code-line')].every(l => { const r = document.createRange(); r.selectNodeContents(l); const x = r.getBoundingClientRect(); return x.top >= f.top - 1 && x.bottom <= top + 1 && x.right <= f.right + 1; }); })()`);
+      await ev2(`[...${W}.querySelectorAll('.scene-guess-choice')].find(b => b.textContent.startsWith('yes')).click(); true`);
+    }
     if (st.waiting) await ev2(`${W}.querySelector('.scene-play').click(); true`);
     if (st.seen) { await sleep(1000); film.offAtEnd = st.samOff; film.zoomEnd = await ev2(`${SCALE}`) !== 1; film.rollingEnd = await ev2(`${W}.classList.contains('is-rolling')`); break; }
   }
