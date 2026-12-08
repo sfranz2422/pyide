@@ -178,6 +178,14 @@ check("  an output box under it from the start, saying ▶ Run fills it", "Press
 check("  ▶ Run shows what the box prints, and checks nothing", "Output" in ((r.get("ran") or {}).get("shown") or "")
       and "hayride" in ((r.get("ran") or {}).get("shown") or "") and set((r.get("ran") or {}).get("marks") or ["x"]) == {"○"}, r.get("ran"))
 check("  paste into the box is refused", r.get("pasteRefused") is True)
+tr = r.get("typedReal") or {}
+check("the box has the editor's code colors (a CodeMirror in the page editor's theme)",
+      r.get("cm") is True and tr.get("theme") is True and "for" in (tr.get("keyword") or []) and "in" in (tr.get("keyword") or []), (r.get("cm"), tr))
+check("  Enter after a colon indents the next line by itself (typed key by key)",
+      tr.get("value") == "for n in range(3):\n    print(n)", tr.get("value"))
+check("  an empty box says Type it here", r.get("placeholder") == '"Type it here"', r.get("placeholder"))
+check("  a paste into it is refused there too", tr.get("pasted") is False, tr.get("pasted"))
+check("  a value set on the box's textarea shows in the colored box", tr.get("cleared") == "", tr.get("cleared"))
 check("wrong (glued without +): the step's own card fails on Uses +, passes the output",
       r.get("wrongMarks") == ["✓", "✗"], r.get("wrongMarks"))
 wc = r.get("wrongCard") or {}

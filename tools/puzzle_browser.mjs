@@ -71,6 +71,27 @@ try {
   out.pasteRefused = await ev("(function(){ var a=document.querySelector('.puzzle-code'); var e=new Event('paste',{bubbles:true,cancelable:true}); a.dispatchEvent(e); return e.defaultPrevented; })()");
   out.dropRefused = await ev("(function(){ var a=document.querySelector('.puzzle-code'); var e=new Event('drop',{bubbles:true,cancelable:true}); a.dispatchEvent(e); return e.defaultPrevented; })()");
 
+  // Typed for real, key by key (Dec 2026, the teacher: the editor's colors and
+  // automatic indenting in the puzzle boxes too, as in a Try It box).
+  const PCM = "document.querySelector('.puzzle .CodeMirror').CodeMirror";
+  out.pcm = await ev("!!document.querySelector('.puzzle .CodeMirror.try-cm')");
+  if (out.pcm) {
+    await write("");
+    await ev(`${PCM}.focus(); true`);
+    await send("Input.insertText", { text: "for n in range(2):" }, S);
+    for (const type of ["rawKeyDown", "char", "keyUp"]) {
+      await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: type === "char" ? "\r" : undefined }, S);
+    }
+    await send("Input.insertText", { text: "print(n)" }, S);
+    await sleep(200);
+    out.ptyped = { value: await ev("document.querySelector('.puzzle-code').value"),
+      keyword: await ev("[...document.querySelectorAll('.puzzle .CodeMirror .cm-keyword')].map(e => e.textContent)"),
+      pasted: await ev(`(function(){ ${PCM}.replaceSelection('PASTED', null, 'paste'); return document.querySelector('.puzzle-code').value.indexOf('PASTED') >= 0; })()`) };
+    await write("");
+    out.ptyped.placeholder = await ev("getComputedStyle(document.querySelector('.puzzle .CodeMirror-line'), '::after').content");
+    out.ptyped.cleared = await ev(`${PCM}.getValue()`);
+  }
+
   // Two questions: one answered, then the second, then it ends short.
   await write('print("Robot ready!")\ninput("Which way? ")\ninput("Which way? ")\n');
   await runIt();

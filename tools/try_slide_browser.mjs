@@ -42,6 +42,7 @@ try {
     await send("Page.navigate", { url: cfg.base + page }, S);
     const ev = async (e) => (await send("Runtime.evaluate", { expression: e, returnByValue: true, awaitPromise: true }, S)).result?.value;
     for (let k = 0; k < 150; k++) { await sleep(100); if (await ev("!!document.querySelector('.try-step') && !!window.IDEHints")) break; }
+    ev.S = S;
     ev.shot = async (name) => {
       if (!process.env.TRY_SHOT) return;
       const r = await send("Page.captureScreenshot", { format: "png" }, S);
@@ -74,6 +75,28 @@ try {
   await s(type(0, ''));
   // Paste is refused: typing it is the exercise.
   out.pasteRefused = await s(`(function(){ var a=${STEP(0)}.querySelector('.try-code'); var e=new Event('paste',{bubbles:true,cancelable:true}); a.dispatchEvent(e); return e.defaultPrevented; })()`);
+
+  // Typed for real, key by key (Dec 2026, the teacher: code colors and automatic
+  // indentation): the editor's colors, and Enter after a colon indents the next line.
+  const CMX = `${STEP(0)}.querySelector('.CodeMirror').CodeMirror`;
+  out.cm = await s(`!!${STEP(0)}.querySelector('.CodeMirror.try-cm')`);
+  if (out.cm) {
+    await s(`${CMX}.focus(); true`);
+    await send("Input.insertText", { text: "for n in range(3):" }, s.S);
+    for (const type of ["rawKeyDown", "char", "keyUp"]) {
+      await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: type === "char" ? "\r" : undefined }, s.S);
+    }
+    await send("Input.insertText", { text: "print(n)" }, s.S);
+    await sleep(200);
+    await s(`${STEP(0)}.scrollIntoView({block: 'center'}); true`); await s.shot("try-colors");
+    out.placeholder = await s(`getComputedStyle(${STEP(1)}.querySelector('.CodeMirror-line'), '::after').content`);
+    out.typedReal = { value: await s(`${STEP(0)}.querySelector('.try-code').value`),
+      keyword: await s(`[...${STEP(0)}.querySelectorAll('.CodeMirror .cm-keyword')].map(e => e.textContent)`),
+      theme: await s(`${CMX}.getOption('theme') === document.querySelector('.CodeMirror:not(.try-cm)').CodeMirror.getOption('theme')`),
+      pasted: await s(`(function(){ ${CMX}.replaceSelection('PASTED', null, 'paste'); return ${STEP(0)}.querySelector('.try-code').value.indexOf('PASTED') >= 0; })()`) };
+    await s(type(0, ''));
+    out.typedReal.cleared = await s(`${CMX}.getValue()`);
+  }
 
   // Wrong (glued without +): the step's own card fails, and the hint card comes up.
   await s(type(0, 'print("hay" "ride")'));

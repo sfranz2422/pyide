@@ -856,6 +856,12 @@ check("the block is a board (6 squares, a wall, the gem, the robot) and a box to
       r.get("board") == {"cells": 6, "walls": 1, "gems": 1, "robots": 1, "box": True}, r.get("board"))
 check("an unsolved puzzle holds a locked slide", r.get("heldBefore") is True, r.get("heldBefore"))
 # The teacher (Nov 2026): "lets allow copy and paste in the puzzle input boxes".
+pt = r.get("ptyped") or {}
+check("the puzzle box has the editor's code colors (a CodeMirror)", r.get("pcm") is True and "for" in (pt.get("keyword") or []), (r.get("pcm"), pt))
+check("  Enter after a colon indents the next line by itself (typed key by key)", pt.get("value") == "for n in range(2):\n    print(n)", pt.get("value"))
+check("  a paste into it goes in (puzzles allow paste)", pt.get("pasted") is True, pt.get("pasted"))
+check("  an empty box shows the puzzle's own placeholder", pt.get("placeholder") not in (None, "none", '"Type it here"'), pt.get("placeholder"))
+check("  a value set on the textarea shows in the colored box", pt.get("cleared") == "", pt.get("cleared"))
 check("  paste and drop into the box are allowed (not a Try It box)", r.get("pasteRefused") is False and r.get("dropRefused") is False,
       (r.get("pasteRefused"), r.get("dropRefused")))
 check("the run stops at the first question: what was printed, then the question and a box to answer",

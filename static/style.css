@@ -1918,6 +1918,14 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
             line-height: 1.5; padding: 8px 10px; border: 2px solid var(--accent); border-radius: 8px;
             background: var(--bg); color: var(--text); resize: vertical; tab-size: 4; white-space: pre; overflow-x: auto; }
 .try-code:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+/* The box with code colors (checks_in_notes.js colorBox): the editor's theme inside, the box's frame outside. */
+.CodeMirror.try-cm { height: auto; border: 2px solid var(--accent); border-radius: 8px; font-family: var(--mono);
+            font-size: 16px; line-height: 1.5; }
+.try-cm .CodeMirror-scroll { min-height: 3.6em; max-height: 25em; }
+.try-cm .CodeMirror-lines { padding: 6px 0; }
+.CodeMirror.try-cm.CodeMirror-focused { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.try-cm.is-empty .CodeMirror-line::after { content: var(--try-ph, "Type it here"); opacity: .45; }
+body.notes-wide .notes-body .CodeMirror.try-cm { font-size: 19px; }
 .try-out { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--bg-panel);
            border: 1px solid var(--line); font-family: var(--mono); font-size: 15px; white-space: pre-wrap; }
 /* A Try It box's ▶ Run (checks_in_notes.js runTry), and its output box before anything has run. */
@@ -2032,6 +2040,7 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 /* An order puzzle (puzzle.js, match: order): the lines to use beside the program being built. */
 /* No box to type in: .try-code's display: block would show it despite [hidden]. */
 .puzzle-code[hidden] { display: none; }
+.puzzle-side .CodeMirror.try-cm { margin-bottom: 8px; }
 .puzzle-order { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
 .puzzle-order-col { flex: 1 1 240px; min-width: 0; }
 .puzzle-order-head { font-weight: 700; font-size: 14px; margin-bottom: 4px; }

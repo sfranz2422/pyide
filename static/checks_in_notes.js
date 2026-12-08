@@ -306,6 +306,7 @@ window.IDENotesChecks = window.IDENotesChecks || (function () {
       }
     });
     wrap.appendChild(area);
+    if (window.IDECodeBox) window.IDECodeBox.color(area, { onCheck: function () { check(box); } });
     /* ▶ RUN, AND WHERE IT SHOWS (the teacher, Nov 2026: "students can't see
        the result of the code which is silly"). The box's output used to
        appear only after ✔ Check this step, and only when the check could

@@ -4846,6 +4846,13 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (clickView) { area.hidden = true; go.textContent = "▶ Check"; go.hidden = !!clickView.live; }
     if (traceEl) { side.appendChild(traceEl); area.hidden = true; go.textContent = "▶ Check"; }
     side.appendChild(area);
+    /* The editor's colors and automatic indenting (code_box.js; Dec 2026,
+       the teacher). Only a box that's typed in: the cards, order, click
+       and trace kinds hide it and write it themselves. */
+    if (!area.hidden && window.IDECodeBox) {
+      var boxMode = isJs || matchKind === "page" ? "htmlmixed" : matchKind === "php" ? "application/x-httpd-php" : matchKind === "sql" ? "text/x-sql" : "python";
+      window.IDECodeBox.color(area, { mode: boxMode, paste: true, onCheck: function () { start(); } });
+    }
     side.appendChild(bar);
     side.appendChild(screen);
     side.appendChild(said);
