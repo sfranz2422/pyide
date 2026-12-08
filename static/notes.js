@@ -1964,6 +1964,25 @@ window.PyIDENotes = (function () {
         if ((m = /^\s*hint:\s*(.+)$/i.exec(t))) { last.hints.push(m[1]); return; }
       }
       if (/^\s*clear\s*$/i.test(t)) { beats.push({ kind: "clear" }); return; }
+      /* The camera and the cuts (Dec 2026, the teacher, shown a NINJIO
+         episode: "can we make our scripts more movie like?"). Parsed before
+         a character's line: `zoom: board` would otherwise be someone named
+         Zoom saying "board".
+           zoom: board | output | Ava    the camera pushes in on it
+           wide                          and pulls back out
+           card: Two hours earlier…      a black title card between shots
+           room: arcade                  a cut to another room
+           enter: Leo / exit: Kai        a character walks on or off */
+      if (/^\s*wide\s*$/i.test(t)) { beats.push({ kind: "wide" }); return; }
+      if ((m = /^\s*zoom:\s*(.+?)\s*$/i.exec(t))) { beats.push({ kind: "zoom", on: m[1] }); return; }
+      if ((m = /^\s*card:\s*(.+)$/i.exec(t))) { beats.push({ kind: "card", text: m[1] }); return; }
+      if ((m = /^\s*room:\s*(.+?)\s*$/i.exec(t))) { beats.push({ kind: "room", name: m[1].toLowerCase() }); return; }
+      if ((m = /^\s*(enter|exit):\s*([A-Za-z][\w.'-]*(?: [A-Za-z][\w.'-]*)?)\s*$/i.exec(t))) {
+        var mover = m[2].trim();
+        if (names.indexOf(mover) < 0) names.push(mover);
+        beats.push({ kind: m[1].toLowerCase(), who: mover });
+        return;
+      }
       if ((m = /^\s*code:\s?(.*)$/i.exec(t))) { beats.push({ kind: "code", text: m[1] }); return; }
       // board: — words, not code, written on the board the same way (a class that doesn't program).
       if ((m = /^\s*board:\s?(.*)$/i.exec(t))) { beats.push({ kind: "board", text: m[1] }); return; }
@@ -1980,7 +1999,7 @@ window.PyIDENotes = (function () {
       if ((m = /^\s*wipe\s+([\w.\/-]+)\s*$/i.exec(t))) { beats.push({ kind: "wipe", name: m[1] }); return; }
       if ((m = /^\s*read\s+([\w.\/-]+?)(?::\s?(.*))?\s*$/i.exec(t))) { beats.push({ kind: "read", name: m[1], text: m[2] == null ? null : m[2] }); return; }
       // `Ava (confused): …` asks for a pose by name (SCENE_POSES); thinks: is the thought cloud.
-      if ((m = /^\s*([A-Za-z][\w.'-]*(?: (?!thinks\b)[A-Za-z][\w.'-]*)?)(\s+thinks)?(?:\s*\((talk|point|think|confused|happy)\))?:\s*(.+)$/i.exec(t))) {
+      if ((m = /^\s*([A-Za-z][\w.'-]*(?: (?!thinks\b)[A-Za-z][\w.'-]*)?)(\s+thinks)?(?:\s*\((talk|point|think|confused|happy|shocked)\))?:\s*(.+)$/i.exec(t))) {
         var who = m[1].trim();
         if (names.indexOf(who) < 0) names.push(who);
         beats.push({ kind: m[2] ? "think" : "talk", who: who, text: m[4], pose: m[3] ? m[3].toLowerCase() : null });
@@ -1995,6 +2014,15 @@ window.PyIDENotes = (function () {
       return { kind: "bad", text: "guess: " + b.text,
                why: b.choices.length ? "A guess needs one choice marked right, - [x]: "
                                      : "A guess needs - [x] / - [ ] choices or an answer: line under it: " };
+    });
+    // A zoom on nothing in the scene, or a room with no picture, is said, not silently ignored.
+    beats = beats.map(function (b) {
+      if (b.kind === "zoom" && !/^(board|code|output|terminal)$/i.test(b.on) &&
+          !names.some(function (n) { return n.toLowerCase() === b.on.toLowerCase(); }))
+        return { kind: "bad", text: "zoom: " + b.on, why: "zoom: needs board, output or the name of someone in the scene: " };
+      if (b.kind === "room" && SCENE_ROOMS.indexOf(b.name) < 0)
+        return { kind: "bad", text: "room: " + b.name, why: "room: needs one of " + SCENE_ROOMS.join(", ") + ": " };
+      return b;
     });
     // The robot always stands on the left, whoever speaks first: it changed
     // sides from one slide to the next otherwise.
@@ -2025,7 +2053,9 @@ window.PyIDENotes = (function () {
   var STUDENT_POSES = ["talk", "think", "confused", "happy"];
   var SCENE_POSES = { robo: ["talk", "point", "think", "happy"], ava: STUDENT_POSES, sam: STUDENT_POSES,
                       maya: STUDENT_POSES, leo: STUDENT_POSES, priya: STUDENT_POSES, kai: STUDENT_POSES, lily: STUDENT_POSES };
-  var SCENE_NEAR = { think: ["think", "confused", "talk"], confused: ["confused", "think", "talk"], point: ["point", "talk"], happy: ["happy", "talk"], talk: ["talk"] };
+  // The rooms with a picture (static/scene/bg-<name>.webp), for room:.
+  var SCENE_ROOMS = ["classroom", "arcade", "space", "fall", "winter", "christmas"];
+  var SCENE_NEAR = { shocked: ["confused", "think", "talk"], think: ["think", "confused", "talk"], confused: ["confused", "think", "talk"], point: ["point", "talk"], happy: ["happy", "talk"], talk: ["talk"] };
   var SCENE_BASE = (function () {
     // Guarded: the tests load this file with no page at all.
     var me = typeof document !== "undefined" && document.currentScript && document.currentScript.src;
@@ -2157,11 +2187,22 @@ window.PyIDENotes = (function () {
       function unread() {
         Array.prototype.forEach.call(board.querySelectorAll(".scene-file-line.is-read"), function (l) { l.classList.remove("is-read"); });
       }
-      stage.appendChild(board);
+      /* The camera (zoom:/wide): the board and the floor sit in one box that
+         is scaled and moved, so pushing in on the board or a face is one
+         transform, and the stage's overflow: hidden is the frame. */
+      var cam = el("div", "scene-cam");
+      stage.appendChild(cam);
+      cam.appendChild(board);
       // The characters stand on a floor of their own under the board, so a
       // bubble never covers the board's code (it did in a narrow notes pane).
       var floor = el("div", "scene-floor");
-      stage.appendChild(floor);
+      cam.appendChild(floor);
+      // A title card (card:) and the black flash of a cut (room:), over the whole frame.
+      var cardEl = el("div", "scene-card");
+      cardEl.hidden = true;
+      stage.appendChild(cardEl);
+      var cutEl = el("div", "scene-cut");
+      stage.appendChild(cutEl);
       var actors = {};
       sc.names.forEach(function (name, i) {
         // is-student: drawn taller than the robot (the teacher: "the student needs to be a little taller, their proportion is off").
@@ -2186,6 +2227,57 @@ window.PyIDENotes = (function () {
         floor.appendChild(a);
         actors[name] = { el: a, bubble: bubble, cast: cast, img: img, fig: fig };
       });
+      // Who starts off the stage: anyone whose first beat is enter:.
+      var offAtStart = sc.names.filter(function (n) {
+        for (var i = 0; i < sc.beats.length; i++) {
+          var b = sc.beats[i];
+          if (b.who === n && /^(talk|think|enter|exit)$/.test(b.kind)) return b.kind === "enter";
+        }
+        return false;
+      });
+      function offstage(name, off) { if (actors[name]) actors[name].el.classList.toggle("is-offstage", off); }
+      /* Aiming: measured with the camera put back for a moment (a rect read
+         through a transform is the transformed one), then the new transform
+         set, which the CSS transition moves to. The frame is never left with
+         an empty edge: the move is clamped to the scaled box. */
+      var camOn = null;
+      function camTarget(on) {
+        if (/^(board|code)$/i.test(on)) return board.querySelector(".scene-pane-code") || board;
+        if (/^(output|terminal)$/i.test(on)) return board.querySelector(".scene-term") || outEl;
+        for (var k in actors) if (k.toLowerCase() === String(on).toLowerCase()) return actors[k].el;
+        return null;
+      }
+      function aim(on, instant) {
+        camOn = on;
+        var keep = cam.style.transform;
+        cam.style.transition = "none";
+        cam.style.transform = "none";
+        var target = on && camTarget(on);
+        var to = "none";
+        if (target) {
+          var c = cam.getBoundingClientRect(), r = target.getBoundingClientRect();
+          var x = r.left - c.left, y = r.top - c.top, w = r.width, h = r.height;
+          if (target.classList.contains("scene-actor")) { y = Math.max(0, y - 95); h += 95; x -= 60; w += 120; }   // their bubble too
+          var W = c.width, H = c.height;
+          if (W && H && w && h) {
+            // Fit its height; its width may be cropped, as a close-up's is (the board is the stage's whole width, so fitting that left no zoom at all).
+            var s = Math.max(1, Math.min(1.9, 0.92 * H / h, Math.max(1.5, 0.92 * W / w)));
+            var tx = Math.min(0, Math.max(W - s * W, W / 2 - s * (x + w / 2)));
+            var ty = Math.min(0, Math.max(H - s * H, H / 2 - s * (y + h / 2)));
+            to = "translate(" + tx.toFixed(1) + "px, " + ty.toFixed(1) + "px) scale(" + s.toFixed(3) + ")";
+          }
+        }
+        cam.style.transform = keep;
+        void cam.offsetWidth;
+        cam.style.transition = instant || still ? "none" : "";
+        cam.style.transform = to;
+        wrap.classList.toggle("is-zoomed", to !== "none");
+      }
+      function room(name, instant) {
+        if (name) stage.style.setProperty("--scene-art", 'url("' + SCENE_BASE + "scene/bg-" + name + '.webp")');
+        else stage.style.removeProperty("--scene-art");
+        if (!instant) { cutEl.classList.remove("is-on"); void cutEl.offsetWidth; cutEl.classList.add("is-on"); }
+      }
       wrap.appendChild(stage);
       // A guess's question and its choices (or box), under the stage: over it, it would cover the board they need to read.
       var guessEl = el("div", "scene-guess");
@@ -2229,6 +2321,8 @@ window.PyIDENotes = (function () {
         playBtn.textContent = waiting ? "Next ▶" : playing ? "⏸ Pause" : paused ? "▶ Keep going" : at >= sc.beats.length ? "▶ Play" : at ? "▶ Keep going" : "▶ Play";
         playBtn.classList.toggle("is-ready", waiting);
         wrap.classList.toggle("is-waiting", waiting);
+        // The letterbox: black bars while the scene rolls, as a film's.
+        wrap.classList.toggle("is-rolling", playing || waiting || asking);
         // While a guess is up the answer is the only way on: no Play to press past it.
         playBtn.hidden = asking || (at >= sc.beats.length && !playing && !waiting && !paused);
         wrap.classList.toggle("is-asking", asking);
@@ -2249,6 +2343,10 @@ window.PyIDENotes = (function () {
         everyone("talk");
         asking = false; guessEl.hidden = true; guessEl.textContent = "";
         over = false;
+        cardEl.hidden = true; cardEl.classList.remove("is-on");
+        room(null, true);
+        sc.names.forEach(function (n) { offstage(n, offAtStart.indexOf(n) >= 0); });
+        aim(null, true);
       }
       // The robot points while the board is written on (the teacher's art: "robo pointing up at the board").
       function teacherPoints() { Object.keys(actors).forEach(function (k) { if (actors[k].cast === "robo") pose(actors[k], "point"); }); }
@@ -2312,6 +2410,11 @@ window.PyIDENotes = (function () {
         guessEl.hidden = true;   // the last guess's ✓ stays up through its output, then goes
         var a = actors[b.who] || actors[sc.names[1]] || actors[sc.names[0]];
         if (!a) return;
+        // Someone talking off the stage walks on; the camera on someone else, or the board, pulls back so the line is seen.
+        a.el.classList.remove("is-offstage");
+        if (camOn && camTarget(camOn) !== a.el) aim(null, instant);
+        a.fig.classList.remove("is-shocked");
+        if (b.pose === "shocked" && !instant) { void a.fig.offsetWidth; a.fig.classList.add("is-shocked"); }
         var shape = b.kind === "think" ? "is-think" : "is-talk";   // a thought cloud or a talk box
         a.bubble.className = "scene-bubble " + shape;
         md(a.bubble, b.text, true);
@@ -2395,6 +2498,24 @@ window.PyIDENotes = (function () {
       // One beat: shown, then `done` after the time it takes to read or type it.
       function beat(b, instant, done) {
         if (b.kind === "guess") { ask(b); return; }
+        if (b.kind === "zoom" || b.kind === "wide") { aim(b.kind === "zoom" ? b.on : null, instant); return done(instant ? 0 : 1000); }
+        if (b.kind === "room") { room(b.name, instant); return done(instant ? 0 : 900); }
+        if (b.kind === "enter" || b.kind === "exit") {
+          var mv = actors[b.who];
+          if (mv && b.kind === "exit") { mv.bubble.hidden = true; mv.el.classList.remove("is-talking"); }
+          offstage(b.who, b.kind === "exit");
+          return done(instant ? 0 : 800);
+        }
+        if (b.kind === "card") {
+          cardEl.textContent = "";
+          md(cardEl, b.text, true);
+          cardEl.hidden = false;
+          void cardEl.offsetWidth;
+          cardEl.classList.add("is-on");
+          // Long enough to read; with reduced motion nothing moves on its own, so it waits for Next ▶ as a line does.
+          if (instant && playing) { waiting = true; playing = false; paint(); return; }
+          return done(instant ? 0 : Math.max(1800, 1000 + 280 * b.text.split(/\s+/).length));
+        }
         if (b.kind === "clear") {
           codeEl.textContent = ""; outEl.textContent = "";
           Object.keys(sheets).forEach(function (k) { sheets[k].el.remove(); delete sheets[k]; });
@@ -2463,22 +2584,30 @@ window.PyIDENotes = (function () {
         if (!playing || !wrap.isConnected) return;
         if (at >= sc.beats.length) {
           playing = false;
+          cardEl.classList.remove("is-on"); cardEl.hidden = true;
+          aim(null);   // the last shot is the whole stage
           Object.keys(actors).forEach(function (k) { actors[k].el.classList.remove("is-talking"); });
           everyone("happy");   // the end of a scene: everyone pleased with it
           over = true;
           paint(); seen(); ended(); return;
         }
         var b = sc.beats[at++];
+        if (b.kind !== "card" && !cardEl.hidden) { cardEl.classList.remove("is-on"); cardEl.hidden = true; }
         paint();
-        beat(b, still, function (wait) { timer = setTimeout(step, wait); });
+        beat(b, still, function (wait) {
+          // The board grew under a zoom: the camera follows it.
+          if (camOn && /^(code|board|output|input|file|wipe|read)$/.test(b.kind)) aim(camOn);
+          timer = setTimeout(step, wait);
+        });
       }
       function showAll() {
         clearTimeout(timer); playing = false; waiting = false; pendingType = null; reset();
         var lastTalk = null;
         sc.beats.forEach(function (b) {
           if (b.kind === "talk" || b.kind === "think") lastTalk = b;
-          else if (b.kind !== "guess") beat(b, true, function () {});   // skipped to the end: nothing to guess
+          else if (b.kind !== "guess" && b.kind !== "card" && b.kind !== "zoom") beat(b, true, function () {});   // skipped to the end: nothing to guess
         });
+        aim(null, true);
         if (lastTalk) say(lastTalk, true);
         everyone("happy");
         at = sc.beats.length; over = true;
@@ -2504,7 +2633,7 @@ window.PyIDENotes = (function () {
       var canSkip = function () { return !!(wrap.closest && wrap.closest("[data-skippable]")); };
       // A line it can't read is said under the stage, for whoever wrote it.
       sc.beats.filter(function (b) { return b.kind === "bad"; }).forEach(function (b) {
-        wrap.appendChild(el("p", "scene-bad small", (b.why || "This line isn't a scene line (Name: words, Name thinks: words, code:, board:, output:, guess:, clear): ") + b.text));
+        wrap.appendChild(el("p", "scene-bad small", (b.why || "This line isn't a scene line (Name: words, Name thinks: words, code:, board:, output:, guess:, clear, zoom:, wide, card:, room:, enter:, exit:): ") + b.text));
       });
       reset();
       code.parentNode.parentNode.replaceChild(wrap, code.parentNode);

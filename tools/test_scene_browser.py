@@ -102,6 +102,26 @@ read team.txt: Rex
 output: Rex
 output: TypeError: oops
 ```
+
+---
+
+## Film
+
+```scene
+card: Two hours earlier…
+Robo: This is our classroom.
+enter: Sam
+Sam (shocked): My game won't save!
+code: save()
+zoom: board
+output: NameError: save
+wide
+room: arcade
+zoom: Sam
+exit: Sam
+zoom: nobody
+room: moon
+```
 """
 
 chrome = find_chrome()
@@ -251,6 +271,18 @@ check("  a file is a sheet of paper under the output, its lines written by file:
       f.get("sheets") == ["📄 team.txt"] and f.get("lines") == ["Rex", "Mo"] and f.get("read") == ["Rex"]
       and f.get("paper") == "rgb(255, 253, 247)", f)
 
+fm = r.get("film") or {}
+check("scenes as film (Dec 2026, the teacher: \"more movie like\"): a title card first, black, with its words, then gone",
+      fm.get("cardFirst") == "Two hours earlier…" and fm.get("cardGone") is True, fm)
+check("  black bars top and bottom while it rolls, and none once it's over", fm.get("rolling") is True and fm.get("rollingEnd") is False, fm)
+check("  enter: — Sam starts off the stage and walks on; exit: walks him off", fm.get("offAtStart") is True and fm.get("onAfterEnter") is True and fm.get("offAtEnd") is True, fm)
+check("  (shocked) jolts the figure", fm.get("shocked") is True, fm)
+check("  zoom: board pushes the camera in (scaled up), wide pulls it back, and the scene ends wide",
+      (fm.get("zoomBoard") or 0) > 1.05 and fm.get("wideAfter") is True and fm.get("zoomEnd") is False, fm)
+check("  zoom: Sam pushes in on him", (fm.get("zoomSam") or 0) > 1.05, fm)
+check("  room: arcade cuts to the arcade", "bg-arcade" in (fm.get("room") or ""), fm)
+check("  a zoom on nobody in the scene and a room with no picture are said under the stage",
+      len(fm.get("bad") or []) == 2 and all("zoom:" in b or "room:" in b for b in fm.get("bad") or []), fm.get("bad"))
 wd = r.get("wide") or {}
 check("code in the split never wraps (the teacher: \"kids are not going to like a line overflowing\"), and on full-screen slides the scene is up to 1150px wide",
       f.get("codeOneLine") is True and wd.get("inBody") is True and wd.get("wide") == 1150 and wd.get("narrow", 9999) < 820

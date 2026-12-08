@@ -201,6 +201,39 @@ try {
     return { narrow, inBody: !!w.closest('.notes-body'), wide: Math.round(w.getBoundingClientRect().width), fits: c.scrollWidth <= c.clientWidth,
       oneLine: [...w.querySelectorAll('.scene-code-line')].every(l => l.getBoundingClientRect().height < lh * 1.5), font: getComputedStyle(c).fontSize }; })()`);
   if (process.env.SCENE_SHOT) { await ev2("document.querySelector('.scene').scrollIntoView({block: 'center'}); true"); await sleep(300); const r = await send("Page.captureScreenshot", { format: "png" }, S2); fs.writeFileSync(path.join(process.env.SCENE_SHOT, "scene-files-wide.png"), Buffer.from(r.data, "base64")); }
+  // The film beats: card:, enter:/exit:, (shocked), zoom:/wide, room:, the letterbox.
+  await ev2("document.body.classList.remove('notes-wide'); true");
+  for (let k = 0; k < 20 && !(await ev2("[...document.querySelectorAll('.scene')].some(s => [...s.querySelectorAll('.scene-name')].some(n => n.textContent === 'Sam') && s.offsetParent)")); k++) {
+    await ev2("[...document.querySelectorAll('.slide-nav .slide-btn')].find(b=>b.textContent.trim()==='▶').click(); true"); await sleep(700);
+  }
+  const W = "[...document.querySelectorAll('.scene')].find(s => [...s.querySelectorAll('.scene-name')].some(n => n.textContent === 'Sam') && s.offsetParent)";
+  const SCALE = `(() => { const m = /scale\\(([\\d.]+)\\)/.exec(${W}.querySelector('.scene-cam').style.transform); return m ? +m[1] : 1; })()`;
+  const film = { offAtStart: await ev2(`[...${W}.querySelectorAll('.scene-actor')].find(a => /Sam/.test(a.textContent)).classList.contains('is-offstage')`),
+    bad: await ev2(`[...${W}.querySelectorAll('.scene-bad')].map(b => b.textContent)`) };
+  await ev2(`${W}.querySelector('.scene-play').click(); true`);
+  await sleep(500);
+  film.cardFirst = await ev2(`(() => { const c = ${W}.querySelector('.scene-card'); return !c.hidden && c.classList.contains('is-on') ? c.textContent.trim() : null; })()`);
+  film.rolling = await ev2(`${W}.classList.contains('is-rolling')`);
+  if (process.env.SCENE_SHOT) { await ev2(`${W}.scrollIntoView({block: 'center'}); true`); await sleep(300); const r = await send("Page.captureScreenshot", { format: "png" }, S2); fs.writeFileSync(path.join(process.env.SCENE_SHOT, "scene-film-card.png"), Buffer.from(r.data, "base64")); }
+  for (let k = 0; k < 160; k++) {
+    await sleep(150);
+    const st = await ev2(`(() => { const w = ${W}, sam = [...w.querySelectorAll('.scene-actor')].find(a => /Sam/.test(a.textContent));
+      return { beat: +w.getAttribute('data-beat'), waiting: w.classList.contains('is-waiting'), card: !w.querySelector('.scene-card').hidden,
+        samOff: sam.classList.contains('is-offstage'), shocked: !!w.querySelector('.scene-figure.is-shocked'), scale: ${SCALE},
+        room: w.querySelector('.scene-stage').style.getPropertyValue('--scene-art'), seen: w.hasAttribute('data-seen'),
+        bubble: (w.querySelector('.scene-bubble:not([hidden])') || {}).textContent || '' }; })()`);
+    if (st.beat >= 2 && !st.card) film.cardGone = true;
+    if (st.beat >= 3 && st.beat <= 4 && !st.samOff) film.onAfterEnter = true;
+    if (st.shocked) film.shocked = true;
+    if (st.beat === 6 || st.beat === 7) film.zoomBoard = Math.max(film.zoomBoard || 0, st.scale);
+    if (st.beat === 8 && st.scale === 1) film.wideAfter = true;
+    if (st.beat === 10 || st.beat === 11) film.zoomSam = Math.max(film.zoomSam || 0, st.scale);
+    if (st.room) film.room = st.room;
+    if (st.beat === 6 && process.env.SCENE_SHOT && !film.shot) { film.shot = 1; await sleep(900); const r = await send("Page.captureScreenshot", { format: "png" }, S2); fs.writeFileSync(path.join(process.env.SCENE_SHOT, "scene-film-zoom.png"), Buffer.from(r.data, "base64")); }
+    if (st.waiting) await ev2(`${W}.querySelector('.scene-play').click(); true`);
+    if (st.seen) { await sleep(1000); film.offAtEnd = st.samOff; film.zoomEnd = await ev2(`${SCALE}`) !== 1; film.rollingEnd = await ev2(`${W}.classList.contains('is-rolling')`); break; }
+  }
+  out.film = film;
 } catch (e) {
   out.error = String(e && e.stack || e);
 } finally {

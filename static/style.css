@@ -5480,3 +5480,33 @@ body.lab-page .lab-wrap { flex: 1; height: auto; }
 .scene-board.is-split .scene-code, .scene-board.is-split .scene-out, .scene .scene-board.is-split .scene-sheet-page { font-size: clamp(12px, 2.2cqi, 18px); }
 body.notes-wide .notes-body .scene:has(.scene-board.is-split), body.notes-wide #live-notes .scene:has(.scene-board.is-split) {
   --scene-w: min(1150px, calc(100vw - 48px)); width: var(--scene-w); max-width: none; position: relative; left: 50%; margin-left: calc(var(--scene-w) / -2); }
+
+/* Scenes as film (Dec 2026, the teacher, shown a NINJIO episode: "can we
+   make our scripts more movie like?"; notes.js zoom:/wide, card:, room:,
+   enter:/exit:, (shocked)). The camera is .scene-cam, moved by a transform
+   the script sets; the stage's overflow: hidden is the frame. */
+.scene-cam { position: relative; display: flex; flex-direction: column; gap: 10px; transform-origin: 0 0;
+  transition: transform .9s cubic-bezier(.45, 0, .2, 1); }
+.scene-card { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: #0b0b0f; color: #f5f0e6; text-align: center; font: 700 clamp(20px, 4.2cqi, 34px)/1.3 var(--sans, inherit);
+  letter-spacing: .02em; opacity: 0; transition: opacity .45s ease; }
+.scene-card.is-on { opacity: 1; }
+.scene-card p { margin: 0; }
+.scene-cut { position: absolute; inset: 0; z-index: 5; background: #000; opacity: 0; pointer-events: none; }
+.scene-cut.is-on { animation: scene-cut .9s ease-in-out; }
+@keyframes scene-cut { 0% { opacity: 0; } 40%, 55% { opacity: 1; } 100% { opacity: 0; } }
+.scene-actor { transition: transform .7s ease, opacity .7s ease; }
+.scene-actor.is-left.is-offstage { transform: translateX(-160%); opacity: 0; }
+.scene-actor.is-right.is-offstage { transform: translateX(160%); opacity: 0; }
+.scene-figure.is-shocked { animation: scene-shock .5s ease-out; }
+@keyframes scene-shock { 0%, 100% { transform: none; } 15% { transform: translateY(-14px) scale(1.04); }
+  35% { transform: translateX(-6px); } 55% { transform: translateX(6px); } 75% { transform: translateX(-3px); } }
+/* The letterbox, while the scene rolls. Over the frame's edges only. */
+.scene-stage::before, .scene-stage::after { content: ""; position: absolute; left: 0; right: 0; height: 0; z-index: 4; background: #000;
+  transition: height .5s ease; pointer-events: none; }
+.scene-stage::before { top: 0; } .scene-stage::after { bottom: 0; }
+.scene.is-rolling .scene-stage::before, .scene.is-rolling .scene-stage::after { height: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .scene-cam, .scene-actor, .scene-card, .scene-stage::before, .scene-stage::after { transition: none; }
+  .scene-cut.is-on, .scene-figure.is-shocked { animation: none; }
+}
