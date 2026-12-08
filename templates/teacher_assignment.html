@@ -62,6 +62,11 @@
       <a class="btn" id="puzzle-progress" href="{{ url_for('puzzle_progress_page', slug=assignment.slug) }}"
          title="Each student's puzzles: solved, how many runs it took, and who is stuck">🧩 Puzzle progress</a>
     {% endif %}
+    {#  Every answer in the lesson, slide by slide (answer_key_page; Dec 2026). #}
+    {% if assignment.kind not in ("lab", "discussion") %}
+      <a class="btn" id="answer-key" href="{{ url_for('answer_key_page', slug=assignment.slug) }}"
+         title="Every answer in this lesson, slide by slide: questions, predictions, Try It steps, puzzles and each level's solution">🔑 Answer key</a>
+    {% endif %}
     {#  The exit ticket's answers, a row per student (exit_ticket_page; Dec 2026). #}
     {% if exit_count %}
       <a class="btn" id="exit-ticket" href="{{ url_for('exit_ticket_page', slug=assignment.slug) }}"

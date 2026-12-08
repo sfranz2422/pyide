@@ -42,6 +42,7 @@ import autograde_web
 import autograde_flask
 import lab_checks
 import hints
+import answer_key
 import quiz
 import puzzle_demos
 import library
@@ -3243,6 +3244,35 @@ def exit_ticket_page(slug):
         ctx = user_context(db)
         ctx.update(assignment=item, in_class=course, table=_exit_table(db, item))
         return render_template("exit_ticket.html", **ctx)
+    finally:
+        db.close()
+
+
+# ---------------------------------------------------------------------------
+# The answer key (answer_key.py; Dec 2026, the teacher: answers to the
+# puzzles and exercises of the classes he knows least). Slide by slide, every
+# question's key, prediction, Try It step, puzzle and level's solution, from
+# the notes as the teacher has them. The assignment's own teacher only: it is
+# every answer in the lesson.
+# ---------------------------------------------------------------------------
+
+@app.get("/teacher/<slug>/key")
+def answer_key_page(slug):
+    db = SessionLocal()
+    try:
+        user, bounce = _require_teacher(db)
+        if bounce:
+            return bounce
+        item = db.query(accounts.Assignment).filter(
+            accounts.Assignment.slug == slug, accounts.Assignment.app.in_(EDITOR_IDES)).first()
+        if item is None or item.teacher_id != user.id:
+            abort(404)
+        _, course = _class_of(db, item)
+        notes = item.file_map().get(_notes_name(item)) or ""
+        ctx = user_context(db)
+        ctx.update(assignment=item, in_class=course, key=answer_key.build(notes),
+                   missing=answer_key.missing(notes), key_ide=_ide_of(item))
+        return render_template("answer_key.html", **ctx)
     finally:
         db.close()
 

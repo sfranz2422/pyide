@@ -133,6 +133,7 @@ exactly as `parse` does; test_quiz.py runs both on the same blocks.
 import hashlib
 import re
 
+import answer_key
 import hints
 from html import escape
 from html.parser import HTMLParser
@@ -432,7 +433,9 @@ def redact(md):
     """The notes with every answer key taken out — the questions' keys, and
     the tests' hints and code (hints.py: what a student pays for is not to
     be free in the page's source). Safe to run twice."""
-    return hints.strip(_redact_quiz(md))
+    # And the teacher's ```solution blocks (answer_key.py): the exercise's
+    # answer in the page's source would be the exercise done.
+    return answer_key.strip(hints.strip(_redact_quiz(md)))
 
 
 def _redact_quiz(md):

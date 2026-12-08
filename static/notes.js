@@ -2706,6 +2706,12 @@ window.PyIDENotes = (function () {
       try { tests.renderBlocks(root); } catch (e) { /* left as code */ }
     }
     // A ```try-start block is the start of a Try It box (noteTryOrder), never shown.
+    /* A ```solution block is the teacher's answer to what's above it
+       (answer_key.py), shown on the key page only: never on a slide, the
+       teacher's own included. Students never get it at all (quiz.redact). */
+    Array.prototype.forEach.call(root.querySelectorAll("pre > code.language-solution"), function (c) {
+      c.parentNode.parentNode.removeChild(c.parentNode);
+    });
     Array.prototype.forEach.call(root.querySelectorAll("pre > code.language-try-start"), function (c) {
       c.parentNode.parentNode.removeChild(c.parentNode);
     });

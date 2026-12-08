@@ -5370,6 +5370,10 @@ body.lab-page .lab-wrap { flex: 1; height: auto; }
 .scene-guess.is-done { border-color: #1a7f37; background: #f0fff4; }
 /* While a guess is up a click on the stage does nothing (it is Next only between talk boxes): no hand cursor promising one. */
 .scene.is-asking .scene-stage { cursor: default; }
+/* A guess holds the stage: a click there does nothing, so it mustn't look
+   clickable. While the camera is in, its transform is what moves. */
+.scene-stage.is-guessing { cursor: default; }
+.scene.is-zoomed .scene-cam { will-change: transform; }
 @keyframes scene-pop { from { transform: scale(.6); opacity: 0; } }
 @keyframes scene-bob { to { transform: translateY(-6px); } }
 @keyframes scene-blink { 50% { opacity: 0; } }
