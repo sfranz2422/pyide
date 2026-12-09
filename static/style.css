@@ -5409,6 +5409,16 @@ body.lab-page .lab-wrap { flex: 1; height: auto; }
 .scene-code .hi-operator, .scene-code .hi-punct, .scene-code .hi-bracket { color: #89ddff; }
 .scene-code .hi-tag { color: #f07178; }
 .scene-code .hi-attribute { color: #c792ea; }
+/* The code to type in a step's box (notes.js, .hi-code): the editor's colors, the light editor's on a light slide. */
+.hi-code .hi-keyword { color: light-dark(#770088, #c792ea); }
+.hi-code .hi-string { color: light-dark(#aa1111, #c3e88d); }
+.hi-code .hi-number { color: light-dark(#116644, #f78c6c); }
+.hi-code .hi-comment { color: light-dark(#aa5500, #8fa89a); font-style: italic; }
+.hi-code .hi-builtin { color: light-dark(#3300aa, #ffcb6b); }
+.hi-code .hi-def, .hi-code .hi-call { color: light-dark(#0000ff, #82aaff); }
+.hi-code .hi-operator, .hi-code .hi-punct, .hi-code .hi-bracket { color: light-dark(#555555, #89ddff); }
+.hi-code .hi-tag { color: light-dark(#117700, #f07178); }
+.hi-code .hi-attribute { color: light-dark(#0000cc, #c792ea); }
 
 /* The students stand taller than the robot (Dec 2026, the teacher: their
    proportion was off at the same height); the floor and their bubbles make

@@ -177,6 +177,11 @@ check("  'It should print' in the step's box stands out (bigger)", r.get("expect
 check("  an output box under it from the start, saying ▶ Run fills it", "Press ▶ Run" in (r.get("empty") or ""), r.get("empty"))
 check("  ▶ Run shows what the box prints, and checks nothing", "Output" in ((r.get("ran") or {}).get("shown") or "")
       and "hayride" in ((r.get("ran") or {}).get("shown") or "") and set((r.get("ran") or {}).get("marks") or ["x"]) == {"○"}, r.get("ran"))
+tt = r.get("typeThis") or {}
+check("the code to type in a step's box is in the editor's colors, its text unchanged",
+      tt.get("text") == 'print("hay" + "ride")' and tt.get("builtin") == "print" and tt.get("colored") is True, tt)
+check("  code in a sentence is colored too (`crop = …`, then `print(crop)`)", tt.get("inSentence") is True, tt)
+check("  what it should print is left as it is (not code to type)", tt.get("expect") is False, tt)
 check("  paste into the box is refused", r.get("pasteRefused") is True)
 tr = r.get("typedReal") or {}
 check("the box has the editor's code colors (a CodeMirror in the page editor's theme)",

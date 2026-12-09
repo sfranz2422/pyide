@@ -2739,6 +2739,25 @@ window.PyIDENotes = (function () {
     if (window.IDESnippets) {
       try { window.IDESnippets.renderBlocks(root); } catch (e) { /* left as code */ }
     }
+    /* The code to type in a step's box, in the editor's colors (Dec 2026,
+       the teacher: "the try it boxes that tell you what to type should also
+       be code colored"). Code in the box's words and code blocks — never in
+       its "It should print" line or a ```text output (markExpect's), never
+       a run or predict block, which snippets.js has made its own by
+       now) and the scene board's tokenizer (hiLine), one line at a time.
+       Only spans are added, so its text — what Copy to editor and the
+       bubble read — is unchanged. Its colors follow the slide's light or
+       dark (light-dark() in style.css). */
+    Array.prototype.forEach.call(root.querySelectorAll(".pop-box p code, .pop-box li code, .pop-box pre > code"), function (c) {
+      var p = c.parentNode;
+      // Code in a sentence too ("`crop = …`, then `print(crop)`"), but never what it should print.
+      if (p.closest(".says-expect")) return;
+      if (/language-(text|output|plain)/.test(c.className) || c.querySelector("*")) return;
+      var text = c.textContent.replace(/\n$/, "");
+      var lang = sceneLang([{ kind: "code", text: text }]);
+      c.innerHTML = text.split("\n").map(function (l) { return hiLine(l, lang); }).join("\n");
+      c.classList.add("hi-code");
+    });
     // ```puzzle blocks (puzzle.js), where it's loaded beside snippets.js,
     // whose worker runs them; elsewhere they stay the board as text.
     if (window.IDEPuzzle && window.IDESnippets) {

@@ -63,6 +63,12 @@ try {
   out.cards = await s("document.querySelectorAll('.try-step .tests-card[data-try] .tests-run').length");
   out.noBubble = await s("!document.querySelector('.editor-tip')");
   out.expectBig = await s("(function(){ var p=[...document.querySelectorAll('.pop-box p')].find(p=>/should print/.test(p.textContent)); return !!p && p.classList.contains('says-expect') && parseFloat(getComputedStyle(p).fontSize) > parseFloat(getComputedStyle(p.parentNode).fontSize); })()");
+  // The code to type, in the editor's colors (Dec 2026), its text unchanged.
+  out.typeThis = await s(`(function(){ var c=[...document.querySelectorAll('.pop-box p > code')].find(c => /hay/.test(c.textContent) && c.parentNode.textContent.trim() === c.textContent.trim());
+    if (!c) return null; var str=c.querySelector('.hi-string'), b=c.querySelector('.hi-builtin');
+    return { text: c.textContent, builtin: b && b.textContent, colored: !!str && getComputedStyle(str).color !== getComputedStyle(c).color,
+             expect: [...document.querySelectorAll('.says-expect code')].some(e => e.classList.contains('hi-code')),
+             inSentence: [...document.querySelectorAll('.pop-box p code')].filter(e => /crop/.test(e.textContent)).every(e => e.querySelector('.hi-string, .hi-builtin')) }; })()`);
   // Python has to be up in the page before a check can run.
   await until(s, "(function(){ var c=document.querySelector('.try-step .tests-run'); return c && !c.hidden; })()", 20000);
 
