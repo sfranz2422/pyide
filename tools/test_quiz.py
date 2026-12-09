@@ -335,6 +335,13 @@ for _what, _slug in (("an assignment", _va), ("a lesson", _vl), ("an A+ lab", _v
     page = stranger.get("/view/%s/a/%s" % (_vt, _slug)).get_data(as_text=True)
     check("a class's view-only link, %s" % _what, not leaks(page) and "len(" in page,
           leaks(page) or ("" if "len(" in page else "the question is not there at all"))
+# The curriculum link (curriculum): every one of those again, hidden ones
+# included, as an observer opens them.
+_cu = re.search(r'/curriculum/([A-Za-z0-9_-]+)"', teacher.get("/teacher").get_data(as_text=True)).group(1)
+for _what, _slug in (("an assignment", _va), ("a lesson", _vl), ("an A+ lab", _vb), ("a discussion", _vd)):
+    page = stranger.get("/curriculum/%s/a/%s" % (_cu, _slug)).get_data(as_text=True)
+    check("the curriculum link, %s" % _what, not leaks(page) and "len(" in page,
+          leaks(page) or ("" if "len(" in page else "the question is not there at all"))
 page = kid.get("/a/" + _vb).get_data(as_text=True)
 check("an A+ lab's page, its notes beside it", not leaks(page) and "len(" in page,
       leaks(page) or ("" if "len(" in page else "the question is not there at all"))

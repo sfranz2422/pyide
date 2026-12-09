@@ -206,7 +206,13 @@
                               is no sign-in at all
     #}
     {% if visitor %}
+      {% if visitor_back %}
+        {#  The curriculum link (app.py curriculum_item): back to every class, and the teacher's slides, sandboxed. #}
+        <a class="btn" href="{{ visitor_back }}">{{ visitor_back_label }}</a>
+        {% if visitor_deck %}<a class="btn" id="visitor-deck" href="{{ visitor_deck }}" target="_blank" rel="noopener">📺 Teacher slides</a>{% endif %}
+      {% else %}
       <a class="btn" href="{{ url_for('class_view', token=visitor) }}">Back to {{ course.name }}</a>
+      {% endif %}
     {% elif student_preview %}
       {#  What a student on this assignment has — Saved, and Turn in — shown
           but doing nothing: a preview keeps nothing (student_preview). #}
@@ -330,7 +336,7 @@
 
 {% if visitor %}
 <div class="banner">
-  <strong>View only</strong> — this is the assignment as {{ course.name }} starts it.
+  <strong>View only</strong> — this is the assignment as {% if visitor_back %}a student starts it{% else %}{{ course.name }} starts it{% endif %}.
   You can run it, but nothing is saved or turned in, and its questions can't be answered here.
 </div>
 {% elif readonly %}

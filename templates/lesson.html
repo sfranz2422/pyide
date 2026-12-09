@@ -48,7 +48,13 @@
       <span id="theme-glyph">☾</span>
     </button>
     {% if visitor %}
+      {% if visitor_back %}
+        {#  The curriculum link (app.py curriculum_item): back to every class, and the teacher's slides, sandboxed. #}
+        <a class="btn" href="{{ visitor_back }}">{{ visitor_back_label }}</a>
+        {% if visitor_deck %}<a class="btn" id="visitor-deck" href="{{ visitor_deck }}" target="_blank" rel="noopener">📺 Teacher slides</a>{% endif %}
+      {% else %}
       <a class="btn" href="{{ url_for('class_view', token=visitor) }}">Back to {{ course.name }}</a>
+      {% endif %}
       <span class="chip" title="Nothing here is saved or turned in">View only</span>
     {% elif user %}
       {#  Turn in: the answers are already kept as they are given, so this

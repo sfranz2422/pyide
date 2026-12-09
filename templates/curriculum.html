@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curriculum — Online IDE</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Sans+3:wght@400;600;700&family=Ubuntu:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='site_look.css') }}">
+<script>
+  try {
+    var saved = localStorage.getItem("pyide-theme");
+    if (saved) document.documentElement.setAttribute("data-theme", saved);
+  } catch (e) {}
+</script>
+<style>
+  .cur-class { margin: 10px 0; border: 1px solid rgba(127, 127, 127, .35); border-radius: 12px; padding: 4px 14px; }
+  .cur-class > summary { cursor: pointer; padding: 8px 0; font-size: 19px; font-weight: 700; }
+  .cur-class > summary .dim { font-size: 14px; font-weight: 400; }
+  .cur-group { margin: 14px 0 4px; font-size: 16px; opacity: .85; }
+  .cur-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 0;
+    border-top: 1px solid rgba(127, 127, 127, .18); }
+  .cur-row .cur-title { flex: 1 1 260px; min-width: 0; }
+  .cur-tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: rgba(127, 127, 127, .18); white-space: nowrap; }
+  .cur-tag.is-hidden { background: rgba(210, 153, 34, .22); }
+  .cur-find { width: min(420px, 100%); margin: 6px 0 4px; }
+</style>
+</head>
+<body class="class-page class-student curriculum-page">
+
+<header class="bar">
+  <div class="brand"><a class="brandlink" href="{{ url_for('home') }}"><img class="logo" src="/static/logo.svg" alt=""> Online IDE</a></div>
+  <div class="meta"><span class="pagetitle">Curriculum</span></div>
+  <div class="actions"><span class="chip" title="Nothing opened from here is saved or turned in">View only</span></div>
+</header>
+
+<main class="sheet">
+  {#  The curriculum link (app.py curriculum): every class of one teacher,
+      hidden assignments too, for observers. Titles and links only: no
+      names, grades or answer keys. #}
+  <h1>{% if teacher_name %}{{ teacher_name }}'s curriculum{% else %}The curriculum{% endif %}</h1>
+  <p class="dim">Every class and every assignment, including ones students haven't been given yet.
+    Open any of them to look at it or run its code; nothing is saved, turned in or recorded.</p>
+  <input class="field cur-find" id="cur-find" type="search" placeholder="Find an assignment…" aria-label="Find an assignment">
+
+  {% for c in classes %}
+  <details class="cur-class">
+    <summary>{{ c.name }} <span class="dim">· {{ c.entries|rejectattr("group")|list|length }} assignments</span></summary>
+    {% for e in c.entries %}
+      {% if e.group %}
+        <h2 class="cur-group">{{ e.title }}</h2>
+      {% else %}
+        <div class="cur-row" data-title="{{ e.title|lower }}">
+          <span class="cur-title">{{ "📘" if e.kind == "lesson" else "🛠" if e.kind == "lab" else "💬" if e.kind == "discussion" else "📝" }}
+            <a href="{{ url_for('curriculum_item', token=token, slug=e.slug) }}">{{ e.title }}</a></span>
+          {% if e.ide == "webide" %}<span class="cur-tag">Web</span>{% elif e.ide == "flaskide" %}<span class="cur-tag">Flask / SQL / PHP</span>{% endif %}
+          {% if e.hidden %}<span class="cur-tag is-hidden" title="Students don't have this one yet">Not assigned yet</span>{% endif %}
+          {% if e.deck %}<a class="btn small" href="{{ url_for('curriculum_slides', token=token, slug=e.slug) }}" target="_blank" rel="noopener">📺 Teacher slides</a>{% endif %}
+          <a class="btn btn-primary small" href="{{ url_for('curriculum_item', token=token, slug=e.slug) }}">Open</a>
+        </div>
+      {% endif %}
+    {% endfor %}
+  </details>
+  {% else %}
+    <p class="dim">Nothing here yet.</p>
+  {% endfor %}
+</main>
+<script>
+(function () {
+  "use strict";
+  // Find: open the classes with a match, show only the matching rows.
+  var find = document.getElementById("cur-find");
+  find.addEventListener("input", function () {
+    var q = find.value.trim().toLowerCase();
+    Array.prototype.forEach.call(document.querySelectorAll(".cur-class"), function (d) {
+      var any = false;
+      Array.prototype.forEach.call(d.querySelectorAll(".cur-row"), function (r) {
+        var hit = !q || r.getAttribute("data-title").indexOf(q) >= 0;
+        r.hidden = !hit;
+        any = any || hit;
+      });
+      Array.prototype.forEach.call(d.querySelectorAll(".cur-group"), function (h) { h.hidden = !!q; });
+      d.hidden = !any;
+      d.open = !!q && any;
+    });
+  });
+})();
+</script>
+</body>
+</html>

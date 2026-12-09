@@ -757,6 +757,18 @@ class GradebookHidden(Base):
     assignment_id = Column(Integer, primary_key=True, autoincrement=False)
 
 
+class CurriculumLink(Base):
+    """A teacher's curriculum link (/curriculum/<token>; Dec 2026, the
+    teacher: observers from his CHS classes should "see all the curriculum
+    and not just the stuff that is live"). One per teacher, for all their
+    classes; New link on the dashboard replaces the token. PyIDE's own
+    table, so accounts.py is untouched."""
+    __tablename__ = "curriculum_links"
+
+    teacher_id = Column(Integer, primary_key=True, autoincrement=False)
+    token = Column(String(40), nullable=False, unique=True, index=True)
+
+
 class SkywardSent(Base):
     """An assignment already sent to Skyward for a class, and the scores that
     went: Skyward's "Import Scores and Create Assignments" always makes a NEW
@@ -1365,7 +1377,7 @@ def _sign_out_idle_student():
                 # A view-only link asks no one to sign in: an administrator
                 # signed in here as a student, two hours idle, is shown the
                 # page signed out, which is all it ever shows anyone.
-                and not request.path.startswith("/view/")):
+                and not request.path.startswith(("/view/", "/curriculum/"))):
             return redirect(url_for("login", next=request.full_path.rstrip("?")))
         return
     # A session from before this existed starts its clock now, rather than
@@ -4497,7 +4509,9 @@ def teacher_home():
                    classroom_on=classroom_configured(),
                    classroom_email=link.google_email if link else "",
                    classroom_connected=link is not None,
-                   classroom_just=request.args.get("classroom") == "connected")
+                   classroom_just=request.args.get("classroom") == "connected",
+                   curriculum_url=url_for("curriculum", token=_curriculum_token(db, user),
+                                          _external=True, _scheme=_scheme()))
         return render_template("teacher.html", **ctx)
     finally:
         db.close()
@@ -7665,29 +7679,38 @@ def class_view_item(token, slug):
             abort(404)
         ctx = _as_visitor(db)
         ctx.update(visitor=token, course=course)
-        if _is_lesson(item):
-            ctx.update(item=item, notes=quiz.redact(_lesson_notes(item)),
-                       submitted_at="", live=None, waiting=False, is_host=False,
-                       attend_class=None)
-            return render_template("lesson.html", **ctx)
-        if _is_lab(item) and _lab_of(item) is not None:
-            # The lab, kept in the visitor's browser and saved nowhere.
-            ctx.update(scenario=_lab_of(item), lab_item=item, lab_saves=False,
-                       lab_notes=_lab_notes(item), attend_class=None)
-            return render_template("lab_sandbox.html", **ctx)
-        if _is_discussion(item):
-            # The teacher's post only: the class's posts carry their names,
-            # and the view-only link is for people who aren't the class.
-            ctx.update(item=item, prompt=quiz.redact(item.file_map().get(_notes_name(item), "")),
-                       rules=_discussion_rules(item), is_teacher=False, can_post=False,
-                       signed_in=False, attend_class=None)
-            return render_template("discussion.html", **ctx)
-        ctx.update(code=item.code, files=quiz.redact_files(item.file_map()),
-                   title=item.title, author="", readonly=True, authoring=False,
-                   slug=None, shared_at=None)
-        return render_template("index.html", **ctx)
+        return _visitor_page(item, ctx)
     finally:
         db.close()
+
+
+def _visitor_page(item, ctx):
+    """An assignment as a visitor gets it (a class's view-only link, the
+    curriculum link): the starter code, runnable and read-only, or a
+    lesson's slides; the answer keys out, as from every other exit."""
+    if _is_lesson(item):
+        ctx.update(item=item, notes=quiz.redact(_lesson_notes(item)),
+                   submitted_at="", live=None, waiting=False, is_host=False,
+                   attend_class=None)
+        return render_template("lesson.html", **ctx)
+    if _is_lab(item) and _lab_of(item) is not None:
+        # The lab, kept in the visitor's browser and saved nowhere.
+        ctx.update(scenario=_lab_of(item), lab_item=item, lab_saves=False,
+                   lab_notes=_lab_notes(item), attend_class=None)
+        return render_template("lab_sandbox.html", **ctx)
+    if _is_discussion(item):
+        # The teacher's post only: the class's posts carry their names,
+        # and the view-only link is for people who aren't the class.
+        ctx.update(item=item, prompt=quiz.redact(item.file_map().get(_notes_name(item), "")),
+                   rules=_discussion_rules(item), is_teacher=False, can_post=False,
+                   signed_in=False, attend_class=None)
+        return render_template("discussion.html", **ctx)
+    # Its own IDE's page: a web or Flask project read as Python showed its
+    # page's HTML as a Python program.
+    ctx.update(ide=_ide_of(item), code=item.code, files=quiz.redact_files(item.file_map()),
+               title=item.title, author="", readonly=True, authoring=False,
+               slug=None, shared_at=None)
+    return render_template("index.html", **ctx)
 
 
 @app.post("/api/class/<int:class_id>/view-link")
@@ -7705,6 +7728,185 @@ def renew_view_link(class_id):
         db.commit()
         return jsonify(url=url_for("class_view", token=course.view_token,
                                    _external=True, _scheme=_scheme()))
+    finally:
+        db.close()
+
+
+# --------------------------------------------------------------------------
+# The curriculum link
+# --------------------------------------------------------------------------
+# For observers (Dec 2026, the teacher: people from his CHS classes coming to
+# watch him teach should see the whole curriculum, not only what's live).
+# One link for ALL of a teacher's classes, hidden assignments included and
+# marked "Not assigned yet"; each opens as the view-only link opens it (a
+# visitor's page: nothing saved, answered, turned in or recorded, whoever is
+# signed in), and the assignment's teacher slides open from it. Never an
+# answer key (the teacher's choice): notes go out redacted as from every
+# other exit. No names, grades or leaderboards: the page is built here from
+# the classes' rows, never from what the class page shows students. No
+# expiry (the teacher's choice); New link on the dashboard ends the old one.
+# Archived assignments are left out: they're the past, not the curriculum.
+
+def _curriculum_token(db, user):
+    row = db.query(CurriculumLink).filter_by(teacher_id=user.id).first()
+    if row is None:
+        row = CurriculumLink(teacher_id=user.id, token=secrets.token_urlsafe(12))
+        db.add(row)
+        try:
+            db.commit()
+        except IntegrityError:
+            # Two workers making one at once: the first one's stands.
+            db.rollback()
+            row = db.query(CurriculumLink).filter_by(teacher_id=user.id).first()
+    return row.token
+
+
+def _curriculum_teacher(db, token):
+    """The teacher whose curriculum link this is, or None."""
+    if not token or not re.fullmatch(r"[A-Za-z0-9_-]{8,40}", token):
+        return None
+    row = db.query(CurriculumLink).filter_by(token=token).first()
+    return db.query(accounts.User).filter_by(id=row.teacher_id).first() if row else None
+
+
+def _curriculum_item(db, teacher, slug):
+    """An assignment in one of the teacher's classes, not archived, or None."""
+    item = db.query(accounts.Assignment).filter(accounts.Assignment.slug == slug,
+                                                accounts.Assignment.app.in_(EDITOR_IDES)).first()
+    if item is None or item.archived or item.teacher_id != teacher.id:
+        return None, None
+    course = (db.query(accounts.Course)
+                .join(accounts.ClassItem, accounts.ClassItem.class_id == accounts.Course.id)
+                .filter(accounts.ClassItem.assignment_id == item.id,
+                        accounts.Course.teacher_id == teacher.id,
+                        accounts.Course.app.in_(EDITOR_IDES))
+                .order_by(accounts.Course.id).first())
+    return (item, course) if course is not None else (None, None)
+
+
+def _has_deck(db, item):
+    return bool(item.deck_id) or db.query(TeacherDeck.id).filter_by(assignment_id=item.id).first() is not None
+
+
+@app.get("/curriculum/<token>")
+def curriculum(token):
+    db = SessionLocal()
+    try:
+        teacher = _curriculum_teacher(db, token)
+        if teacher is None:
+            return render_template("404.html", message="That curriculum link isn't "
+                                   "one any more. Ask the teacher for the new one."), 404
+        classes = (db.query(accounts.Course)
+                     .filter(accounts.Course.teacher_id == teacher.id, accounts.Course.app.in_(EDITOR_IDES))
+                     .order_by(accounts.Course.name, accounts.Course.id).all())
+        out = []
+        for course in classes:
+            rows = (db.query(accounts.ClassItem).filter_by(class_id=course.id)
+                      .order_by(accounts.ClassItem.position, accounts.ClassItem.id).all())
+            ids = [r.assignment_id for r in rows if r.assignment_id]
+            items = ({a.id: a for a in db.query(accounts.Assignment)
+                      .options(defer(accounts.Assignment.files), defer(accounts.Assignment.code))
+                      .filter(accounts.Assignment.id.in_(ids))} if ids else {})
+            decks = ({d.assignment_id for d in db.query(TeacherDeck.assignment_id)
+                      .filter(TeacherDeck.assignment_id.in_(ids))} if ids else set())
+            entries = []
+            for r in rows:
+                if r.kind == "material":
+                    continue
+                if r.assignment_id is None:
+                    entries.append({"group": True, "title": r.title})
+                    continue
+                a = items.get(r.assignment_id)
+                if a is None or a.archived:
+                    continue
+                entries.append({"group": False, "title": a.title, "slug": a.slug, "kind": a.kind,
+                                "ide": _ide_of(a), "hidden": bool(r.hidden),
+                                "deck": (bool(a.deck_id) or a.id in decks) and a.kind not in ("lab", "discussion")})
+            # A heading with nothing under it says nothing.
+            kept = [e for k, e in enumerate(entries)
+                    if not e["group"] or any(not x["group"] for x in entries[k + 1:k + 2])]
+            if any(not e["group"] for e in kept):
+                out.append({"name": course.name, "entries": kept})
+        ctx = _as_visitor(db)
+        ctx.update(classes=out, token=token, teacher_name=(teacher.name or "").strip())
+        return render_template("curriculum.html", **ctx)
+    finally:
+        db.close()
+
+
+@app.get("/curriculum/<token>/a/<slug>")
+def curriculum_item(token, slug):
+    db = SessionLocal()
+    try:
+        teacher = _curriculum_teacher(db, token)
+        item, course = _curriculum_item(db, teacher, slug) if teacher else (None, None)
+        if item is None:
+            abort(404)
+        ctx = _as_visitor(db)
+        ctx.update(visitor=token, course=course,
+                   visitor_back=url_for("curriculum", token=token), visitor_back_label="All classes",
+                   visitor_deck=(url_for("curriculum_slides", token=token, slug=slug)
+                                 if _has_deck(db, item) and item.kind not in ("lab", "discussion") else None))
+        return _visitor_page(item, ctx)
+    finally:
+        db.close()
+
+
+#: Ahead of a deck sent through the curriculum link: the decks keep their
+#: class list and scores in localStorage, and the page is sandboxed below
+#: with no origin, where touching localStorage throws. In memory instead,
+#: so a deck runs and keeps nothing.
+_DECK_STORAGE_SHIM = ("<script>(function(){var m={};var s={getItem:function(k){return k in m?m[k]:null},"
+                      "setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},"
+                      "clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},"
+                      "get length(){return Object.keys(m).length}};"
+                      "try{Object.defineProperty(window,'localStorage',{value:s,configurable:true});"
+                      "Object.defineProperty(window,'sessionStorage',{value:s,configurable:true})}catch(e){}})();</script>")
+
+
+@app.get("/curriculum/<token>/slides/<slug>")
+def curriculum_slides(token, slug):
+    """The assignment's teacher slides, for an observer. The teacher's own
+    copy runs with the teacher's sign-in (teacher_deck), which is why it is
+    never served to anyone else as it is. Here it is SANDBOXED (scripts,
+    no origin): it can't reach this site's cookies or storage as whoever
+    opens it, so a student given the link runs nothing as themselves."""
+    db = SessionLocal()
+    try:
+        teacher = _curriculum_teacher(db, token)
+        item, _ = _curriculum_item(db, teacher, slug) if teacher else (None, None)
+        if item is None or item.kind in ("lab", "discussion"):
+            abort(404)
+        deck = _deck_of(db, item)
+        if deck is None:
+            abort(404)
+        page = deck.html
+        m = re.search(r"<head[^>]*>", page, re.I)
+        page = page[:m.end()] + _DECK_STORAGE_SHIM + page[m.end():] if m else _DECK_STORAGE_SHIM + page
+        resp = Response(page, mimetype="text/html")
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["Content-Security-Policy"] = ("sandbox allow-scripts allow-popups allow-modals allow-forms; "
+                                                   "frame-ancestors 'self'")
+        return resp
+    finally:
+        db.close()
+
+
+@app.post("/api/curriculum-link")
+def renew_curriculum_link():
+    """A new curriculum link; the old one stops working at once."""
+    db = SessionLocal()
+    try:
+        user, bounce = _require_teacher(db)
+        if bounce:
+            return jsonify(error="Only a teacher can do that."), 403
+        row = db.query(CurriculumLink).filter_by(teacher_id=user.id).first()
+        if row is None:
+            _curriculum_token(db, user)
+            row = db.query(CurriculumLink).filter_by(teacher_id=user.id).first()
+        row.token = secrets.token_urlsafe(12)
+        db.commit()
+        return jsonify(url=url_for("curriculum", token=row.token, _external=True, _scheme=_scheme()))
     finally:
         db.close()
 

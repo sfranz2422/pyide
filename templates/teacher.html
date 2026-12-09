@@ -34,6 +34,40 @@
 {% endcall %}
 
 <main class="sheet">
+  {#  The curriculum link, for observers (app.py curriculum): every class and
+      every assignment, hidden ones too, as visitors see them; no answer
+      keys, names or grades. New link ends the old one at once. #}
+  <section class="view-link" aria-label="Curriculum link">
+    <span class="view-link-label">Curriculum link</span>
+    <input id="curriculum-url" class="field" type="text" readonly value="{{ curriculum_url }}"
+           aria-label="Curriculum link for observers" onclick="this.select()">
+    <button id="curriculum-copy" class="btn" type="button">Copy</button>
+    <button id="curriculum-new" class="linkbtn" type="button"
+            title="Make a new link; the old one stops working">New link</button>
+    <span class="dim small">For observers: all your classes, hidden assignments too, with your slides.
+      No answer keys, student names or grades. Nothing opened from it is saved.</span>
+  </section>
+  <script>
+    (function () {
+      var box = document.getElementById("curriculum-url");
+      document.getElementById("curriculum-copy").addEventListener("click", function () {
+        var b = this;
+        box.select();
+        (navigator.clipboard ? navigator.clipboard.writeText(box.value)
+                             : Promise.resolve(document.execCommand("copy")))
+          .then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); });
+      });
+      document.getElementById("curriculum-new").addEventListener("click", function () {
+        if (!confirm("Make a new curriculum link? The current one stops working, "
+                     + "so anyone you gave it to will need the new one.")) return;
+        fetch("/api/curriculum-link", { method: "POST" })
+          .then(function (r) { return r.json(); })
+          .then(function (d) { if (d.url) box.value = d.url; else alert(d.error || "No new link"); })
+          .catch(function () { alert("No new link — check your connection"); });
+      });
+    })();
+  </script>
+
   {#  Classes: one per period, each its own page of assignments. Linked to
       the period's Google Classroom class, which is where its students come
       from. Assignments in a class are on its page, not in the list below. #}

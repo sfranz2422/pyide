@@ -655,6 +655,8 @@ the automatic turn-in compares the draft with what was handed in, so new notes
 there would turn everyone's work in again over a typo. Every `.md` counts as
 notes. `test_notes_follow.py` pins it.
 
+**The curriculum link** (`/curriculum/<token>`, `CurriculumLink` — PyIDE's own table, one per teacher; "The curriculum link" in `app.py`; on the dashboard with Copy and New link; Dec 2026, the teacher: observers from his CHS classes should see all the curriculum, not only what's live, without an account — the teacher chose a link over a username and password). Every class of the teacher, every assignment in it but archived ones, hidden ones marked "Not assigned yet"; each opens as a class's view-only link opens it (`_visitor_page`, now shared: nothing saved, answered, turned in or recorded, whoever is signed in; in its own IDE's page — `_visitor_page` passes `ide`, which the view-only link had left out, so a web project opened as Python). The assignment's teacher slides open from it, **sandboxed** (CSP `sandbox allow-scripts`, no `allow-same-origin`, with an in-memory localStorage put ahead of the deck's scripts, `_DECK_STORAGE_SHIM`), because the teacher's own `/teacher/<slug>/slides` runs with the viewer's sign-in. **No answer keys** (the teacher's choice): notes redacted as everywhere, and no link to the key page; no names, grades or leaderboards; no expiry (New link ends it). `test_curriculum.py`, and test_quiz.py's leak checks.
+
 **Signed out after two idle hours** (`_sign_out_idle_student` in `app.py`,
 `templates/_idle.html`). Students only: signing a teacher out would end their
 live lesson. Polls (any GET to `/api/`) must never count as activity, or an
