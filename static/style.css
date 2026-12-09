@@ -1691,6 +1691,13 @@ body:not(.is-authoring) .notes-body .snippet-guess,
 .snippet-ask { display: block; margin: 8px 10px 0; font-weight: 600; }
 .snippet-guess { font-family: var(--mono, monospace); resize: vertical; }
 .snippet-predict .snippet-code[readonly] { opacity: .85; cursor: default; }
+/* A prediction's code in the editor's colors (snippets.js colorCode): a
+   Try It box's CodeMirror, framed as the snippet's code was, not as a box to type in. */
+.snippet .CodeMirror.try-cm.snippet-cm { border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+            font-size: var(--code-size, 13px); }
+.snippet .CodeMirror.try-cm.snippet-cm.CodeMirror-focused { box-shadow: none; }
+.snippet-cm.is-locked { opacity: .85; }
+.snippet-cm.is-locked .CodeMirror-cursors { visibility: hidden; }
 .snippet-marks { border-top: 1px solid var(--line); padding: 6px 10px; }
 .snippet-mark { display: flex; gap: 8px; align-items: baseline; }
 .snippet-mark.is-right .snippet-mark-sign { color: var(--green); font-weight: 700; }

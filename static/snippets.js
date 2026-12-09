@@ -378,6 +378,33 @@ window.IDESnippets = (function () {
     window.IDEHints.predictCard(o);
   }
 
+  /* A prediction's code in the editor's colors (Dec 2026, the teacher:
+     "the predict exercises should use colored text also"), drawn by
+     code_box.js as a Try It box is. The textarea stays the truth: what's
+     run, Reset and the tests read and set its value, and code_box.js keeps
+     CodeMirror in step (a value set here is sent as `input`). Read only
+     until the prediction is right, as the textarea was: `lock` sets both.
+     Where code_box.js or CodeMirror isn't on the page (a lesson's slides,
+     the answer key), the plain textarea, as before. */
+  function colorCode(area, mode, onRun) {
+    if (!window.IDECodeBox) return null;
+    var cm = null;
+    try { cm = window.IDECodeBox.color(area, { mode: mode, paste: true, onCheck: onRun }); } catch (e) { cm = null; }
+    if (cm) cm.getWrapperElement().classList.add("snippet-cm");
+    return cm;
+  }
+  function lock(area, locked) {
+    area.readOnly = locked;
+    if (area._cm) {
+      area._cm.setOption("readOnly", locked);
+      area._cm.getWrapperElement().classList.toggle("is-locked", locked);
+    }
+  }
+  function setCode(area, text) {
+    area.value = text;
+    area.dispatchEvent(new Event("input"));
+  }
+
   function buildPredict(codeEl, lang) {
     var sql = lang === "sql", php = lang === "php";
     var parts = splitHints(codeEl.textContent.replace(/\n$/, ""));
@@ -398,6 +425,8 @@ window.IDESnippets = (function () {
     area.value = shown;
     area.rows = Math.max(2, Math.min(24, shown.split("\n").length));
     box.appendChild(area);
+    colorCode(area, sql ? "text/x-sql" : php ? "application/x-httpd-php" : "python",
+      function () { if (st.right) run.click(); });
 
     var ask = el("label", "snippet-ask small", sql
       ? "🤔 What will it give back? Type each row on its own line."
@@ -459,7 +488,7 @@ window.IDESnippets = (function () {
     }
     // Locked until right: the code is read only, and there is only Check.
     function paint() {
-      area.readOnly = !st.right;
+      lock(area, !st.right);
       area.title = st.right ? "Change it and run it again" : "Predict it first; then you can change it";
       guess.readOnly = st.right;
       check.hidden = st.right;
@@ -598,7 +627,7 @@ window.IDESnippets = (function () {
       run.disabled = true;
       runIt(area.value, function (text, error, seen) { run.disabled = false; showOut(seen, error); });
     });
-    reset.addEventListener("click", function () { area.value = shown; });
+    reset.addEventListener("click", function () { setCode(area, shown); });
     show.addEventListener("click", function () {
       runIt(shown, function (text, error, seen) { showOut(seen, error); });
     });
@@ -701,7 +730,10 @@ window.IDESnippets = (function () {
       win.appendChild(bar0);
       win.appendChild(frame);
       box.appendChild(win);
-    } else box.appendChild(area);
+    } else {
+      box.appendChild(area);
+      colorCode(area, "htmlmixed", function () { if (st.right) run.click(); });
+    }
 
     box.appendChild(el("div", "snippet-ask small", parts.ask ? "🤔 " + parts.ask
                                                    : asPage ? "🤔 Which one is this? Pick one."
@@ -759,7 +791,7 @@ window.IDESnippets = (function () {
         r.radio.disabled = st.right || wrong;
         if (right) r.radio.checked = true;
       });
-      area.readOnly = !st.right;
+      lock(area, !st.right);
       area.title = st.right ? "Change it and run it again" : "Predict it first; then you can change it";
       check.hidden = st.right;
       check.disabled = picked < 0 || st.no.indexOf(choices[picked]) >= 0;
@@ -814,7 +846,7 @@ window.IDESnippets = (function () {
       });
     }
     run.addEventListener("click", function () { if (st.right) showPage(area.value); });
-    reset.addEventListener("click", function () { area.value = original; });
+    reset.addEventListener("click", function () { setCode(area, original); });
     show.addEventListener("click", function () {
       rows.forEach(function (r) {
         if (r.text === parts.answer) { r.row.className += " is-answer"; r.sign.textContent = "← the answer"; }

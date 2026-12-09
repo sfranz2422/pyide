@@ -68,8 +68,16 @@ try {
   // Predictions: the first student gets it right, the second doesn't.
   const guess = (g) => `(() => { const t = document.querySelector('.snippet-guess'); t.value = ${JSON.stringify(g)};
     t.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.snippet-predict .snippet-run').click(); })()`;
+  // The prediction's code in the editor's colors (snippets.js colorCode):
+  // a CodeMirror over the box, its print colored, read only until right.
+  const cmOf = `(() => { const w = document.querySelector('.snippet-predict .CodeMirror.snippet-cm');
+    return w ? { colored: !!w.querySelector('.cm-builtin, .cm-keyword, .cm-string'), ro: w.CodeMirror.getOption('readOnly'),
+      text: w.CodeMirror.getValue() === document.querySelector('.snippet-predict .snippet-code').value } : null; })()`;
+  out.predictCmBefore = await a(cmOf);
   await a(guess("MAPLE"));
   await b(guess("maple"));
+  await until(a, "document.querySelector('.snippet-predict').hasAttribute('data-predicted')", 30000);
+  out.predictCmAfter = await a(cmOf);
 
   // The step: each types it and presses the card's Check my work.
   const pass = `(() => { document.getElementById('mine').nextElementSibling.CodeMirror.setValue('crop = "corn"\\n');

@@ -120,6 +120,10 @@ else:
     check("the browser run finished", not r.get("error"), r.get("error", ""))
     check("a student's page has no I'm stuck / I'm done (the teacher had them taken off)", r.get("handButtons") == 0, r.get("handButtons"))
     check("  and no countdown before the teacher starts one", r.get("timerBefore") is True, r.get("timerBefore"))
+    cb, ca = r.get("predictCmBefore") or {}, r.get("predictCmAfter") or {}
+    check("a prediction's code is in the editor's colors", cb.get("colored") is True and cb.get("text") is True, cb)
+    check("  read only until the prediction is right", cb.get("ro") is True, cb)
+    check("  and open to change once it is", ca.get("ro") is False, ca)
     check("passing the step tells the first student they were first",
           "first" in (r.get("toast1") or ""), r.get("toast1"))
     check("  and the second, #2", "#2" in (r.get("toast2") or ""), r.get("toast2"))
