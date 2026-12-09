@@ -161,7 +161,14 @@ print("An assignment through it")
 for label, slug in (("a given one", HELLO), ("a hidden one", SECRET)):
     r = kid.get("%s/a/%s" % (CUR, slug))
     body = r.get_data(as_text=True)
-    check("%s opens, read-only" % label, r.status_code == 200 and "readonly: true" in body, r.status_code)
+    # As the teacher's Student preview (Dec 2026, the teacher): slides full
+    # screen, locks, the editor from the warm-up — so not the read-only page.
+    check("%s opens as the Student preview opens" % label, r.status_code == 200 and "readonly: false" in body
+          and "is-student-preview" in body and "Exit preview" in body, r.status_code)
+    check("  with storage in memory, and no Level menu", 'defineProperty(window, "localStorage"' in body
+          and 'id="preview-level"' not in body)
+    check("  as nobody signed in, with no assignment named, so nothing is posted under the cookie",
+          "signedIn: false" in body and 'assignmentSlug: ""' in body and "isTeacher: false" in body)
     check("  view only, its questions too, with a way back", "View only" in body and "viewOnly: true" in body
           and ('href="%s"' % CUR) in body)
     check("  THE ANSWER KEY IS NOT IN IT", "[x] 4" not in body and "NARWHAL" not in body

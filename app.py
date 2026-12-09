@@ -7684,10 +7684,19 @@ def class_view_item(token, slug):
         db.close()
 
 
-def _visitor_page(item, ctx):
+def _visitor_page(item, ctx, preview=None):
     """An assignment as a visitor gets it (a class's view-only link, the
     curriculum link): the starter code, runnable and read-only, or a
-    lesson's slides; the answer keys out, as from every other exit."""
+    lesson's slides; the answer keys out, as from every other exit.
+
+    `preview` (the curriculum link's): a project opens as the teacher's
+    Student preview does instead (Dec 2026, the teacher: it opened "an older
+    version of preview that still displays the editor") — the reading
+    slides full screen, the locks, ▶ Play, the editor from the warm-up,
+    Go to slide, storage in memory. Still a visitor's: nobody is signed in
+    as far as the page knows (_as_visitor), viewOnly keeps the questions
+    unanswerable, and no assignment slug goes to the page, so no hint,
+    check or puzzle is posted under whoever's cookie came along."""
     if _is_lesson(item):
         ctx.update(item=item, notes=quiz.redact(_lesson_notes(item)),
                    submitted_at="", live=None, waiting=False, is_host=False,
@@ -7708,8 +7717,10 @@ def _visitor_page(item, ctx):
     # Its own IDE's page: a web or Flask project read as Python showed its
     # page's HTML as a Python program.
     ctx.update(ide=_ide_of(item), code=item.code, files=quiz.redact_files(item.file_map()),
-               title=item.title, author="", readonly=True, authoring=False,
+               title=item.title, author="", readonly=not preview, authoring=False,
                slug=None, shared_at=None)
+    if preview:
+        ctx.update(student_preview=preview)
     return render_template("index.html", **ctx)
 
 
@@ -7847,7 +7858,11 @@ def curriculum_item(token, slug):
                    visitor_back=url_for("curriculum", token=token), visitor_back_label="All classes",
                    visitor_deck=(url_for("curriculum_slides", token=token, slug=slug)
                                  if _has_deck(db, item) and item.kind not in ("lab", "discussion") else None))
-        return _visitor_page(item, ctx)
+        # As the teacher's 👁 Student preview, with no Level menu: a view-only
+        # page shows each level's boxes with the Teacher view bar to switch.
+        return _visitor_page(item, ctx, preview={
+            "exit": url_for("curriculum", token=token), "level": "easy", "levels": False,
+            "url": url_for("curriculum_item", token=token, slug=slug)})
     finally:
         db.close()
 
