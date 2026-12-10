@@ -2290,6 +2290,26 @@ window.PyIDENotes = (function () {
         cam.style.transform = "none";
         var target = on && camTarget(on);
         var to = "none";
+        /* What is still to come on the board this shot (up to the next
+           clear, zoom: or wide), put in for the measuring only: hidden,
+           but taking its room, and out again before anything is painted.
+           Framed on what was typed so far, a zoom: right after a clear or
+           a short line like `<body>` pushed in tight, and the long line
+           typed next ran off the right of the frame until its beat ended
+           (Dec 2026, the teacher: "the zoom feature … is cutting off the
+           code", Web Design 1's review). */
+        var probes = [];
+        if (target && !target.classList.contains("scene-actor")) {
+          for (var p = at; p < sc.beats.length; p++) {
+            var nb = sc.beats[p];
+            if (/^(clear|zoom|wide)$/.test(nb.kind)) break;
+            if (nb.kind !== "code" && nb.kind !== "output") continue;
+            var probe = el("span", (nb.kind === "code" ? "scene-code-line" : "scene-out-line") + " scene-probe", nb.text);
+            probe.style.visibility = "hidden";
+            (nb.kind === "code" ? codeEl : outEl).appendChild(probe);
+            probes.push(probe);
+          }
+        }
         if (target) {
           var c = cam.getBoundingClientRect(), r = target.getBoundingClientRect();
           var x = r.left - c.left, y = r.top - c.top, w = r.width, h = r.height;
@@ -2320,6 +2340,7 @@ window.PyIDENotes = (function () {
             to = "translate(" + tx.toFixed(1) + "px, " + ty.toFixed(1) + "px) scale(" + s.toFixed(3) + ")";
           }
         }
+        probes.forEach(function (pr) { if (pr.parentNode) pr.parentNode.removeChild(pr); });
         cam.style.transform = keep;
         void cam.offsetWidth;
         cam.style.transition = instant || still ? "none" : "";
