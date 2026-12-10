@@ -10,7 +10,9 @@ pane to the max. this will allow us to increase font sizes". A slide before
 the first one with work in main.py (a graded tests card, or a `:::pop
 editor` step) is a reading slide: the editor and output go, the notes fill
 the window, bigger. A Try It typed on the slide (```tests try) is still
-reading. Notes with no work slide are never wide.
+reading. Notes with no work slide are never wide — unless they have a Try
+It typed on the slide, which makes every slide reading (Dec 2026: a review
+whose exercise and challenge were cut lost full screen altogether).
 """
 import json
 import os
@@ -86,6 +88,30 @@ More reading, after the work began.
 
 PLAIN = "# Just reading\n\nOne.\n\n---\n\nTwo.\n"
 
+# A review with Try Its and nothing graded in main.py: reading to the end.
+TRYONLY = """# Review
+
+Reading.
+
+---
+
+## Try It
+
+:::pop
+Type `print("hi")`.
+:::
+
+```tests try
+prints hi
+```
+
+---
+
+## Exit Ticket
+
+The last slide.
+"""
+
 chrome = find_chrome()
 if not chrome or not shutil.which("node"):
     print("Chrome and node are needed.")
@@ -97,7 +123,7 @@ s = accounts.User(google_sub="s", email="kid@example.org", name="Kid Student")
 db.add_all([t, s])
 db.commit()
 tid, sid = t.id, s.id
-for slug, notes in (("widenotes", NOTES), ("plainnotes", PLAIN)):
+for slug, notes in (("widenotes", NOTES), ("plainnotes", PLAIN), ("trynotes", TRYONLY)):
     db.add(accounts.Assignment(slug=slug, app="pyide", teacher_id=tid, title=slug, code="print('start')\n",
                                files=json.dumps({"notes.md": notes})))
 db.commit()
@@ -130,7 +156,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
-    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/widenotes", "plain": "/a/plainnotes",
+    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/widenotes", "plain": "/a/plainnotes", "tryonly": "/a/trynotes",
                "student": sign.dumps({"uid": sid})}, f)
 # The node side asks for the teacher's moves by writing a file; this side makes them.
 moves = os.path.join(TMP, "moves")
@@ -188,6 +214,10 @@ for kind in ("web", "flask"):
           and (k.get("three") or {}).get("lines", 0) >= 20, k)
 check("notes with no work in main.py are never wide (the editor would never show)",
       (r.get("plain") or {}).get("wide") is False and (r.get("plain") or {}).get("editor") is True, r.get("plain"))
+t1, t3 = r.get("try1") or {}, r.get("try3") or {}
+check("notes with Try Its and no work in main.py: wide on the first slide and still on the last",
+      t1.get("wide") is True and t1.get("editor") is False and t3.get("wide") is True
+      and t3.get("editor") is False and t3.get("slide") == "3 / 3", [t1, t3])
 
 server.shutdown()
 shutil.rmtree(TMP, ignore_errors=True)

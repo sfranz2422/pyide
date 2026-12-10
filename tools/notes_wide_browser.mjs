@@ -98,6 +98,11 @@ try {
   const p = await open(cfg.student, cfg.plain);
   await sleep(800);
   out.plain = await p(STATE);
+  const t = await open(cfg.student, cfg.tryonly);
+  await sleep(800);
+  out.try1 = await t(STATE);
+  await t(NEXT); await sleep(500); await t(NEXT); await sleep(600);
+  out.try3 = await t(STATE);
 } catch (e) {
   out.error = String(e && e.stack || e);
 } finally {
