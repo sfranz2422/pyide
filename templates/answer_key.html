@@ -19,33 +19,7 @@
     }
   } catch (e) {}
 </script>
-<style>
-  /* Tints over whatever the sheet is, so it reads on every theme. */
-  .key-slide { margin: 18px 0 8px; padding-top: 10px; border-top: 1px solid rgba(127, 127, 127, .3); }
-  .key-slide h2 { margin: 0 0 8px; font-size: 20px; }
-  .key-item { margin: 8px 0 12px; padding: 10px 14px; border: 1px solid rgba(127, 127, 127, .35); border-radius: 10px; }
-  .key-tag { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: 1px 8px;
-    border-radius: 999px; background: rgba(127, 127, 127, .18); margin-bottom: 6px; }
-  .key-tag.is-graded { background: rgba(130, 80, 223, .22); }
-  .key-item pre { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: rgba(127, 127, 127, .12); white-space: pre-wrap;
-    font: 500 14px/1.45 var(--mono, "IBM Plex Mono", monospace); }
-  .key-answer { margin-top: 6px; font-weight: 700; color: inherit; }
-  .key-answer::before { content: "✓ "; color: #2da44e; }
-  .key-right { font-weight: 700; }
-  .key-right::before { content: "✓ "; color: #2da44e; }
-  .key-none { opacity: .7; font-style: italic; }
-  .key-blank { padding: 0 4px; border-radius: 4px; background: rgba(46, 164, 79, .3); }
-  .key-out { margin-top: 6px; }
-  .key-missing { padding: 10px 14px; border-radius: 10px; background: rgba(210, 153, 34, .18); }
-  .key-toc { columns: 2; font-size: 14px; }
-  /* Teacher pages scroll inside the sheet, not the window, so printed as
-     they are only the first screenful came out. Unrolled for paper. */
-  @media print {
-    .tnav-bar, .tnav-crumbs, .tnav-tabs, .tnav-actions, .key-run { display: none !important; }
-    html, body, .sheet { height: auto !important; max-height: none !important; overflow: visible !important; display: block !important; }
-    .key-item { break-inside: avoid; }
-  }
-</style>
+{% include "_answer_key_style.html" %}
 </head>
 <body class="class-page class-teacher answer-key-page">
 
@@ -59,70 +33,7 @@
   <h1>🔑 Answer key</h1>
   <p class="dim">Every answer in this lesson, in the order the slides come. Only you can see this page.</p>
 
-  {% if missing %}
-    <div class="key-missing">
-      <b>No solution written yet for:</b>
-      <ul>{% for where, what in missing %}<li>{{ what }} <span class="dim">— {{ where or "untitled slide" }}</span></li>{% endfor %}</ul>
-      Where there's none, the key shows the code from that step's hints instead.
-    </div>
-  {% endif %}
-
-  {% if not key %}<p class="dim">These notes have nothing to answer.</p>{% endif %}
-
-  {% for slide in key %}
-  <section class="key-slide">
-    <h2>{{ slide.heading or "Untitled slide" }}</h2>
-    {% for it in slide["items"] %}
-    <div class="key-item">
-      {% if it.kind == "quiz" %}
-        <span class="key-tag is-graded">Question</span>
-        <pre class="key-quiz">{% for line in it.lines -%}
-<span class="{{ 'key-right' if line.mark == 'right' else '' }}">{% if line.mark == 'wrong' %}   {% endif %}{% for text, ans in line.parts %}{% if ans %}<b class="key-blank">{{ text }}</b>{% else %}{{ text }}{% endif %}{% endfor %}</span>
-{% endfor %}</pre>
-      {% elif it.kind == "predict" %}
-        <span class="key-tag">Prediction</span>
-        {% if it.answer %}
-          <pre>{{ it.code }}</pre>
-          <div class="key-answer">{{ it.answer }}</div>
-        {% else %}
-          <pre class="key-predict" data-lang="{{ it.lang }}">{{ it.code }}</pre>
-          {% if it.lang == "python" %}
-            <div class="key-out"><button class="btn small key-run" type="button">▶ Show the output</button></div>
-          {% endif %}
-        {% endif %}
-      {% elif it.kind == "tests" %}
-        {% if it.part == "try" %}
-          <span class="key-tag">Try It step</span>
-          {% if it.code %}<pre>{{ it.code }}</pre>{% else %}<p class="key-none">No code in its hints.</p>{% endif %}
-        {% else %}
-          <span class="key-tag is-graded">{{ {"exercise": "Exercise", "challenge": "★ Challenge"}.get(it.part, "Tests") }}{% if it.level %} · {{ it.level|capitalize }}{% endif %}</span>
-          {% if it.solution %}
-            <pre>{{ it.solution }}</pre>
-          {% elif it.code %}
-            <p class="key-none small">No solution written. The code from its hints:</p>
-            <pre>{{ it.code }}</pre>
-          {% else %}
-            <p class="key-none">No solution written, and no code in its hints.</p>
-          {% endif %}
-        {% endif %}
-      {% elif it.kind == "puzzle" %}
-        <span class="key-tag">Puzzle · {{ it.puzzle }}</span>
-        {% if it.solution %}
-          <pre>{{ it.solution }}</pre>
-        {% elif it.click %}
-          <p class="small dim">Nothing is typed: the answer is the puzzle itself.</p>
-          <pre>{{ it.text }}</pre>
-        {% else %}
-          <p class="key-none">No solution written yet.</p>
-        {% endif %}
-      {% elif it.kind == "solution" %}
-        <span class="key-tag is-graded">Solution{% if it.label %} · {{ it.label }}{% endif %}</span>
-        <pre>{{ it.code }}</pre>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </section>
-  {% endfor %}
+  {% include "_answer_key_body.html" %}
 </main>
 
 {% if key_ide == "pyide" %}

@@ -36,6 +36,13 @@
     <button id="lib-upload" class="btn" type="button"
             title="Markdown tutorials (.md) and teacher decks (.html) from your computer. One with the same title as one here replaces it, and every assignment using it gets the new version.">Upload…</button>
     <input id="lib-files" type="file" multiple accept=".md,.markdown,.txt,.html,.htm" hidden>
+    {#  The two downloads (app.py "Downloading the library"), PyIDE's only. #}
+    {% if downloads %}
+    <a class="btn" id="lib-backup" href="{{ downloads.backup }}"
+       title="Every tutorial (.md) and teacher deck (.html), in folders by class and unit, with their pictures: a backup">⬇ Download all</a>
+    <button class="btn" id="lib-offline" type="button" onclick="document.getElementById('lib-offline-dialog').showModal()"
+            title="Lessons as web pages that open from a computer, with an answer key for each: for teachers who don't use the IDE">⬇ Offline lessons…</button>
+    {% endif %}
 {% endcall %}
 
 <main class="sheet library">
@@ -75,6 +82,38 @@
     <tbody id="lib-rows"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody>
   </table>
 </main>
+
+{% if downloads %}
+<dialog id="lib-offline-dialog" class="library-dialog" aria-labelledby="lib-offline-title">
+  <form method="get" action="{{ downloads.offline }}" id="lib-offline-form">
+    <h2 id="lib-offline-title">Offline lessons</h2>
+    <p class="muted">A zip of web pages that open from a computer, no sign-in or IDE needed: each lesson's slides,
+      its answer key as a separate page, and its teacher slides, in folders by class and unit.
+      Python in the lessons runs when there's internet; the rest works with none.</p>
+    <fieldset class="lib-offline-classes">
+      <legend>Classes to include</legend>
+      {% for c in downloads.classes %}
+      <label><input type="checkbox" name="class" value="{{ c.id }}"> {{ c.name }}</label>
+      {% else %}
+      <p class="muted">You have no classes yet.</p>
+      {% endfor %}
+    </fieldset>
+    <div class="library-dialog-actions">
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn btn-primary" id="lib-offline-go" type="submit" disabled>Download</button>
+    </div>
+  </form>
+</dialog>
+<script>
+  (function () {
+    var form = document.getElementById("lib-offline-form"), go = document.getElementById("lib-offline-go");
+    function paint() { go.disabled = !form.querySelector("input[name=class]:checked"); }
+    form.addEventListener("change", paint);
+    // The download starts in the background; the dialog closes so it's clear something happened.
+    form.addEventListener("submit", function () { setTimeout(function () { form.closest("dialog").close(); }, 0); });
+  })();
+</script>
+{% endif %}
 
 <dialog id="lib-link" class="library-dialog" aria-labelledby="lib-link-title">
   <form method="dialog">

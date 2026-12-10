@@ -1163,6 +1163,11 @@ window.PyIDENotes = (function () {
         return draw();
       },
       go: go,
+      /* What the slide bar's ◀ ▶ do (by -1 or 1): ▶ plays the slide's next
+         part first and is held by the lock, where go() is neither. For a
+         page's arrow keys (offline_lesson.js): lesson.js's → calls go(),
+         which turned the slide with its parts unplayed and its ▶ Play hidden. */
+      step: step,
       /* Turns to slide i if the reader may go there: back, always; ahead,
          only as far as the lock (`locked: yes`) and the player (`animate:`)
          have let them. Check my work turns to a failing check this way
@@ -1542,6 +1547,8 @@ window.PyIDENotes = (function () {
     quizCtx = { assignment: (ctx && ctx.assignment) || "",
                 signedIn: !!(ctx && ctx.signedIn),
                 viewOnly: !!(ctx && ctx.viewOnly),
+                // What a view-only question says under it (an offline lesson: its answer key).
+                viewOnlyNote: (ctx && ctx.viewOnlyNote) || "",
                 // A teacher's student preview: the level picked there.
                 previewLevel: (ctx && ctx.previewLevel) || "" };
     mine = null;
@@ -2948,7 +2955,7 @@ window.PyIDENotes = (function () {
     // — whoever is looking, signed in or not, is not one of the class.
     if (quizCtx.viewOnly) {
       disable();
-      foot.appendChild(el("span", "dim small", "View only: answers aren't recorded here."));
+      foot.appendChild(el("span", "dim small", quizCtx.viewOnlyNote || "View only: answers aren't recorded here."));
       return box;
     }
     if (!quizCtx.assignment) {
@@ -3448,7 +3455,7 @@ window.PyIDENotes = (function () {
     }
     box.dataset.qid = q.id;
     if (quizCtx.viewOnly) {
-      foot.appendChild(el("span", "dim small", "View only: answers aren't recorded here."));
+      foot.appendChild(el("span", "dim small", quizCtx.viewOnlyNote || "View only: answers aren't recorded here."));
       return box;
     }
     if (!quizCtx.assignment) {

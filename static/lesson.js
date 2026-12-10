@@ -116,11 +116,15 @@
   // ------------------------------------------------ at their own pace
   if (!L.live) {
     slides.show(L.notes);
-    // ← and → move through the slides, unless they are typing an answer.
+    // ← and → move through the slides, unless they are typing an answer —
+    // as the slide bar's ◀ ▶ do (slideView's step): → plays the slide's next
+    // part first and is held by the lock. It called go(), which turned the
+    // slide with its parts unplayed, past a locked slide, and left the next
+    // slide's ▶ Play hidden (Dec 2026).
     document.addEventListener("keydown", function (e) {
       if (typing(e)) return;
-      if (e.key === "ArrowRight") slides.go(slides.at() + 1);
-      if (e.key === "ArrowLeft") slides.go(slides.at() - 1);
+      if (e.key === "ArrowRight") slides.step(1);
+      if (e.key === "ArrowLeft") slides.step(-1);
     });
     return;
   }
@@ -149,8 +153,8 @@
   document.addEventListener("keydown", function (e) {
     if (typing(e)) return;
     var was = slides.at();
-    if (e.key === "ArrowRight") slides.go(was + 1);
-    if (e.key === "ArrowLeft") slides.go(was - 1);
+    if (e.key === "ArrowRight") slides.step(1);    // pinned while on the air: step holds them as go did
+    if (e.key === "ArrowLeft") slides.step(-1);
     if (slides.at() !== was) paintBack();
   });
 

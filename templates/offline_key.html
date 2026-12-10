@@ -1,0 +1,61 @@
+<!doctype html>
+{#  A lesson's answer key in the library's offline download: the teacher's
+    🔑 Answer key page (_answer_key_body.html), as a file beside the lesson.
+    Its own file so the lesson's slides can go to students without it. #}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · Answer key</title>
+<link rel="icon" href="{{ root }}assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{ root }}assets/style.css">
+<link rel="stylesheet" href="{{ root }}assets/site_look.css">
+<script>
+  try { var saved = localStorage.getItem("pyide-theme"); if (saved) document.documentElement.setAttribute("data-theme", saved); } catch (e) {}
+</script>
+{% include "_answer_key_style.html" %}
+<style>
+  /* No site bar here: the page scrolls as a plain document, and prints whole. */
+  html, body { height: auto; overflow: auto; }
+  .sheet { max-width: 960px; margin: 0 auto; padding: 18px 22px 40px; height: auto; overflow: visible; }
+  .offline-key-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  @media print { .offline-key-bar { display: none; } }
+</style>
+</head>
+<body class="class-page class-teacher answer-key-page">
+<main class="sheet">
+  <div class="offline-key-bar">
+    <a class="btn" href="{{ lesson_href }}">← Back to the lesson</a>
+    <a class="btn" href="{{ root }}index.html">All lessons</a>
+    <button class="btn" type="button" onclick="window.print()">🖨 Print</button>
+  </div>
+  <h1>🔑 {{ title }} · Answer key</h1>
+  <p class="dim">Every answer in this lesson, in the order the slides come. Keep it apart from the slides you give students.</p>
+  {% include "_answer_key_body.html" %}
+</main>
+{% if ide == "pyide" %}
+<script src="{{ root }}assets/snippet_worker_data.js"></script>
+<script src="{{ root }}assets/snippets.js"></script>
+<script>
+(function () {
+  "use strict";
+  // A prediction's output, run in this browser when there's internet (Python comes from the CDN).
+  Array.prototype.forEach.call(document.querySelectorAll(".key-run"), function (btn) {
+    btn.addEventListener("click", function () {
+      var code = btn.closest(".key-item").querySelector(".key-predict").textContent;
+      btn.disabled = true; btn.textContent = "Running…";
+      window.IDESnippets.run(code).then(function (r) {
+        var pre = document.createElement("pre");
+        pre.textContent = (r.text || "") + (r.error ? "\n" + r.error : "");
+        var box = btn.parentNode;
+        box.textContent = "";
+        box.appendChild(document.createTextNode("Output:"));
+        box.appendChild(pre);
+      });
+    });
+  });
+})();
+</script>
+{% endif %}
+</body>
+</html>

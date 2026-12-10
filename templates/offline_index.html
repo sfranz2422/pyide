@@ -1,0 +1,52 @@
+<!doctype html>
+{#  The contents page of the library's offline download: every class, its
+    units, and each lesson with its answer key and teacher slides. #}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ heading }}</title>
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/site_look.css">
+<script>
+  try { var saved = localStorage.getItem("pyide-theme"); if (saved) document.documentElement.setAttribute("data-theme", saved); } catch (e) {}
+</script>
+<style>
+  html, body { height: auto; overflow: auto; }
+  .sheet { max-width: 960px; margin: 0 auto; padding: 18px 22px 40px; height: auto; overflow: visible; }
+  .off-class { margin: 10px 0; border: 1px solid rgba(127, 127, 127, .35); border-radius: 12px; padding: 4px 14px; }
+  .off-class > summary { cursor: pointer; padding: 8px 0; font-size: 19px; font-weight: 700; }
+  .off-unit { margin: 14px 0 4px; font-size: 16px; opacity: .85; }
+  .off-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid rgba(127, 127, 127, .18); }
+  .off-row .off-title { flex: 1 1 260px; min-width: 0; }
+  .off-about li { margin: 3px 0; }
+</style>
+</head>
+<body class="class-page">
+<main class="sheet">
+  <h1>{{ heading }}</h1>
+  <ul class="off-about dim">
+    <li>Open a lesson to go through its slides. The slides, scenes, word cards, questions and click puzzles work with no internet.</li>
+    <li>Predictions, code puzzles and Try It boxes run Python, which needs an internet connection.</li>
+    <li>Each lesson's 🔑 answer key is its own file, so the slides can be given to students without the answers.</li>
+    <li>Best in Chrome. Keep the folders together: the lessons read their pictures and scripts from <code>assets</code> and <code>images</code>.</li>
+  </ul>
+  {% for c in classes %}
+  <details class="off-class" open>
+    <summary>{{ c.name }}</summary>
+    {% for u in c.units %}
+      {% if u.name %}<h2 class="off-unit">{{ u.name }}</h2>{% endif %}
+      {% for e in u.lessons %}
+      <div class="off-row">
+        <span class="off-title"><a href="{{ e.href }}">{{ e.title }}</a></span>
+        {% if e.key_href %}<a class="btn small" href="{{ e.key_href }}">🔑 Answer key</a>{% endif %}
+        {% if e.deck_href %}<a class="btn small" href="{{ e.deck_href }}" target="_blank" rel="noopener">📺 Teacher slides</a>{% endif %}
+      </div>
+      {% endfor %}
+    {% endfor %}
+  </details>
+  {% endfor %}
+</main>
+</body>
+</html>

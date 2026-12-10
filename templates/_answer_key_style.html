@@ -1,0 +1,27 @@
+<style>
+  /* Tints over whatever the sheet is, so it reads on every theme. */
+  .key-slide { margin: 18px 0 8px; padding-top: 10px; border-top: 1px solid rgba(127, 127, 127, .3); }
+  .key-slide h2 { margin: 0 0 8px; font-size: 20px; }
+  .key-item { margin: 8px 0 12px; padding: 10px 14px; border: 1px solid rgba(127, 127, 127, .35); border-radius: 10px; }
+  .key-tag { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: 1px 8px;
+    border-radius: 999px; background: rgba(127, 127, 127, .18); margin-bottom: 6px; }
+  .key-tag.is-graded { background: rgba(130, 80, 223, .22); }
+  .key-item pre { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: rgba(127, 127, 127, .12); white-space: pre-wrap;
+    font: 500 14px/1.45 var(--mono, "IBM Plex Mono", monospace); }
+  .key-answer { margin-top: 6px; font-weight: 700; color: inherit; }
+  .key-answer::before { content: "✓ "; color: #2da44e; }
+  .key-right { font-weight: 700; }
+  .key-right::before { content: "✓ "; color: #2da44e; }
+  .key-none { opacity: .7; font-style: italic; }
+  .key-blank { padding: 0 4px; border-radius: 4px; background: rgba(46, 164, 79, .3); }
+  .key-out { margin-top: 6px; }
+  .key-missing { padding: 10px 14px; border-radius: 10px; background: rgba(210, 153, 34, .18); }
+  .key-toc { columns: 2; font-size: 14px; }
+  /* Teacher pages scroll inside the sheet, not the window, so printed as
+     they are only the first screenful came out. Unrolled for paper. */
+  @media print {
+    .tnav-bar, .tnav-crumbs, .tnav-tabs, .tnav-actions, .key-run { display: none !important; }
+    html, body, .sheet { height: auto !important; max-height: none !important; overflow: visible !important; display: block !important; }
+    .key-item { break-inside: avoid; }
+  }
+</style>

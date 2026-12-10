@@ -1,0 +1,74 @@
+<!doctype html>
+{#  A lesson in the library's offline download (app.py "Downloading the
+    library"; static/offline_lesson.js has what it does and doesn't do).
+    A FILE ON DISK: every address is relative (`root` is the way up to the
+    zip's top folder), nothing is fetched from this site, and no route is
+    linked. The notes are a student's copy, keys out; the answers are in
+    the answer-key file beside it. #}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<link rel="icon" href="{{ root }}assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{ root }}assets/codemirror.min.css">
+<link rel="stylesheet" href="{{ root }}assets/style.css">
+<script>
+  try { var saved = localStorage.getItem("pyide-theme"); if (saved) document.documentElement.setAttribute("data-theme", saved); } catch (e) {}
+</script>
+</head>
+<body class="lesson-page offline-lesson ide-{{ ide }}">
+
+<header class="bar">
+  <div class="brand"><a class="brandlink" href="{{ root }}index.html" title="Every lesson in this download"><img class="logo" src="{{ root }}assets/logo.svg" alt=""> All lessons</a></div>
+  <div class="meta"><span class="pagetitle">{{ title }}</span></div>
+  <div class="actions">
+    <label id="offline-jump-wrap" class="lesson-jump" hidden>Go to
+      <select id="offline-jump" class="field" title="Skip ahead to any slide"></select></label>
+    {% if key_href %}<a class="btn" id="offline-key" href="{{ key_href }}" title="Every answer in this lesson">🔑 Answer key</a>{% endif %}
+    {% if deck_href %}<a class="btn" id="offline-deck" href="{{ deck_href }}" target="_blank" rel="noopener">📺 Teacher slides</a>{% endif %}
+    <button id="theme" class="btn btn-icon-only" title="Switch between light and dark"><span id="theme-glyph">☾</span></button>
+  </div>
+</header>
+
+<main class="lesson-main">
+  <div class="lesson-pane subpane">
+    <div id="lesson-body" class="notes-body prose lesson-body"></div>
+  </div>
+</main>
+
+<script>
+  window.OFFLINE = { title: {{ title|tojson }}, notes: {{ notes|tojson }}, hasKey: {{ 'true' if key_href else 'false' }} };
+  // try_preview.js reads which kind of project the lesson is for from here, as in PresMaker.
+  window.PM_SERVER = { ide: {{ ide|tojson }} };
+</script>
+<script src="{{ root }}assets/codemirror.min.js"></script>
+<script src="{{ root }}assets/python.min.js"></script>
+<script src="{{ root }}assets/xml.min.js"></script>
+<script src="{{ root }}assets/javascript.min.js"></script>
+<script src="{{ root }}assets/css.min.js"></script>
+<script src="{{ root }}assets/htmlmixed.min.js"></script>
+<script src="{{ root }}assets/notes.js"></script>
+<script src="{{ root }}assets/checks_in_notes.js"></script>
+{% if ide == "webide" %}
+<script src="{{ root }}assets/web/autograde.js"></script>
+<script src="{{ root }}assets/web/runner.js"></script>
+{% elif ide == "flaskide" %}
+<script src="{{ root }}assets/flask/autograde.js"></script>
+{% else %}
+<script src="{{ root }}assets/autograde.js"></script>
+<script src="{{ root }}assets/runtime.js"></script>
+{% endif %}
+<script src="{{ root }}assets/snippet_worker_data.js"></script>
+<script src="{{ root }}assets/snippets.js"></script>
+<script src="{{ root }}assets/code_box.js"></script>
+<script src="{{ root }}assets/puzzle.js"></script>
+{#  A Try It box's ✔ Check (try_preview.js): Python's, or a web page's. A
+    Flask, SQL or PHP lesson's runtime isn't in the download, so no Check. #}
+{% if ide != "flaskide" %}
+<script src="{{ root }}assets/try_show.js"></script>
+<script src="{{ root }}assets/try_preview.js"></script>
+{% endif %}
+<script src="{{ root }}assets/offline_lesson.js"></script>
+</body>
+</html>

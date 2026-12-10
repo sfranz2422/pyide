@@ -136,6 +136,22 @@ try {
     out.jump.whole = await ev("!document.querySelector('.reveal-more') || document.querySelector('.reveal-more').hidden");
     await ev.shot("lecture-lesson");
   }
+  // ------------------------------------------- a student's → key on a lesson
+  {
+    // → is the slide bar's ▶ (lesson.js, slideView step): on an unplayed slide
+    // it plays the first part and stays; it used to turn the slide, parts unplayed.
+    const ev = await open(cfg.lesson);
+    await sleep(800);
+    // From the start: the place is kept in the browser, and the preview above was here.
+    await ev("localStorage.clear(); location.reload(); true");
+    await sleep(1500);
+    const key = "(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })), true)";
+    const pos = "(document.querySelector('.slide-pos') || {}).textContent || ''";
+    out.arrowStart = await ev(pos);
+    await ev(key);
+    await sleep(1200);
+    out.arrowAfter = { pos: await ev(pos), played: await ev("document.querySelectorAll('.reveal-part:not([hidden])').length > 0 && !document.querySelector('.reveal-start')") };
+  }
   // ------------------------------------------------- the class's live page
   {
     const ev = await open(cfg.live);

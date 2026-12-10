@@ -45,7 +45,13 @@ window.IDESnippets = (function () {
   var LOAD_LIMIT = 60000;        // ms its imports (pandas, matplotlib…) may take to fetch first
   var OUTPUT_MAX = 20000;        // characters of output shown
   var here = document.currentScript && document.currentScript.src;
-  var WORKER = here ? here.replace(/snippets\.js(\?.*)?$/, "snippet_worker.js") : "/static/snippet_worker.js";
+  /* A lesson downloaded for offline use (the library's Offline lessons, app.py
+     "Downloading the library") is opened from disk, where Chrome refuses a
+     worker from a file and a module worker from a blob; one from a data:
+     address runs, Python fetched from the CDN when there's internet. That
+     page sets IDE_SNIPPET_WORKER to it (assets/snippet_worker_data.js). */
+  var WORKER = window.IDE_SNIPPET_WORKER ||
+    (here ? here.replace(/snippets\.js(\?.*)?$/, "snippet_worker.js") : "/static/snippet_worker.js");
 
   var edited = {};               // original code -> what the student has made of it
   var predicted = {};            // original code -> their prediction

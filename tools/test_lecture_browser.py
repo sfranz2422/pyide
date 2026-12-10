@@ -174,6 +174,9 @@ check("the lesson's Student preview has Go to slide: every slide by its heading;
       j.get("menu") is True and j.get("opts") == ["slide…", "1. Form factors", "2. 📺 Sizes", "3. Check"]
       and j.get("pos") == "3 / 3" and j.get("free") is True and j.get("whole") is True, j)
 lv = r.get("live") or {}
+check("on a lesson, a student's → plays the slide's next part, as the slide bar's ▶ does, not turning it unplayed",
+      (r.get("arrowStart") or "").startswith("1 /") and (r.get("arrowAfter") or {}).get("pos", "").startswith("1 /")
+      and (r.get("arrowAfter") or {}).get("played") is True, (r.get("arrowStart"), r.get("arrowAfter")))
 check("the class's live page: the lecture slide is there, the same for everyone, and no Read to me (the teacher is the voice)",
       lv.get("lecture") is True and lv.get("readShown") is False, lv)
 

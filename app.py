@@ -4205,9 +4205,11 @@ LIBRARY_TESTS = {
 }
 
 
-def _library_page(item=None):
+def _library_page(item=None, db=None, user=None):
     """The library's pages: PyIDE's look, the IDEs a tutorial can be for, and
-    — editing one — how its IDE writes its tests (LIBRARY_TESTS)."""
+    — editing one — how its IDE writes its tests (LIBRARY_TESTS). The shelf
+    itself also gets the two downloads ("Downloading the library") and the
+    teacher's classes to pick from for the offline one."""
     page = {"brand": "Online IDE", "logo": "/static/logo.svg", "ns": "PyIDE", "theme_key": "pyide-theme",
             "home_url": url_for("teacher_home"), "help_url": url_for("help_questions"),
             "max_tutorial": library.MAX_TUTORIAL, "ides": LIBRARY_IDES,
@@ -4215,6 +4217,13 @@ def _library_page(item=None):
             "has_try_preview": True}
     if item is not None and item.kind == "tutorial":
         page.update(LIBRARY_TESTS.get(item.app, {}))
+    if item is None and db is not None and user is not None:
+        classes = (db.query(accounts.Course.id, accounts.Course.name)
+                     .filter(accounts.Course.teacher_id == user.id, accounts.Course.app.in_(EDITOR_IDES))
+                     .order_by(accounts.Course.name, accounts.Course.id).all())
+        page["downloads"] = {"backup": url_for("library_download_backup"),
+                             "offline": url_for("library_download_offline"),
+                             "classes": [{"id": c.id, "name": c.name} for c in classes]}
     return page
 
 
@@ -4237,7 +4246,7 @@ library.init(
     notes_of=lambda item: item.file_map().get(_notes_name(item), ""),
     write_notes=_write_notes,
     assignment_url=lambda item: url_for("teacher_assignment", slug=item.slug),
-    page=lambda db, user: _library_page(),
+    page=lambda db, user: _library_page(db=db, user=user),
     # One shelf for every IDE the editor has: a tutorial is for one of them
     # (its `app`), and links only to that IDE's assignments (library.py).
     app_names=EDITOR_IDES,
@@ -7954,6 +7963,274 @@ def student_class(class_id):
                    board_hidden=bool(user.board_hidden) and not teacher,
                    attend_class=_attend(db, user, course, "Class page"))
         return render_template("class_student.html", **ctx)
+    finally:
+        db.close()
+
+
+# --------------------------------------------------------------------------
+# Downloading the library
+# --------------------------------------------------------------------------
+# Two zips from the library page (Dec 2026, the teacher), both in folders
+# Class / Unit (a unit is a heading on the class page), lessons numbered in
+# the class page's order:
+#   ⬇ Download all — the BACKUP: every tutorial as its .md and every teacher
+#     deck as its .html, exactly as kept, plus the pictures they use. For the
+#     end of the school year (the teacher planned to download every lesson).
+#   ⬇ Offline lessons — for OTHER TEACHERS, who want the lessons "but don't
+#     want to use the whole ide": the classes the teacher ticks, each lesson
+#     a web page that works opened from disk (offline_lesson.html), its
+#     answer key a separate page (the teacher's choice: the slides can go to
+#     students), and its teacher slides. Python runs when there's internet.
+# A tutorial linked to several classes (Period 4's and Period 7's copy) is
+# put in once, under the first class it's in. A Flask app's runtime, the A+
+# lab's machine and a discussion's posts aren't in it: those are the IDE's.
+# Built in a temporary file, never whole in memory: the server has hit its
+# memory limit before, and decks can be megabytes each.
+
+_ZIP_BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
+#: A picture in the notes, on this site (/img/<slug>) or written out whole.
+_IMG_REF = re.compile(r'(?:https?://[^\s/()"\'<>]+)?/img/([A-Za-z0-9_-]{1,16})\b')
+_IMG_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
+
+
+def _zip_name(text, fallback="Untitled"):
+    """A file or folder name every computer takes: no slashes, colons or the
+    like (a title "Day 3: Loops" made a folder "Day 3" with "Loops" in it)."""
+    name = _ZIP_BAD.sub("-", (text or "").strip()).strip(" .-")
+    return (name or fallback)[:80].rstrip(" .") or fallback
+
+
+def _zip_deck_of(db, item):
+    """An assignment's teacher deck as (library id or None, title, html), or
+    None. Not app.py's _deck_of (the TeacherDeck row): named the same, this
+    one replaced it, and the curriculum link's slides failed."""
+    if item.deck_id:
+        d = db.get(accounts.LibraryItem, item.deck_id)
+        if d is not None and d.kind == "deck" and d.teacher_id == item.teacher_id:
+            return d.id, d.title, d.body
+    old = db.query(TeacherDeck).filter_by(assignment_id=item.id).first()
+    return (None, old.name or item.title, old.html) if old is not None else None
+
+
+def _library_plan(db, teacher, class_ids=None):
+    """Every lesson in the teacher's classes, in class-page order: a list of
+    dicts (cls, unit, title, notes, ide, deck, tutorial_id). `class_ids`
+    picks classes; None is all. Archived assignments and materials are left
+    out, and a tutorial already met is not met again."""
+    q = db.query(accounts.Course).filter(accounts.Course.teacher_id == teacher.id,
+                                       accounts.Course.app.in_(EDITOR_IDES))
+    if class_ids is not None:
+        q = q.filter(accounts.Course.id.in_(list(class_ids) or [0]))
+    seen, out = set(), []
+    for course in q.order_by(accounts.Course.name, accounts.Course.id).all():
+        unit = ""
+        rows = (db.query(accounts.ClassItem).filter_by(class_id=course.id)
+                  .order_by(accounts.ClassItem.position, accounts.ClassItem.id).all())
+        for r in rows:
+            if r.kind == "material":
+                continue
+            if r.assignment_id is None:
+                unit = r.title or ""
+                continue
+            a = db.get(accounts.Assignment, r.assignment_id)
+            if a is None or a.archived or a.teacher_id != teacher.id:
+                continue
+            tut = db.get(accounts.LibraryItem, a.tutorial_id) if a.tutorial_id else None
+            if tut is not None and (tut.kind != "tutorial" or tut.teacher_id != teacher.id):
+                tut = None
+            mark = ("t", tut.id) if tut is not None else ("a", a.id)
+            if mark in seen:
+                continue
+            seen.add(mark)
+            out.append({"cls": course.name, "unit": unit, "title": tut.title if tut is not None else a.title,
+                        "notes": tut.body if tut is not None else (a.file_map().get(_notes_name(a)) or ""),
+                        "ide": _ide_of(a), "deck": _zip_deck_of(db, a),
+                        "tutorial_id": tut.id if tut is not None else None})
+    return out
+
+
+def _zip_paths(plan, top):
+    """Each lesson's folder and numbered name ("03 Loops"), unique in its
+    folder, in the plan's order. Changes the plan's dicts in place."""
+    count, used = {}, {}
+    for e in plan:
+        folder = top + _zip_name(e["cls"], "Class") + "/" + (_zip_name(e["unit"]) + "/" if e["unit"].strip() else "")
+        count[folder] = count.get(folder, 0) + 1
+        base = "%02d %s" % (count[folder], _zip_name(e["title"]))
+        name, n = base, 2
+        while (folder, name) in used:
+            name, n = "%s (%d)" % (base, n), n + 1
+        used[(folder, name)] = True
+        e["folder"], e["name"] = folder, name
+
+
+def _zip_images(db, texts):
+    """The pictures the texts use, {slug: (filename, bytes)}."""
+    slugs = set()
+    for t in texts:
+        slugs.update(_IMG_REF.findall(t or ""))
+    if not slugs:
+        return {}
+    rows = db.query(accounts.Image).filter(accounts.Image.slug.in_(sorted(slugs))).all()
+    return {i.slug: ("%s.%s" % (i.slug, _IMG_EXT.get(i.content_type, "img")), i.data) for i in rows}
+
+
+def _send_zip(fill, name):
+    import tempfile
+    import zipfile
+    f = tempfile.SpooledTemporaryFile(max_size=32 * 1024 * 1024)
+    with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
+        fill(z)
+    f.seek(0)
+    return send_file(f, mimetype="application/zip", as_attachment=True, download_name=name)
+
+
+def _library_backup(db, teacher):
+    top = "Online IDE library %s/" % datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    plan = _library_plan(db, teacher)
+    _zip_paths(plan, top)
+    # The library's items no class reaches (unlinked, or only on archived
+    # assignments): kept too, under "Not in a class".
+    tut_ids = {e["tutorial_id"] for e in plan if e["tutorial_id"]}
+    deck_ids = {e["deck"][0] for e in plan if e["deck"] and e["deck"][0]}
+    rest = (db.query(accounts.LibraryItem)
+              .filter(accounts.LibraryItem.teacher_id == teacher.id, accounts.LibraryItem.app.in_(EDITOR_IDES),
+                      accounts.LibraryItem.archived == 0)
+              .order_by(accounts.LibraryItem.title).all())
+    rest = [i for i in rest if (i.id not in tut_ids if i.kind == "tutorial" else i.id not in deck_ids)]
+    images = _zip_images(db, [e["notes"] for e in plan] + [e["deck"][2] for e in plan if e["deck"]]
+                         + [i.body for i in rest])
+
+    def fill(z):
+        for e in plan:
+            z.writestr(e["folder"] + e["name"] + ".md", e["notes"])
+            if e["deck"]:
+                z.writestr(e["folder"] + e["name"] + " - teacher slides.html", e["deck"][2])
+        names = set()
+        for i in rest:
+            base = _zip_name(i.title)
+            name, n = base, 2
+            while name in names:
+                name, n = "%s (%d)" % (base, n), n + 1
+            names.add(name)
+            ext = ".md" if i.kind == "tutorial" else ".html"
+            z.writestr(top + "Not in a class/" + name + ext, i.body or "")
+        for fname, data in images.values():
+            z.writestr(top + "images/" + fname, data)
+        z.writestr(top + "README.txt", (
+            "Your Online IDE library, downloaded %s.\n\n"
+            "Each class is a folder, each unit a folder inside it, and each lesson is its\n"
+            "tutorial as you wrote it (.md), with its teacher slides (.html) beside it.\n"
+            "A tutorial used in more than one class is in the first one only.\n"
+            "\"Not in a class\" has the tutorials and decks no class uses.\n"
+            "The notes point at their pictures as /img/<name>; the pictures are in images/.\n"
+            "Any of these can be put back with the library's Upload.\n")
+            % datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    return _send_zip(fill, top.rstrip("/") + ".zip")
+
+
+#: What the offline pages load, from static/ into the zip's assets/.
+_OFFLINE_ASSETS = ["style.css", "site_look.css", "logo.svg", "notes.js", "checks_in_notes.js", "autograde.js",
+                   "runtime.js", "snippets.js", "code_box.js", "puzzle.js", "try_show.js", "try_preview.js",
+                   "offline_lesson.js", "web/autograde.js", "web/runner.js", "flask/autograde.js"]
+_OFFLINE_VENDOR = ["codemirror.min.css", "codemirror.min.js", "python.min.js", "xml.min.js",
+                   "javascript.min.js", "css.min.js", "htmlmixed.min.js"]
+
+
+def _offline_assets(z, top):
+    import urllib.parse
+    static = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+    for name in _OFFLINE_ASSETS:
+        z.write(os.path.join(static, name), top + "assets/" + name)
+    for name in _OFFLINE_VENDOR:
+        z.write(os.path.join(static, "presmaker", "vendor", name), top + "assets/" + name)
+    for name in sorted(os.listdir(os.path.join(static, "scene"))):
+        if not name.startswith("."):
+            z.write(os.path.join(static, "scene", name), top + "assets/scene/" + name)
+    # Chrome won't start a worker from a file, nor a module worker from a
+    # blob, on a page opened from disk; from a data: address it will
+    # (snippets.js's IDE_SNIPPET_WORKER).
+    with open(os.path.join(static, "snippet_worker.js"), encoding="utf-8") as fh:
+        src = fh.read()
+    z.writestr(top + "assets/snippet_worker_data.js",
+               "/* snippet_worker.js, as a data: address (snippets.js IDE_SNIPPET_WORKER). */\n"
+               "window.IDE_SNIPPET_WORKER = %s;\n"
+               % json.dumps("data:text/javascript;charset=utf-8," + urllib.parse.quote(src)))
+
+
+def _library_offline(db, teacher, class_ids):
+    from urllib.parse import quote as _q
+    top = "Online IDE lessons %s/" % datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    plan = _library_plan(db, teacher, class_ids)
+    _zip_paths(plan, top)
+    images = _zip_images(db, [e["notes"] for e in plan])
+
+    def href(path):
+        # A link from one page in the zip to another: each part made safe for a URL.
+        return "/".join(_q(p) for p in path.split("/"))
+
+    def fill(z):
+        _offline_assets(z, top)
+        for fname, data in images.values():
+            z.writestr(top + "images/" + fname, data)
+        index = []
+        for e in plan:
+            depth = e["folder"][len(top):].count("/")
+            root = "../" * depth
+            notes = quiz.redact(e["notes"])
+            notes = _IMG_REF.sub(lambda m: (root + "images/" + images[m.group(1)][0]) if m.group(1) in images
+                                 else m.group(0), notes)
+            key = answer_key.build(e["notes"])
+            key_name = e["name"] + " - answer key.html" if key else ""
+            deck_name = e["name"] + " - teacher slides.html" if e["deck"] else ""
+            z.writestr(e["folder"] + e["name"] + ".html", render_template(
+                "offline_lesson.html", title=e["title"], notes=notes, ide=e["ide"], root=root,
+                key_href=href(key_name) if key else "", deck_href=href(deck_name) if deck_name else ""))
+            if key:
+                z.writestr(e["folder"] + key_name, render_template(
+                    "offline_key.html", title=e["title"], root=root, ide=e["ide"], key=key,
+                    missing=answer_key.missing(e["notes"]), lesson_href=href(e["name"] + ".html")))
+            if deck_name:
+                z.writestr(e["folder"] + deck_name, e["deck"][2])
+            here = href(e["folder"][len(top):])
+            index.append((e, here + href(e["name"] + ".html"), here + href(key_name) if key else "",
+                          here + href(deck_name) if deck_name else ""))
+        classes = []
+        for e, page, key, deck in index:
+            if not classes or classes[-1]["name"] != e["cls"]:
+                classes.append({"name": e["cls"], "units": []})
+            units = classes[-1]["units"]
+            if not units or units[-1]["name"] != e["unit"]:
+                units.append({"name": e["unit"], "lessons": []})
+            units[-1]["lessons"].append({"title": e["title"], "href": page, "key_href": key, "deck_href": deck})
+        z.writestr(top + "index.html", render_template("offline_index.html", classes=classes,
+                                                       heading="Online IDE lessons"))
+    return _send_zip(fill, top.rstrip("/") + ".zip")
+
+
+@app.get("/teacher/tutorials/download/backup")
+def library_download_backup():
+    db = SessionLocal()
+    try:
+        user, bounce = _require_teacher(db)
+        if bounce:
+            return bounce
+        return _library_backup(db, user)
+    finally:
+        db.close()
+
+
+@app.get("/teacher/tutorials/download/offline")
+def library_download_offline():
+    db = SessionLocal()
+    try:
+        user, bounce = _require_teacher(db)
+        if bounce:
+            return bounce
+        ids = {int(c) for c in request.args.getlist("class") if c.isdigit()}
+        if not ids:
+            return Response("Pick at least one class.", 400)
+        return _library_offline(db, user, ids)
     finally:
         db.close()
 
