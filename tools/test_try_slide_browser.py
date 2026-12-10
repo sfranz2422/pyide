@@ -190,6 +190,13 @@ check("  Enter after a colon indents the next line by itself (typed key by key)"
       tr.get("value") == "for n in range(3):\n    print(n)", tr.get("value"))
 check("  an empty box says Type it here", r.get("placeholder") == '"Type it here"', r.get("placeholder"))
 check("  a paste into it is refused there too", tr.get("pasted") is False, tr.get("pasted"))
+own = r.get("own") or {}
+check("  copy and paste within the box: what was copied from it goes back in", own.get("back") is True
+      and (own.get("value") or "").count("print(n)") == 2 and (own.get("value") or "").count("for") == 2, own)
+check("  a paste of anything but the last copy from the box is refused", own.get("other") is False, own)
+check("  copied again from the box, it goes back in again", own.get("again") is True, own)
+check("  copying the slide's code afterwards: the box's copy is forgotten", own.get("afterSlide") is False, own)
+check("  copied in one box, pasted into another: refused", own.get("otherBox") is False, own)
 check("  a value set on the box's textarea shows in the colored box", tr.get("cleared") == "", tr.get("cleared"))
 check("wrong (glued without +): the step's own card fails on Uses +, passes the output",
       r.get("wrongMarks") == ["✓", "✗"], r.get("wrongMarks"))

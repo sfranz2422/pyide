@@ -100,6 +100,30 @@ try {
       keyword: await s(`[...${STEP(0)}.querySelectorAll('.CodeMirror .cm-keyword')].map(e => e.textContent)`),
       theme: await s(`${CMX}.getOption('theme') === document.querySelector('.CodeMirror:not(.try-cm)').CodeMirror.getOption('theme')`),
       pasted: await s(`(function(){ ${CMX}.replaceSelection('PASTED', null, 'paste'); return ${STEP(0)}.querySelector('.try-code').value.indexOf('PASTED') >= 0; })()`) };
+    /* Copy and paste WITHIN the box (Dec 2026, the teacher): what was
+       copied from this box goes back in; the slide's code, or another
+       box's, doesn't. The copy event is what code_box.js listens for. */
+    const COPY = (sel) => `(function(){ var e=new Event('copy',{bubbles:true,cancelable:true}); ${sel}.dispatchEvent(e); return true; })()`;
+    const PASTE = (cm, text) => `(function(){ var before=${cm}.getValue(); ${cm}.execCommand('goDocEnd'); ${cm}.replaceSelection(${JSON.stringify(text)}, null, 'paste'); return ${cm}.getValue() !== before; })()`;
+    await s(`${CMX}.setSelection({line: 1, ch: 4}, {line: 1, ch: 12}); true`);
+    await s(COPY(`${CMX}.getInputField()`));
+    await s(`${CMX}.execCommand('goDocEnd'); ${CMX}.replaceSelection('\\n', null, '+input'); true`);
+    out.own = { back: await s(PASTE(CMX, "print(n)")) };
+    const SELFOR = `${CMX}.setSelection({line: 0, ch: 0}, {line: 0, ch: 3}); true`;   // "for"
+    await s(SELFOR); await s(COPY(`${CMX}.getInputField()`));
+    out.own.other = await s(PASTE(CMX, "print(n)"));        // not what was copied last
+    await s(SELFOR); await s(COPY(`${CMX}.getInputField()`));
+    out.own.again = await s(PASTE(CMX, "for"));             // the control: that copy goes back in
+    await s(SELFOR); await s(COPY(`${CMX}.getInputField()`));
+    await s(COPY(`${STEP(0)}.closest('.slide-body, .notes-body, body').querySelector('.pop-box code, .pop-box pre')`));
+    out.own.afterSlide = await s(PASTE(CMX, "for"));        // the slide's code was copied since
+    const CM1 = `${STEP(1)}.querySelector('.CodeMirror').CodeMirror`;
+    if (await s(`!!${STEP(1)}.querySelector('.CodeMirror')`)) {
+      await s(SELFOR); await s(COPY(`${CMX}.getInputField()`));
+      out.own.otherBox = await s(PASTE(CM1, "for"));        // copied in box 0, pasted into box 1
+      await s(`${CM1}.setValue(''); true`);
+    }
+    out.own.value = await s(`${STEP(0)}.querySelector('.try-code').value`);
     await s(type(0, ''));
     out.typedReal.cleared = await s(`${CMX}.getValue()`);
   }

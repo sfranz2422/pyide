@@ -282,7 +282,14 @@ window.IDENotesChecks = window.IDENotesChecks || (function () {
       fit();
       area.selectionStart = area.selectionEnd = area.value.length;
     });
-    area.addEventListener("paste", function (e) { e.preventDefault(); });
+    /* Paste: only what was copied from this same box (code_box.js
+       ownCopy; the teacher, Dec 2026: copy and paste within their own box,
+       never from the step's "Type this" code). Drop: never. */
+    area.setAttribute("data-own-paste", "");
+    area.addEventListener("paste", function (e) {
+      var text = e.clipboardData && e.clipboardData.getData ? e.clipboardData.getData("text/plain") : null;
+      if (text == null || !window.IDECodeBox || !window.IDECodeBox.ownCopy(area, text)) e.preventDefault();
+    });
     area.addEventListener("drop", function (e) { e.preventDefault(); });
     area.addEventListener("keydown", function (e) {
       if (e.key === "Tab" && !e.shiftKey) {
@@ -306,7 +313,7 @@ window.IDENotesChecks = window.IDENotesChecks || (function () {
       }
     });
     wrap.appendChild(area);
-    if (window.IDECodeBox) window.IDECodeBox.color(area, { onCheck: function () { check(box); } });
+    if (window.IDECodeBox) window.IDECodeBox.color(area, { paste: "own", onCheck: function () { check(box); } });
     /* ▶ RUN, AND WHERE IT SHOWS (the teacher, Nov 2026: "students can't see
        the result of the code which is silly"). The box's output used to
        appear only after ✔ Check this step, and only when the check could
