@@ -285,6 +285,34 @@ check("a contents page with every lesson, its key and deck",
       all(s in index for s in ("Intro — P4", "Unit 1: Loops", "Day 1: For loops", "Day 3",
                                "01%20Day%201-%20For%20loops.html", "answer%20key.html", "teacher%20slides.html")))
 
+# --------------------------------------------------------------- one class, by unit
+print("⬇ Offline lessons from a class's page, by unit")
+cp = teacher.get("/teacher/class/%d" % P4).get_data(as_text=True)
+check("the class page has ⬇ Offline lessons, a box for each unit, all ticked",
+      'id="offline-open"' in cp and all(('name="unit" value="%d" checked' % u) in cp for u in (0, U1, U2))
+      and "Lessons above the first heading" in cp and "Unit 1: Loops" in cp, re.findall(r'name="unit" value="\d+"[^>]*', cp))
+r = teacher.get("/teacher/class/%d/offline?unit=%d" % (P4, U1))
+z1 = unzip(r) if r.status_code == 200 else None
+n1 = z1.namelist() if z1 else []
+top1 = n1[0].split("/")[0] + "/" if n1 else ""
+rel1 = sorted(n[len(top1):] for n in n1 if not n[len(top1):].startswith("assets/"))
+check("one unit ticked: only its lessons, in a zip named for the class",
+      r.status_code == 200 and top1.startswith("Intro — P4 lessons ")
+      and "Intro — P4/Unit 1- Loops/01 Day 1- For loops.html" in rel1 and "Intro — P4/Unit 1- Loops/02 Day 2.html" in rel1
+      and not any("Day 3" in n or "Welcome" in n for n in rel1), (r.status_code, top1, rel1))
+r = teacher.get("/teacher/class/%d/offline?unit=0&unit=%d" % (P4, U2))
+rel2 = sorted(unzip(r).namelist()) if r.status_code == 200 else []
+check("  the lessons above the first heading are unit 0",
+      any(n.endswith("Intro — P4/01 Welcome.html") for n in rel2) and any("Unit 2/01 Day 3.html" in n for n in rel2)
+      and not any("Day 1" in n for n in rel2), [n for n in rel2 if "/assets/" not in n])
+check("  no unit ticked is refused", teacher.get("/teacher/class/%d/offline" % P4).status_code == 400)
+check("  only the class's own teacher", other.get("/teacher/class/%d/offline?unit=%d" % (P4, U1)).status_code in (403, 404)
+      and kid.get("/teacher/class/%d/offline?unit=%d" % (P4, U1)).status_code in (302, 403, 404))
+r = teacher.get("/teacher/class/%d/offline?unit=%d" % (P7, U1))
+check("  a unit of another class isn't this class's", r.status_code == 200
+      and not any(n.endswith(".html") and "/assets/" not in n and not n.endswith("index.html") for n in unzip(r).namelist()),
+      [n for n in unzip(r).namelist() if "/assets/" not in n] if r.status_code == 200 else r.status_code)
+
 # --------------------------------------------------------------- in Chrome
 print("Opened from disk, in Chrome")
 

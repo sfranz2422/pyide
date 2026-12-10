@@ -8012,25 +8012,29 @@ def _zip_deck_of(db, item):
     return (None, old.name or item.title, old.html) if old is not None else None
 
 
-def _library_plan(db, teacher, class_ids=None):
+def _library_plan(db, teacher, class_ids=None, units=None):
     """Every lesson in the teacher's classes, in class-page order: a list of
     dicts (cls, unit, title, notes, ide, deck, tutorial_id). `class_ids`
-    picks classes; None is all. Archived assignments and materials are left
-    out, and a tutorial already met is not met again."""
+    picks classes; None is all. `units` picks units within them: their
+    heading rows' ids, 0 for what sits above a class's first heading; None
+    is every unit. Archived assignments and materials are left out, and a
+    tutorial already met is not met again."""
     q = db.query(accounts.Course).filter(accounts.Course.teacher_id == teacher.id,
                                        accounts.Course.app.in_(EDITOR_IDES))
     if class_ids is not None:
         q = q.filter(accounts.Course.id.in_(list(class_ids) or [0]))
     seen, out = set(), []
     for course in q.order_by(accounts.Course.name, accounts.Course.id).all():
-        unit = ""
+        unit, unit_id = "", 0
         rows = (db.query(accounts.ClassItem).filter_by(class_id=course.id)
                   .order_by(accounts.ClassItem.position, accounts.ClassItem.id).all())
         for r in rows:
             if r.kind == "material":
                 continue
             if r.assignment_id is None:
-                unit = r.title or ""
+                unit, unit_id = r.title or "", r.id
+                continue
+            if units is not None and unit_id not in units:
                 continue
             a = db.get(accounts.Assignment, r.assignment_id)
             if a is None or a.archived or a.teacher_id != teacher.id:
@@ -8158,10 +8162,10 @@ def _offline_assets(z, top):
                % json.dumps("data:text/javascript;charset=utf-8," + urllib.parse.quote(src)))
 
 
-def _library_offline(db, teacher, class_ids):
+def _library_offline(db, teacher, class_ids, units=None, name=""):
     from urllib.parse import quote as _q
-    top = "Online IDE lessons %s/" % datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    plan = _library_plan(db, teacher, class_ids)
+    top = "%s %s/" % (_zip_name(name or "Online IDE lessons"), datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    plan = _library_plan(db, teacher, class_ids, units)
     _zip_paths(plan, top)
     images = _zip_images(db, [e["notes"] for e in plan])
 
@@ -8216,6 +8220,25 @@ def library_download_backup():
         if bounce:
             return bounce
         return _library_backup(db, user)
+    finally:
+        db.close()
+
+
+@app.get("/teacher/class/<int:class_id>/offline")
+def class_download_offline(class_id):
+    """One class's offline lessons, from its own page (Dec 2026, the teacher:
+    "in each class with the option to just download individual units").
+    `unit`: the units ticked, each a heading row's id, 0 for the lessons
+    above the first heading."""
+    db = SessionLocal()
+    try:
+        user, course, bounce = _own_class(db, class_id)
+        if bounce:
+            return bounce
+        units = {int(u) for u in request.args.getlist("unit") if u.isdigit()}
+        if not units:
+            return Response("Pick at least one unit.", 400)
+        return _library_offline(db, user, {course.id}, units, name=course.name + " lessons")
     finally:
         db.close()
 

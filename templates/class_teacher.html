@@ -190,6 +190,58 @@
       <button class="btn" type="submit">Add group</button>
       <span class="dim small">Groups are only headings on this page — drag things under them, or drag a heading to move its whole group.</span>
     </form>
+    {#  This class's lessons for teachers who don't use the IDE, the units
+        ticked (app.py class_download_offline, "Downloading the library").
+        A unit is a heading here; 0 is whatever sits above the first one. #}
+    {% set off = namespace(top=false, heading=false) %}
+    {% for r in rows %}{% if r.group %}{% set off.heading = true %}{% elif not r.material and not off.heading %}{% set off.top = true %}{% endif %}{% endfor %}
+    {% if rows %}
+    <div class="grade-line">
+      <button class="btn" id="offline-open" type="button" onclick="document.getElementById('offline-dialog').showModal()">⬇ Offline lessons…</button>
+      <span class="dim small">This class's lessons as web pages that open from a computer, with an answer key for each: for teachers who don't use the IDE.</span>
+    </div>
+    <dialog id="offline-dialog" class="offline-dialog" aria-labelledby="offline-title">
+      <form method="get" action="{{ url_for('class_download_offline', class_id=course.id) }}" id="offline-form">
+        <h2 id="offline-title">Offline lessons · {{ course.name }}</h2>
+        <p class="dim">A zip of web pages, no sign-in or IDE needed: each lesson's slides, its answer key as a separate
+          page, and its teacher slides, in a folder for each unit. Python in the lessons runs when there's internet;
+          the rest works with none.</p>
+        <fieldset class="offline-units">
+          <legend>Units to include
+            <button class="linkbtn" type="button" id="offline-all">All</button> ·
+            <button class="linkbtn" type="button" id="offline-none">None</button></legend>
+          {% if off.top %}<label><input type="checkbox" name="unit" value="0" checked> Lessons above the first heading</label>{% endif %}
+          {% for r in rows if r.group %}
+          <label><input type="checkbox" name="unit" value="{{ r.id }}" checked> {{ r.title }}</label>
+          {% endfor %}
+        </fieldset>
+        <div class="offline-actions">
+          <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+          <button class="btn btn-primary" id="offline-go" type="submit">Download</button>
+        </div>
+      </form>
+    </dialog>
+    <style>
+      .offline-dialog { max-width: 560px; width: 92vw; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); }
+      .offline-units { border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; max-height: 45vh; overflow: auto; }
+      .offline-units label { display: block; padding: 3px 0; }
+      .offline-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+    </style>
+    <script>
+      (function () {
+        var form = document.getElementById("offline-form"), go = document.getElementById("offline-go");
+        var boxes = function () { return form.querySelectorAll("input[name=unit]"); };
+        function paint() { go.disabled = !form.querySelector("input[name=unit]:checked"); }
+        function all(on) { Array.prototype.forEach.call(boxes(), function (b) { b.checked = on; }); paint(); }
+        document.getElementById("offline-all").addEventListener("click", function () { all(true); });
+        document.getElementById("offline-none").addEventListener("click", function () { all(false); });
+        form.addEventListener("change", paint);
+        // The download starts in the background; the box closes so it's clear something happened.
+        form.addEventListener("submit", function () { setTimeout(function () { form.closest("dialog").close(); }, 0); });
+        paint();
+      })();
+    </script>
+    {% endif %}
   </section>
 
   {#  The page, top to bottom. Every row carries its item id; dragging a row
