@@ -992,16 +992,16 @@ window.PyIDENotes = (function () {
        reached ... this will allow us to increase font sizes"). A slide is
        for reading when it comes before the first slide with work in
        main.py: a tests card that grades it (not a ```tests try, typed on
-       the slide) or a `:::pop editor` step. Notes with no such slide are
-       never wide, or the editor would never show — UNLESS they have a Try
-       It typed on the slide (```tests try): then every slide is reading,
-       to the end (Dec 2026, the teacher cut a review's exercise and
-       challenge, leaving Try Its, scenes and an exit ticket, and it lost
-       full screen altogether). A plain project's notes have no Try It, so
-       they keep the editor. The page is told with an "ide-notes-wide"
-       event, and does the widening. */
+       the slide) or a `:::pop editor` step — a warm-up, an exercise or a
+       challenge. Notes with no such slide are reading to the end, every
+       slide wide (Dec 2026, the teacher: a quiz of questions only, no
+       coding, "is not displaying full screen"; before, only notes with a
+       Try It went wide without work, which a review needed and a quiz
+       didn't have). Notes with no `---` aren't slides (`cut` is empty), so a
+       project's README is never wide: that would hide the editor for good,
+       and `at < first` (0 < 0) is what stops it. The page is
+       told with an "ide-notes-wide" event, and does the widening. */
     var WORK = /^ {0,3}(`{3,}|~{3,})[ \t]*tests([ \t]+(exercise|bonus)\b[^\n]*)?[ \t]*$|^\s*:::\s*pop\s+editor\b/im;
-    var TRY_ONLY = /^ {0,3}(`{3,}|~{3,})[ \t]*tests[ \t]+try\b/im;
     var wideSaid = null;
     function wideOn() {
       var o = opts && opts.wide;
@@ -1010,7 +1010,7 @@ window.PyIDENotes = (function () {
     function announceWide() {
       var first = -1;
       for (var i = 0; i < cut.length; i++) if (WORK.test(cut[i])) { first = i; break; }
-      if (first < 0 && cut.some(function (c) { return TRY_ONLY.test(c); })) first = cut.length;
+      if (first < 0) first = cut.length;
       var wide = wideOn() && first > 0 && at < first;
       if (wide === wideSaid || typeof document.dispatchEvent !== "function") return;
       wideSaid = wide;

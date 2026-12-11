@@ -98,6 +98,11 @@ try {
   const p = await open(cfg.student, cfg.plain);
   await sleep(800);
   out.plain = await p(STATE);
+  await p(NEXT); await sleep(600);
+  out.plain2 = await p(STATE);
+  const rd = await open(cfg.student, cfg.readme);
+  await sleep(800);
+  out.readme = await rd(STATE);
   const t = await open(cfg.student, cfg.tryonly);
   await sleep(800);
   out.try1 = await t(STATE);
