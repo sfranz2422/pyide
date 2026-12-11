@@ -994,14 +994,18 @@ window.PyIDENotes = (function () {
        main.py: a tests card that grades it (not a ```tests try, typed on
        the slide) or a `:::pop editor` step — a warm-up, an exercise or a
        challenge. Notes with no such slide are reading to the end, every
-       slide wide (Dec 2026, the teacher: a quiz of questions only, no
-       coding, "is not displaying full screen"; before, only notes with a
-       Try It went wide without work, which a review needed and a quiz
-       didn't have). Notes with no `---` aren't slides (`cut` is empty), so a
-       project's README is never wide: that would hide the editor for good,
-       and `at < first` (0 < 0) is what stops it. The page is
-       told with an "ide-notes-wide" event, and does the widening. */
+       slide wide, WHEN the slides hold work of their own: a question
+       (```quiz), a Try It (```tests try), a puzzle or a prediction (Dec
+       2026, the teacher: an Inf Sys quiz of questions only "is not
+       displaying full screen"; a review with only Try Its had lost it
+       before). Slides with none of that are an assignment's instructions
+       for main.py with no tests (the teacher gives those), so the editor
+       stays — wide would hide it for good. Notes with no `---` aren't
+       slides (`cut` is empty), so a README is never wide either (`at <
+       first`, 0 < 0). The page is told with an "ide-notes-wide" event, and
+       does the widening. */
     var WORK = /^ {0,3}(`{3,}|~{3,})[ \t]*tests([ \t]+(exercise|bonus)\b[^\n]*)?[ \t]*$|^\s*:::\s*pop\s+editor\b/im;
+    var ON_SLIDE = /^ {0,3}(`{3,}|~{3,})[ \t]*(quiz|puzzle|tests[ \t]+try|\w+[ \t]+predict)\b/im;
     var wideSaid = null;
     function wideOn() {
       var o = opts && opts.wide;
@@ -1010,7 +1014,7 @@ window.PyIDENotes = (function () {
     function announceWide() {
       var first = -1;
       for (var i = 0; i < cut.length; i++) if (WORK.test(cut[i])) { first = i; break; }
-      if (first < 0) first = cut.length;
+      if (first < 0 && cut.some(function (c) { return ON_SLIDE.test(c); })) first = cut.length;
       var wide = wideOn() && first > 0 && at < first;
       if (wide === wideSaid || typeof document.dispatchEvent !== "function") return;
       wideSaid = wide;

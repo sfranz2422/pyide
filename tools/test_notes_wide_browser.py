@@ -12,7 +12,9 @@ editor` step) is a reading slide: the editor and output go, the notes fill
 the window, bigger. A Try It typed on the slide (```tests try) is still
 reading. Notes with no work slide are reading to the end (Dec 2026: a
 review whose exercise and challenge were cut, then a quiz of questions
-only, lost full screen altogether) — except notes of one slide, a README.
+only, lost full screen altogether) when the slides hold work of their own (a
+question, a Try It, a puzzle, a prediction); slides of instructions only,
+for main.py with no tests, keep the editor, and so does a README.
 """
 import json
 import os
@@ -86,7 +88,10 @@ prints yo
 More reading, after the work began.
 """
 
-PLAIN = "# Just reading\n\nOne.\n\n---\n\nTwo.\n"
+PLAIN = ("quiz: yes\n\n# Quiz\n\nOne.\n\n```quiz\nWhich is a tag?\n- [x] <p>\n- [ ] p\n```\n\n"
+         "---\n\nTwo.\n")
+# An assignment of instructions for main.py, no tests, nothing to answer.
+INSTRUCTIONS = "# Make a menu\n\nPrint three snacks.\n\n---\n\n## Then\n\nAsk which one they want.\n"
 README = "# My game\n\nArrow keys move.\n"
 
 # A review with Try Its and nothing graded in main.py: reading to the end.
@@ -124,7 +129,7 @@ s = accounts.User(google_sub="s", email="kid@example.org", name="Kid Student")
 db.add_all([t, s])
 db.commit()
 tid, sid = t.id, s.id
-for slug, notes in (("widenotes", NOTES), ("plainnotes", PLAIN), ("trynotes", TRYONLY), ("readmenotes", README)):
+for slug, notes in (("widenotes", NOTES), ("plainnotes", PLAIN), ("trynotes", TRYONLY), ("readmenotes", README), ("donotes", INSTRUCTIONS)):
     db.add(accounts.Assignment(slug=slug, app="pyide", teacher_id=tid, title=slug, code="print('start')\n",
                                files=json.dumps({"notes.md": notes})))
 db.commit()
@@ -157,7 +162,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
-    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/widenotes", "plain": "/a/plainnotes", "tryonly": "/a/trynotes", "readme": "/a/readmenotes",
+    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/widenotes", "plain": "/a/plainnotes", "tryonly": "/a/trynotes", "readme": "/a/readmenotes", "instructions": "/a/donotes",
                "student": sign.dumps({"uid": sid})}, f)
 # The node side asks for the teacher's moves by writing a file; this side makes them.
 moves = os.path.join(TMP, "moves")
@@ -217,12 +222,28 @@ p1, p2 = r.get("plain") or {}, r.get("plain2") or {}
 check("notes with no work in main.py (a quiz of questions): wide on the first slide and on the last",
       p1.get("wide") is True and p1.get("editor") is False and p2.get("wide") is True
       and p2.get("editor") is False and p2.get("slide") == "2 / 2", [p1, p2])
+i1, i2 = r.get("instr1") or {}, r.get("instr2") or {}
+check("slides of instructions for main.py, no tests, nothing to answer: the editor on both slides",
+      i1.get("wide") is False and i1.get("editor") is True and i2.get("wide") is False
+      and i2.get("editor") is True and i2.get("slide") == "2 / 2", [i1, i2])
 check("one slide of notes (a README) is never wide: the editor would never show",
       (r.get("readme") or {}).get("wide") is False and (r.get("readme") or {}).get("editor") is True, r.get("readme"))
 t1, t3 = r.get("try1") or {}, r.get("try3") or {}
 check("notes with Try Its and no work in main.py: wide on the first slide and still on the last",
       t1.get("wide") is True and t1.get("editor") is False and t3.get("wide") is True
       and t3.get("editor") is False and t3.get("slide") == "3 / 3", [t1, t3])
+
+# What counts as work on the slide, read from notes.js itself (JavaScript's
+# syntax here is Python's too): each kind of block, and what isn't one.
+import re                                                    # noqa: E402
+src = open(os.path.join(ROOT, "static", "notes.js")).read()
+m = re.search(r"var ON_SLIDE = /(.+?)/im;", src)
+on = re.compile(m.group(1), re.I | re.M) if m else None
+ok = on is not None
+for block, want in (("```quiz", True), ("```puzzle", True), ("```tests try", True), ("```python predict", True),
+                    ("```html predict", True), ("```python", False), ("```text", False), ("```tests", False)):
+    ok = ok and bool(on.search("Slide.\n\n" + block + "\nx\n```\n")) is want
+check("work on the slide: quiz, puzzle, tests try, predict — not a plain code block or a graded tests card", ok, m and m.group(1))
 
 server.shutdown()
 shutil.rmtree(TMP, ignore_errors=True)

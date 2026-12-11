@@ -100,6 +100,11 @@ try {
   out.plain = await p(STATE);
   await p(NEXT); await sleep(600);
   out.plain2 = await p(STATE);
+  const ins = await open(cfg.student, cfg.instructions);
+  await sleep(800);
+  out.instr1 = await ins(STATE);
+  await ins(NEXT); await sleep(600);
+  out.instr2 = await ins(STATE);
   const rd = await open(cfg.student, cfg.readme);
   await sleep(800);
   out.readme = await rd(STATE);
