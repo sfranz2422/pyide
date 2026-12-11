@@ -30,6 +30,11 @@ DEMOS = [
          block='```puzzle\nmatch: order\ninput: Ava\ntarget:\nname = input("Name? ")\nif name == "Ava":\n'
                '    print("Hi, Ava!")\nelse:\n    print("Who are you?")\nextra:\nif name = "Ava":\n```',
          order=True),
+    dict(id="blanks", group="Starting out", title="Drag the pieces into the blanks", icon="🧲",
+         good="New syntax, early in a lesson: drag each piece into its blank (or click it, then the blank). Pieces that don't belong are mixed in, so = and == have to be told apart.",
+         block='```puzzle\nmatch: blanks\ntarget:\nday = input("Day? ")\n[[if]] day [[==]] "friday"[[:]]\n'
+               '    print("Almost the weekend!")\n[[else]]:\n    print("Not yet.")\nextra:\n=\nelif\n;\n```',
+         blanks=["if", "==", ":", "else"]),
     dict(id="ask", group="Starting out", title="Steer the robot with input()", icon="🤖",
          good="input(): every question the program asks moves the robot one square, so the number of input() lines is the puzzle.",
          block="```puzzle\nask: Which way?\nR . . G\n```",

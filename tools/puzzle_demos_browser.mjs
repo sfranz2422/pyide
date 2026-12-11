@@ -82,6 +82,42 @@ try {
       pz.querySelector('.pz-sort-bin[data-bin="Input"]').click(); return 1; })()`);
     W.sort = await check("sort");
     W.sortWrong = await ev(`${P("sort")}.querySelectorAll('.pz-sort-bin[data-bin="Input"] .pz-chip.is-wrong').length`);
+    // blanks: = clicked into the == blank, the rest empty
+    await reset("blanks");
+    await ev(`(function(){ var pz=${P("blanks")}; Array.prototype.find.call(pz.querySelectorAll('.pz-blanks-tray .pz-tile'), function(c){ return c.textContent==='='; }).click();
+      pz.querySelectorAll('.pz-blank')[1].click(); return 1; })()`);
+    W.blanks = await check("blanks");
+    W.blanksWrong = await ev(`${P("blanks")}.querySelectorAll('.pz-blank.is-wrong').length`);
+    // A real drag, with the mouse and then a finger: the tile pressed, moved over
+    // the blank and let go there. HTML drag and drop would pass the mouse and fail the finger.
+    const centre = (sel) => ev(`(function(){ var e=${sel}; if (!e) return null; var r=e.getBoundingClientRect(); return [r.left + r.width/2, r.top + r.height/2]; })()`);
+    const tileSel = (t) => `Array.prototype.find.call(${P("blanks")}.querySelectorAll('.pz-blanks-tray .pz-tile'), function(c){ return c.textContent===${JSON.stringify(t)}; })`;
+    const mouseDrag = async (from, to) => {
+      if (!from || !to) return;
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: from[0], y: from[1], button: "left", clickCount: 1 }, S);
+      for (let k = 1; k <= 8; k++) await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: from[0] + (to[0] - from[0]) * k / 8, y: from[1] + (to[1] - from[1]) * k / 8, button: "left", buttons: 1 }, S);
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: to[0], y: to[1], button: "left", clickCount: 1 }, S);
+      await sleep(200);
+    };
+    await reset("blanks");
+    await ev(`${P("blanks")}.scrollIntoView({block: "center"}); true`);
+    await sleep(200);
+    await mouseDrag(await centre(tileSel("if")), await centre(`${P("blanks")}.querySelectorAll('.pz-blank')[0]`));
+    W.dragMouse = await ev(`${P("blanks")}.querySelectorAll('.pz-blank')[0].textContent`);
+    W.ghostsLeft = await ev(`document.querySelectorAll('.pz-tile-ghost').length`);
+    W.dragOutFrom = await centre(`${P("blanks")}.querySelectorAll('.pz-blank')[0].querySelector('.pz-tile')`);
+    W.dragOutTo = await centre(`${P("blanks")}.querySelector('.pz-blanks-tray')`);
+    // Dragged back out of its blank onto the tray: back with the others.
+    await mouseDrag(await centre(`${P("blanks")}.querySelectorAll('.pz-blank')[0].querySelector('.pz-tile')`), await centre(`${P("blanks")}.querySelector('.pz-blanks-tray')`));
+    W.dragOut = await ev(`[${P("blanks")}.querySelectorAll('.pz-blank')[0].textContent, !!${tileSel("if")}]`);
+    // and in again, for the finger's turn below to find the == tile where it was
+    await mouseDrag(await centre(tileSel("if")), await centre(`${P("blanks")}.querySelectorAll('.pz-blank')[0]`));
+    const from = await centre(tileSel("==")), to = await centre(`${P("blanks")}.querySelectorAll('.pz-blank')[1]`);
+    if (from && to) await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from[0], y: from[1] }] }, S);
+    for (let k = 1; k <= 8; k++) await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from[0] + (to[0] - from[0]) * k / 8, y: from[1] + (to[1] - from[1]) * k / 8 }] }, S);
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }, S);
+    await sleep(200);
+    W.dragTouch = await ev(`${P("blanks")}.querySelectorAll('.pz-blank')[1].textContent`);
     // spot: a miss, then one found
     await reset("spot");
     await ev(`(function(){ var h=${P("spot")}.querySelector('.pz-spot-page'), r=h.shadowRoot; r.querySelector('input[placeholder]').click(); return 1; })()`);

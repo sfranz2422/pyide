@@ -127,6 +127,15 @@
           function (x) { return x.textContent.trim() === want[i].text; });
         if (b) { b.click(); await sleep(250); }
       }
+    } else if (d.blanks) {
+      // Each piece clicked, then its blank, in order (a drag ends the same way).
+      pz.querySelector(".puzzle-reset").click();
+      for (var k = 0; k < d.blanks.length; k++) {
+        var tile = Array.prototype.find.call(pz.querySelectorAll(".pz-blanks-tray .pz-tile"), function (x) { return x.textContent === d.blanks[k]; });
+        if (!tile) continue;
+        tile.click(); await sleep(250);
+        pz.querySelectorAll(".pz-blank")[k].click(); await sleep(250);
+      }
     } else if (d.place || d.sort) {
       // Click each label (card), then its spot (bin), as a student would.
       pz.querySelector(".puzzle-reset").click();

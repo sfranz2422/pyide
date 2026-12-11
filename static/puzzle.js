@@ -74,7 +74,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft", light_on: "lightOn", is_door: "isDoor", on_lamp: "onLamp", pick_up: "pickUp", has_key: "hasKey" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
   var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order", "grid", "trace", "train", "lights", "conveyor", "launch",
-                 "scale", "letters", "street", "stream", "tank", "kitchen", "file", "steps", "label", "sort", "spot", "bits", "home"];
+                 "scale", "letters", "street", "stream", "tank", "kitchen", "file", "steps", "label", "sort", "spot", "bits", "home", "blanks"];
 
   /* OBJECTS (`match: objects`; Programming 1's OOP lessons, Nov 2026, the
      teacher: the robot "seems a little strange" for objects). The target is
@@ -1955,6 +1955,222 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     }
   };
 
+  /* --------------------------------------------------------------- BLANKS
+     `match: blanks` (Dec 2026, the teacher: "instead of fill in the blank,
+     we could have drag and drop to fill in the blanks ... good towards the
+     beginning of the lessons when learning syntax"). target: is the code as
+     it should end up, each blank written `[[==]]` (`[[==|is]]`: either
+     counts, the first is its tile), and extra: tiles that belong nowhere,
+     a line each. The code is drawn in the editor's colors with an empty
+     slot per blank; the tiles sit shuffled under it (the same for everyone,
+     seeded by the puzzle's text) and are DRAGGED into a slot — or clicked,
+     then the slot, as sort is, because a drag is hard on a trackpad and
+     the samples page answers by clicking. A tile dropped on a full slot
+     swaps the one there back; a tile in a slot dragged out, or clicked,
+     goes back. Pointer events, not HTML drag and drop: that one never
+     fires for a finger, and Chromebooks have touch screens. ▶ Check marks
+     each wrong slot ✗ and says how many, never which tile goes where.
+     Nothing is run. A Python list of lists written `[[1, 2]]` would read
+     as a blank: write `[ [1, 2] ]` there. */
+  var BLANK_RE = /\[\[([^\[\]\n]+?)\]\]/g;
+  var BLANKS = {
+    parse: function (p, sections) {
+      var lines = (sections.target || []).slice();
+      while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+      while (lines.length && !lines[0].trim()) lines.shift();
+      p.blankLines = lines.map(function (l) {
+        var parts = [], at = 0, m;
+        BLANK_RE.lastIndex = 0;
+        while ((m = BLANK_RE.exec(l))) {
+          if (m.index > at) parts.push(l.slice(at, m.index));
+          var ok = m[1].split("|").map(function (x) { return x.trim(); }).filter(Boolean);
+          if (!ok.length) throw new Error("“" + m[0] + "” is an empty blank: put what goes in it between the brackets, like [[==]].");
+          parts.push({ ok: ok });
+          at = m.index + m[0].length;
+        }
+        if (at < l.length) parts.push(l.slice(at));
+        return parts;
+      });
+      p.blanks = [];
+      p.blankLines.forEach(function (parts) { parts.forEach(function (x) { if (typeof x !== "string") p.blanks.push(x); }); });
+      if (!p.blanks.length) throw new Error("A blanks puzzle's target: is the code with each blank in double brackets: if day [[==]] \"friday\"[[:]]");
+      if (p.blanks.length > 12) throw new Error("A blanks puzzle has at most 12 blanks; this one has " + p.blanks.length + ".");
+      p.extraTiles = placeLines(sections.extra || []).map(function (l) { return l.trim(); });
+      var dup = p.extraTiles.filter(function (t) { return p.blanks.some(function (b) { return b.ok.indexOf(t) >= 0; }); });
+      if (dup.length) throw new Error("“" + dup[0] + "” is in extra: but it's also a right answer for a blank, so it would be marked wrong where it's right.");
+      p.blankLang = p.lang === "js" ? "js" : /^\s*</.test(lines.join("\n")) ? "html" : /^\s*(SELECT|INSERT|CREATE|UPDATE|DELETE)\b/im.test(lines.join("\n")) ? "sql" : "py";
+    },
+    make: function (p, ctx) {
+      var tiles = p.blanks.map(function (b, i) { return { id: "b" + i, text: b.ok[0] }; })
+        .concat(p.extraTiles.map(function (t, i) { return { id: "x" + i, text: t }; }));
+      var byId = {};
+      tiles.forEach(function (t) { byId[t.id] = t; });
+      var order = seededShuffle(tiles.map(function (t) { return t.id; }), String(ctx.source));
+      // in[slot] = tile id. Kept per puzzle, as every click kind keeps what's placed.
+      var into = loadJson(ctx.key + ":blanks") || {}, picked = null, marks = {};
+      Object.keys(into).forEach(function (k) { if (!byId[into[k]] || !(+k < p.blanks.length)) delete into[k]; });
+      var wrap = el("div", "pz-blanks"), codeEl = el("div", "pz-blanks-code hi-code"), tray = el("div", "pz-tray pz-blanks-tray");
+      var hi = window.PyIDENotes && window.PyIDENotes.hiLine;
+      var slotEls = [];
+      p.blankLines.forEach(function (parts) {
+        var row = el("div", "pz-blanks-line");
+        parts.forEach(function (x) {
+          if (typeof x === "string") {
+            var seg = el("span", "pz-blanks-text");
+            if (hi) seg.innerHTML = hi(x, p.blankLang); else seg.textContent = x;
+            row.appendChild(seg);
+          } else {
+            // A span, not a button: the tile inside it is a button, and a
+            // button inside a button is invalid HTML.
+            var slot = el("span", "pz-blank");
+            slot.setAttribute("role", "button");
+            slot.tabIndex = 0;
+            slot.setAttribute("aria-label", "Blank " + (slotEls.length + 1));
+            slot.setAttribute("data-slot", String(slotEls.length));
+            // As wide as its longest answer, so the line doesn't jump when it's filled.
+            slot.style.minWidth = (Math.max.apply(null, x.ok.map(function (o) { return o.length; })) + 2) + "ch";
+            slotEls.push(slot);
+            row.appendChild(slot);
+          }
+        });
+        if (!parts.length) row.appendChild(document.createTextNode("​"));
+        codeEl.appendChild(row);
+      });
+      wrap.appendChild(codeEl);
+      wrap.appendChild(el("p", "puzzle-cap", "Drag each tile into its blank (or click a tile, then the blank)."));
+      wrap.appendChild(tray);
+
+      function save() { keepJson(ctx.key + ":blanks", into); }
+      function slotOf(id) { for (var k in into) if (into[k] === id) return +k; return -1; }
+      function put(id, slot) {
+        var was = slotOf(id);
+        if (was >= 0) delete into[was];
+        if (slot >= 0) into[slot] = id;   // whatever was there goes back to the tray
+        picked = null; marks = {};
+        save(); draw();
+        if (ctx.say) ctx.say({});
+      }
+      function tile(id) {
+        var t = el("button", "pz-chip pz-tile" + (picked === id ? " is-picked" : ""), byId[id].text);
+        t.type = "button";
+        t.setAttribute("data-tile", id);
+        var inSlot = slotOf(id) >= 0;
+        t.title = inSlot ? "Drag it out, or click to take it back" : "Drag it into a blank";
+        t.addEventListener("pointerdown", function (e) { startDrag(e, id, t); });
+        t.addEventListener("click", function (e) {
+          e.stopPropagation();
+          if (t._dragged) { t._dragged = false; return; }
+          if (inSlot) put(id, -1);
+          else { picked = picked === id ? null : id; draw(); }
+        });
+        return t;
+      }
+      slotEls.forEach(function (slot, k) {
+        slot.addEventListener("click", function () {
+          if (picked !== null) put(picked, k);
+        });
+        slot.addEventListener("keydown", function (e) {
+          if ((e.key === "Enter" || e.key === " ") && e.target === slot && picked !== null) { e.preventDefault(); put(picked, k); }
+        });
+      });
+      tray.addEventListener("click", function (e) {
+        if (e.target === tray && picked !== null) { picked = null; draw(); }
+      });
+
+      /* Dragging: a copy of the tile follows the pointer; where it's let go
+         decides. A press that hardly moves is a click (handled above). */
+      var drag = null;
+      function startDrag(e, id, t) {
+        if (e.button > 0) return;
+        drag = { id: id, t: t, x: e.clientX, y: e.clientY, ghost: null, pid: e.pointerId };
+        try { t.setPointerCapture(e.pointerId); } catch (err) { /* old browser */ }
+        t.addEventListener("pointermove", moveDrag);
+        t.addEventListener("pointerup", endDrag);
+        t.addEventListener("pointercancel", endDrag);
+      }
+      function under(e) {
+        var hit = document.elementFromPoint(e.clientX, e.clientY);
+        return hit && wrap.contains(hit) ? hit : null;
+      }
+      function moveDrag(e) {
+        if (!drag) return;
+        if (!drag.ghost) {
+          if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
+          var r = drag.t.getBoundingClientRect();
+          drag.ghost = drag.t.cloneNode(true);
+          drag.ghost.className += " pz-tile-ghost";
+          drag.ghost.style.width = r.width + "px";
+          drag.dx = drag.x - r.left; drag.dy = drag.y - r.top;
+          document.body.appendChild(drag.ghost);
+          drag.t.classList.add("is-dragging");
+          wrap.classList.add("is-dragging");
+        }
+        e.preventDefault();
+        drag.ghost.style.left = (e.clientX - drag.dx) + "px";
+        drag.ghost.style.top = (e.clientY - drag.dy) + "px";
+        var hit = under(e), slot = hit && hit.closest(".pz-blank");
+        slotEls.forEach(function (s) { s.classList.toggle("is-over", s === slot); });
+      }
+      function endDrag(e) {
+        var d = drag;
+        drag = null;
+        if (!d) return;
+        d.t.removeEventListener("pointermove", moveDrag);
+        d.t.removeEventListener("pointerup", endDrag);
+        d.t.removeEventListener("pointercancel", endDrag);
+        slotEls.forEach(function (s) { s.classList.remove("is-over"); });
+        wrap.classList.remove("is-dragging");
+        if (!d.ghost) return;            // a click: its own handler does it
+        d.ghost.remove();
+        d.t._dragged = true;             // the click that follows a drag is not a click
+        setTimeout(function () { d.t._dragged = false; }, 0);
+        if (e.type === "pointercancel") { draw(); return; }
+        var hit = under(e), slot = hit && hit.closest(".pz-blank");
+        if (slot) put(d.id, +slot.getAttribute("data-slot"));
+        else if (hit && hit.closest(".pz-blanks-tray")) put(d.id, -1);
+        else if (slotOf(d.id) >= 0 && !(hit && hit.closest(".pz-blanks-code"))) put(d.id, -1);   // dragged out of the code
+        else draw();
+      }
+
+      function draw() {
+        tray.textContent = "";
+        slotEls.forEach(function (s, k) {
+          s.textContent = "";
+          s.classList.remove("is-wrong", "is-right", "is-full");
+          if (into[k] !== undefined) {
+            s.appendChild(tile(into[k]));
+            s.classList.add("is-full");
+            if (marks[k]) s.classList.add(marks[k] === "ok" ? "is-right" : "is-wrong");
+          }
+        });
+        order.forEach(function (id) { if (slotOf(id) < 0) tray.appendChild(tile(id)); });
+        if (!tray.children.length) tray.appendChild(el("span", "dim small", "Every tile is used."));
+        wrap.classList.toggle("is-picking", picked !== null);
+      }
+      draw();
+      return {
+        el: wrap,
+        check: function () {
+          var empty = 0, wrong = 0;
+          marks = {};
+          p.blanks.forEach(function (b, k) {
+            if (into[k] === undefined) { empty++; return; }
+            marks[k] = b.ok.indexOf(byId[into[k]].text) >= 0 ? "ok" : "no";
+            if (marks[k] === "no") wrong++;
+          });
+          draw();
+          wrap.setAttribute("data-marks", JSON.stringify(p.blanks.map(function (b, k) { return marks[k] || ""; })));
+          if (!empty && !wrong) return { solved: true, say: "🧩 Solved! Every blank has the right piece." };
+          var says = [];
+          if (wrong) says.push(plural(wrong, "blank has", "blanks have") + " the wrong piece (marked ✗): drag it out, or click it, and try another.");
+          if (empty) says.push(plural(empty, "blank is", "blanks are") + " still empty.");
+          return { solved: false, say: says.join(" ") };
+        },
+        reset: function () { into = {}; picked = null; marks = {}; save(); draw(); }
+      };
+    }
+  };
+
   /* ----------------------------------------------------------------- SPOT
      `match: spot` (HCI: what's wrong with this interface; IoT security).
      The target is a small page whose problems carry their reason —
@@ -2283,13 +2499,13 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     return { solved: false, rows: rows, say: say + " (" + right + " of " + rows.length + " right.)" };
   }
 
-  var CLICKS = { label: LABEL, sort: SORT, spot: SPOT, bits: BITS, home: HOME };
+  var CLICKS = { label: LABEL, sort: SORT, spot: SPOT, bits: BITS, home: HOME, blanks: BLANKS };
   function parseClick(p, sections, targetText, groups) {
     if (groups.length) throw new Error("A " + p.match + " puzzle has no board.");
     if (p.inputs || p.define || p.maxLines || p.fields || p.watch || p.given.length || p.solution || p.start.length)
-      throw new Error("A " + p.match + " puzzle is clicked, not programmed: its lines are " + ({ label: "image: or text:, target: and extra:", sort: "bins: and target:", spot: "image: or a page, under target:", bits: "bits: and target:", home: "target:, actions: and rules:" })[p.match] + ".");
+      throw new Error("A " + p.match + " puzzle is clicked, not programmed: its lines are " + ({ label: "image: or text:, target: and extra:", sort: "bins: and target:", spot: "image: or a page, under target:", bits: "bits: and target:", home: "target:, actions: and rules:", blanks: "target: (the code, blanks in [[ ]]) and extra:" })[p.match] + ".");
     if (p.random && p.match !== "bits") throw new Error("random: is for a bits puzzle here.");
-    if (sections.extra && p.match !== "label") throw new Error("extra: is for a label puzzle or an order puzzle.");
+    if (sections.extra && p.match !== "label" && p.match !== "blanks") throw new Error("extra: is for a label, blanks or order puzzle.");
     CLICKS[p.match].parse(p, sections, targetText);
     return p;
   }
@@ -4687,7 +4903,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       boardsEl.appendChild(plugView.el);
       if (p.random) wrap.setAttribute("data-random", String(p.random));
     }
-    // A click kind (label, sort, spot, bits, home): drawn and checked by its own code, nothing run.
+    // A click kind (label, sort, spot, bits, home, blanks): drawn and checked by its own code, nothing run.
     var click = CLICKS[matchKind] || null, clickView = null;
     if (click) {
       clickView = click.make(p, { key: key, source: source, say: function (v) { if (v.say || v.solved) verdictSay(v); else { said.textContent = ""; said.className = "puzzle-say"; } } });

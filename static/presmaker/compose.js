@@ -350,6 +350,18 @@
       "✏ **Your turn:** click a label, then the spot it belongs on. Press **▶ Check**.",
       "```puzzle\nmatch: label\ntext: https:// | www.example.com | /shop/cart\ntarget:\nhttps:// -> protocol\nwww.example.com -> domain name\n/shop/cart -> path\nextra:\nIP address\n```",
       "✓ Every web address is built from the same parts, in the same order."),
+    "puzzle-blanks": puzzleSlide("🧲 Puzzle — Drag the Pieces", "Every blank needs one piece. Some pieces don't belong.",
+      "✏ **Your turn:** drag each piece into its blank (or click a piece, then the blank). Press **▶ Check**.",
+      "```puzzle\nmatch: blanks\ntarget:\nday = input(\"Day? \")\n[[if]] day [[==]] \"friday\"[[:]]\n    print(\"Almost the weekend!\")\n[[else]]:\n    print(\"Not yet.\")\nextra:\n=\nelif\n;\n```",
+      "✓ `==` asks a question, and every `if` and `else` line ends with a colon."),
+    "puzzle-blanks-web": puzzleSlide("🧲 Puzzle — Drag the Pieces", "Every blank needs one piece. Some pieces don't belong.",
+      "✏ **Your turn:** drag each piece into its blank (or click a piece, then the blank). Press **▶ Check**.",
+      "```puzzle\nmatch: blanks\ntarget:\n<[[h1]]>My Pets</[[h1]]>\n<img [[src]]=\"cat.png\" [[alt]]=\"A gray cat\">\nextra:\nhref\ntitle\n```",
+      "✓ A tag opens and closes with the same name, and an image needs its src and its alt."),
+    "puzzle-blanks-sql": puzzleSlide("🧲 Puzzle — Drag the Pieces", "Every blank needs one piece. Some pieces don't belong.",
+      "✏ **Your turn:** drag each piece into its blank (or click a piece, then the blank). Press **▶ Check**.",
+      "```puzzle\nmatch: blanks\ntarget:\n[[SELECT]] name, price\n[[FROM]] snacks\n[[WHERE]] price < 3[[;]]\nextra:\nIF\nTABLE\n```",
+      "✓ SELECT the columns, FROM the table, WHERE the rows you want."),
     "puzzle-sort": puzzleSlide("🗂️ Puzzle — Sort Into Bins", "Every card belongs in one bin.",
       "✏ **Your turn:** click a card, then its bin. Press **▶ Check** when every card is sorted.",
       "```puzzle\nmatch: sort\nbins: Input, Output, Storage\ntarget:\nkeyboard -> Input\nmicrophone -> Input\nmonitor -> Output\nprinter -> Output\nSSD -> Storage\nUSB flash drive -> Storage\n```",
@@ -424,10 +436,10 @@
   };
   // Which puzzles fit which IDE's tutorials (bridge.js PM_SERVER.ide); the Mac app has them all.
   var PUZZLE_KINDS = {
-    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases", "puzzle-order", "puzzle-grid", "puzzle-trace", "puzzle-moves", "puzzle-keys", "puzzle-define", "puzzle-train", "puzzle-lights", "puzzle-conveyor", "puzzle-launch", "puzzle-scale", "puzzle-letters", "puzzle-street", "puzzle-stream", "puzzle-tank", "puzzle-kitchen", "puzzle-file", "puzzle-boss", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"],
+    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases", "puzzle-order", "puzzle-grid", "puzzle-trace", "puzzle-moves", "puzzle-keys", "puzzle-define", "puzzle-train", "puzzle-lights", "puzzle-conveyor", "puzzle-launch", "puzzle-scale", "puzzle-letters", "puzzle-street", "puzzle-stream", "puzzle-tank", "puzzle-kitchen", "puzzle-file", "puzzle-boss", "puzzle-blanks", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"],
     // The click kinds run nothing, so every IDE's tutorials (and lessons) can have them.
-    webide: ["puzzle-js", "puzzle-page", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"],
-    flaskide: ["puzzle-sql", "puzzle-php", "puzzle-page", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"]
+    webide: ["puzzle-js", "puzzle-page", "puzzle-blanks-web", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"],
+    flaskide: ["puzzle-sql", "puzzle-php", "puzzle-page", "puzzle-blanks-sql", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"]
   };
 
   // ------------------------------------------------------------- slides

@@ -5228,6 +5228,22 @@ body.lab-page .lab-wrap { flex: 1; height: auto; }
 .pz-sort.is-picking .pz-sort-bin { border-color: #f5a623; }
 .pz-sort-bin-name { font-weight: 700; }
 .pz-sort-bin-cards { display: flex; flex-wrap: wrap; gap: 5px; }
+/* match: blanks — code with slots, tiles dragged in (puzzle.js BLANKS). */
+.pz-blanks-code { font-family: var(--mono, ui-monospace, Menlo, monospace); font-size: 15px; line-height: 2.1; padding: 10px 14px; border-radius: 10px;
+  background: var(--bg-panel, var(--bg)); border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); overflow-x: auto; }
+.pz-blanks-line { white-space: pre; min-height: 2.1em; }
+.pz-blank { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; min-height: 1.75em; margin: 0 2px; padding: 0 2px;
+  border: 2px dashed color-mix(in srgb, var(--text) 40%, transparent); border-radius: 7px; background: color-mix(in srgb, var(--text) 6%, transparent);
+  font: inherit; color: inherit; cursor: pointer; }
+.pz-blanks.is-picking .pz-blank:not(.is-full), .pz-blanks.is-dragging .pz-blank:not(.is-full) { border-color: #f5a623; }
+.pz-blank.is-over { border-style: solid; border-color: #f5a623; background: color-mix(in srgb, #f5a623 22%, transparent); }
+.pz-blank.is-full { border-style: solid; padding: 0; }
+.pz-blank.is-wrong { border-color: #d33; } .pz-blank.is-wrong::after { content: "✗"; color: #d33; margin: 0 3px; }
+.pz-blank.is-right { border-color: #2da44e; }
+.pz-tile { font-family: var(--mono, ui-monospace, Menlo, monospace); white-space: pre; touch-action: none; user-select: none; cursor: grab; border-radius: 6px; }
+.pz-blank .pz-tile { border: 0; padding: 0 6px; background: transparent; }
+.pz-tile.is-dragging { opacity: .35; }
+.pz-tile-ghost { position: fixed; z-index: 2147483000; pointer-events: none; cursor: grabbing; box-shadow: 0 6px 18px rgba(0,0,0,.3); opacity: .95; }
 .pz-spot-page { position: relative; padding: 10px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: #111; cursor: crosshair; max-width: 560px; }
 .pz-spot-pic { cursor: crosshair; }
 .pz-ring { position: absolute; transform: translate(-50%, -50%); border: 3px solid #2da44e; border-radius: 50%; pointer-events: none; aspect-ratio: 1; height: auto !important; }

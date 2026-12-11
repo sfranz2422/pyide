@@ -477,7 +477,15 @@ out.refused = ["match: steps\ntarget:\na\nb", "match: label\ntarget:\n1, 2 -> a\
   "match: label\ntext: a | b\ntarget:\nc -> x\na -> y", "match: sort\ntarget:\na -> X\nb -> Y\nc -> X", "match: sort\nbins: X, Y\ntarget:\na -> X\nb -> Z\nc -> X",
   "match: spot\ntarget:\n<p>fine</p>", "match: bits\ntarget: hello", "match: home\ntarget:\n7:00 motion yes -> lights on\n8:00 motion = no -> nothing",
   "match: sort\nbins: X, Y\ncode: x\ntarget:\na -> X\nb -> Y\nc -> X", "match: label\ntext: a | b\nrandom: 2\ntarget:\na -> x\nb -> y",
-  "cards: yes\nask: Which way?\nR G", "cards: yes\nlang: js\nR G"].map(bad);
+  "cards: yes\nask: Which way?\nR G", "cards: yes\nlang: js\nR G",
+  "match: blanks\ntarget:\nprint(\"hi\")", "match: blanks\ntarget:\nx [[=]] 3\nextra:\n=", "match: blanks\ntarget:\nx [[ | ]] 3",
+  "match: blanks\ncode: x\ntarget:\nx [[=]] 3", "match: sort\nbins: X, Y\ntarget:\na -> X\nb -> Y\nc -> X\nextra:\nd"].map(bad);
+{
+  const b = P._parse('match: blanks\ntarget:\n\nif day [[==|is]] "fri"[[:]]\n    print(day)\n\nextra:\n=\n;\n');
+  out.blanks = { lines: b.blankLines.length, blanks: b.blanks.map(x => x.ok), extra: b.extraTiles, lang: b.blankLang,
+    js: P._parse("match: blanks\nlang: js\ntarget:\nlet x [[=]] 3;").blankLang, html: P._parse("match: blanks\ntarget:\n<[[h1]]>Hi</h1>").blankLang,
+    grid: P._parse("match: blanks\ntarget:\ngrid = [ [1, 2], [3, [[4]]] ]").blanks.map(x => x.ok) };
+}
 out.accepted = ["match: spot\nimage: a.png\ntarget:\n10, 20 -> x\n30, 40, 12 -> y", "match: label\ntext: https:// | ex.com\ntarget:\nhttps:// -> protocol\nex.com -> domain",
   "cards: yes\nmax lines: 4\nR . G"].map(bad);
 console.log(JSON.stringify(out));
@@ -512,9 +520,15 @@ check("  random: 3 with {1-255} — three numbers in range", len(cn.get("bitsRan
 rf = cn.get("refused") or []
 names = ["steps with two", "label with no image or text", "a spot off the picture", "a text label not among the pieces", "sort with no bins",
          "a card for a bin that isn't there", "spot with no data-flaw", "bits target a word", "home event without =", "code: on a sort",
-         "random: on a label", "cards on an ask:", "cards with lang: js"]
+         "random: on a label", "cards on an ask:", "cards with lang: js",
+         "blanks with no [[ ]]", "a blanks extra: that's also a right answer", "an empty blank", "code: on a blanks", "extra: on a sort"]
 for i, nm in enumerate(names):
     check("refused, saying why: " + nm, i < len(rf) and rf[i], rf[i] if i < len(rf) else "missing")
+BL = cn.get("blanks") or {}
+check("blanks: lines kept (blank lines at the ends dropped), each blank's answers (| means either), extra: tiles, the code's language",
+      BL.get("lines") == 2 and BL.get("blanks") == [["==", "is"], [":"]] and BL.get("extra") == ["=", ";"] and BL.get("lang") == "py"
+      and BL.get("js") == "js" and BL.get("html") == "html", BL)
+check("  a list of lists written with spaces is code, not a blank; [[4]] inside it is", BL.get("grid") == [["4"]], BL.get("grid"))
 check("and read: spot on a picture (with a radius), a text label, cards with max lines:", cn.get("accepted") and not any(cn["accepted"]), cn.get("accepted"))
 
 failed = results.count(False)

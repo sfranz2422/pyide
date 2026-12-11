@@ -55,7 +55,7 @@ want = set(matches) | {"chart", "js", "ask", "boards", "robot", "cards"}
 check("one sample of every kind (every match: puzzle.js has, the chart, the robot's commands, boards, ask and JavaScript)",
       want <= have, sorted(want - have))
 check("every sample is in a group the page shows, and has an answer of some kind",
-      all(d["group"] in puzzle_demos.GROUPS and any(d.get(k) for k in ("answer", "order", "cells", "place", "sort", "spot", "bits", "cards", "rules")) for d in D),
+      all(d["group"] in puzzle_demos.GROUPS and any(d.get(k) for k in ("answer", "order", "cells", "place", "sort", "spot", "bits", "cards", "rules", "blanks")) for d in D),
       [d["id"] for d in D if d["group"] not in puzzle_demos.GROUPS])
 pr = subprocess.run(["node", "-e", """
 global.window = {}; global.location = { pathname: "/x" };
@@ -133,6 +133,11 @@ check("steps: two swapped — which step is out of place, and nothing is run (st
 check("label: two labels swapped — marked ✗, counted, the empty spots said; a placed label clicked goes back",
       "2 labels are in the wrong place" in (W.get("label") or "") and "3 spots still need a label" in (W.get("label") or "")
       and (W.get("labelMarks") or [])[:2] == ["no", "no"] and W.get("labelBack") is True, (W.get("label"), W.get("labelMarks"), W.get("labelBack")))
+check("blanks: = where == goes — marked ✗ in its blank, and the rest still empty",
+      "1 blank has the wrong piece" in (W.get("blanks") or "") and "3 blanks are still empty" in (W.get("blanks") or "") and W.get("blanksWrong") == 1, (W.get("blanks"), W.get("blanksWrong")))
+check("  a tile dragged with the mouse lands in the blank it's let go over, and its moving copy is gone", W.get("dragMouse") == "if" and W.get("ghostsLeft") == 0, (W.get("dragMouse"), W.get("ghostsLeft")))
+check("  a tile dragged with a finger (a Chromebook's touch screen) lands too", W.get("dragTouch") == "==", W.get("dragTouch"))
+check("  a placed tile dragged onto the tray goes back with the others", W.get("dragOut") == ["", True], (W.get("dragOut"), W.get("dragOutFrom"), W.get("dragOutTo")))
 check("sort: a monitor in Input — marked ✗ in its bin, and the rest still to sort",
       "1 card is in the wrong bin" in (W.get("sort") or "") and "5 cards still to sort" in (W.get("sort") or "") and W.get("sortWrong") == 1, (W.get("sort"), W.get("sortWrong")))
 check("spot: a click on something fine is a miss, a ✗ where it was; a problem found is listed with its reason",

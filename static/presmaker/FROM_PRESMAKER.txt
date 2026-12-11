@@ -1,2 +1,2 @@
 Copied from ~/presMaker/web by tools/sync_presmaker.py. Edit PresMaker, then sync.
-48b9846 2026-12-07 Sync from PyIDE: puzzle hint: lines and progress; the robot puzzle template has two hints
+1098f8d 2026-12-07 Insert: Puzzle: the notepad (files)

@@ -89,6 +89,11 @@ try {
   // Insert's puzzles: only the kinds a Python tutorial can run; one inserted is drawn in the preview.
   const PUZZLES = "[...document.querySelectorAll('[data-cmd^=\"puzzle-\"]')].filter(b => !b.hidden && getComputedStyle(b).display !== 'none').map(b => b.dataset.cmd)";
   out.puzzleMenu = await ev(PUZZLES);
+  // Every puzzle Insert can write is a puzzle puzzle.js reads (a typo in one is a slide that says it's broken).
+  out.snippetErrors = await ev(`(function(){ var S = window.PMCompose.PUZZLE_SNIPPETS, bad = {}, F = String.fromCharCode(96, 96, 96);
+    Object.keys(S).forEach(function (k) { var t = S[k], i = t.indexOf(F + "puzzle"), j = i < 0 ? -1 : t.indexOf(F, i + 9);
+      try { if (j < 0) throw new Error("no puzzle block"); IDEPuzzle._parse(t.slice(t.indexOf("\\n", i) + 1, j)); } catch (e) { bad[k] = String(e.message || e); } });
+    return { n: Object.keys(S).length, bad: bad }; })()`);
   await ev(`${cm}.setValue('# Notes\\n\\n'); ${cm}.setCursor({line: 2, ch: 0}); document.querySelector('[data-cmd="puzzle-robot"]').click(); true`);
   for (let k = 0; k < 50 && !(await ev("!!document.querySelector('#stage .puzzle')")); k++) await sleep(200);
   out.puzzleInserted = { text: await ev(`${cm}.getValue()`), drawn: await ev("!!document.querySelector('#stage .puzzle .puzzle-board')") };
