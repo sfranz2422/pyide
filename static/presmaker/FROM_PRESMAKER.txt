@@ -1,2 +1,2 @@
 Copied from ~/presMaker/web by tools/sync_presmaker.py. Edit PresMaker, then sync.
-1098f8d 2026-12-07 Insert: Puzzle: the notepad (files)
+59c4a75 2026-12-11 Insert: drag-into-the-blanks puzzle (match: blanks) for Python, web and SQL tutorials

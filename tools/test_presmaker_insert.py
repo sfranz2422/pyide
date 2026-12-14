@@ -95,8 +95,8 @@ else:
     check("the browser run finished", not r.get("error"), r.get("error", ""))
     check("Insert ▾ has Try It step", r.get("menuItem") == "Try It step", r.get("menuItem"))
     ins = r.get("inserted") or ""
-    check("a Python tutorial, nothing selected: a whole step in a plain pop box — Type this, the code, what it prints",
-          ':::pop\nA sentence on what it means.\n\n✏ **Type this:**\n\n`print("hello")`\n\nIt should print `hello`.\n:::' in ins
+    check("a Python tutorial, nothing selected: a whole step in a plain pop box — Type this, the code, a guess, what it prints",
+          ':::pop\nA sentence on what it means.\n\n✏ **Type this:**\n\n`print("hello")`\n\n```guess\nWhat will it print?\n- [ ] `print`\n- [x] `hello`\n- [ ] `"hello"`\nhint: The quotes mark the text. They are not printed.\n```\n\nIt should print `hello`.\n:::' in ins
           and ":::pop editor" not in ins, repr(ins))
     check("  then a ```tests try block with a real check, two hints and the code",
           ins.rstrip().endswith('```tests try\nprints hello\nhint: What to look at in the box above.\n'

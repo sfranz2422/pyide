@@ -11533,6 +11533,13 @@ NOTES_EXTRAS = [
      "- [ ] at the start of a list item makes a box students can tick. What's ticked is "
      "kept in their browser, for them — nothing is sent or marked. - [x] starts ticked.",
      "- [ ] Make the player move\n- [ ] Add a coin\n- [ ] Keep score"),
+    ("guess", "A guess before a Try It step",
+     "A guess block goes in the step's :::pop, after the code and before \"It should print\". "
+     "Students pick what the code will do; a wrong pick is crossed out and the next hint: comes out, "
+     "and nothing is graded. What it should print, and the box to type in, show once they're right.",
+     ":::pop\n✏ **Type this:**\n\n`print(3 == 3)`\n\n```guess\nWhat will it print?\n- [ ] `False`\n"
+     "- [x] `True`\nhint: Are the two numbers the same?\n```\n\nIt should print `True`.\n:::\n\n"
+     "```tests try\nprints True\n```"),
     ("cards", "Flip cards",
      "A cards block, one card per line: front -> back. A click turns a card over. "
      "Good for words to learn.",

@@ -144,7 +144,7 @@
           if (out[k].t === "code" && out[k].output === null && out[k].lang !== "html") { out[k].output = it.body; return; }
         }
         out.push({ t: "out", text: it.body });
-      } else if (it.info !== "tests" && it.info !== "quiz" && it.info !== "cards") {
+      } else if (it.info !== "tests" && it.info !== "quiz" && it.info !== "cards" && it.info !== "guess") {
         var mode = it.words[1] === "run" || it.words[1] === "predict" ? it.words[1] : "";
         var part = { t: "code", lang: LANGS[it.info] || "", mode: mode, code: it.body, output: null };
         if (part.lang === "py") {

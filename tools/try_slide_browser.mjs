@@ -199,6 +199,38 @@ try {
   await v(NEXT); await sleep(400); await v(NEXT); await sleep(600);
   await v(`${BOX}.focus(); true`);
   o.third = await v(`${BOX}.value`);
+  // v21: a guess before the step (notes.js enhanceGuesses).
+  {
+    const g = out.guess = {};
+    const LOOK = `(function(){ var b=document.querySelector('.try-guess'), s=document.querySelector('.try-step'), x=[...document.querySelectorAll('.pop-box p')].find(p=>/should print/.test(p.textContent));
+      var vis=function(n){ return !!n && n.getClientRects().length>0; }, words=function(sel){ return b ? [...b.querySelectorAll(sel)].map(c=>c.textContent.trim()) : null; };
+      return { q: (words('.scene-guess-q')||[])[0], choices: words('.scene-guess-choice'), struck: words('.scene-guess-choice.is-wrong'), marked: words('.scene-guess-choice.is-right'),
+        said: (words('.scene-guess-said')||[])[0], guessed: !!b && b.hasAttribute('data-guessed'), expect: vis(x), step: vis(s), seen: document.body.innerText }; })()`;
+    const pick = (t) => `[...document.querySelectorAll('.try-guess .scene-guess-choice')].find(c=>c.textContent.trim()===${JSON.stringify(t)}).click(); true`;
+    const HINT = "(document.querySelector('.reveal-hint')||{}).textContent";
+    const PLAY = "(function(){ var b=[...document.querySelectorAll('button')].find(b=>/^▶ Play/.test(b.textContent)&&b.getClientRects().length); if(b) b.click(); return !!b; })()";
+    const start = async (page) => { const w = await open(cfg.student, page); await until(w, "[...document.querySelectorAll('button')].some(b=>/^▶ Play/.test(b.textContent)&&b.getClientRects().length)"); return w; };
+    let w = await start(cfg.guess);
+    await w(PLAY); await until(w, "!!document.querySelector('.try-guess')"); await sleep(3500);
+    g.start = await w(LOOK); g.held = await w(HINT);
+    await w.shot("guess-1");
+    await w(pick("False")); g.wrong = await w(LOOK);
+    await w.shot("guess-2");
+    await w(pick("True")); await sleep(200); g.right = await w(LOOK); g.heldAfter = await w(HINT);
+    await w.shot("guess-3");
+    w = await open(cfg.student, cfg.guess); await until(w, "!!document.querySelector('.try-guess')"); await sleep(400);
+    g.kept = await w(LOOK);
+    w = await start(cfg.guess2);
+    await w(PLAY); await until(w, "!!document.querySelector('.try-guess')"); await sleep(3000);
+    await w(PLAY); await until(w, "!!document.querySelector('.try-step')"); await sleep(1500);
+    g.two = await w(LOOK);
+    await w(pick("True")); await sleep(200); g.three = await w(LOOK);
+    await w(NEXT); await sleep(500); await w(PLAY); await until(w, "/5 == 6/.test(document.body.innerText) && !!document.querySelector('.try-guess')"); await sleep(3000);
+    g.again = await w(LOOK);
+    await w(PLAY); await until(w, "!!document.querySelector('.try-step')"); await sleep(2500);
+    await w(NEXT); await sleep(500); await w(PLAY); await until(w, "!!document.querySelector('.scene-bad')"); await sleep(2500);
+    g.bad = await w(LOOK);
+  }
   // A box reading the project's data file.
   {
     const dd = out.data = {};

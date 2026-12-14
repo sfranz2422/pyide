@@ -17,7 +17,7 @@
     {% for it in slide["items"] %}
     <div class="key-item">
       {% if it.kind == "quiz" %}
-        <span class="key-tag is-graded">Question</span>
+        <span class="key-tag{{ '' if it.tag else ' is-graded' }}">{{ it.tag or "Question" }}</span>
         <pre class="key-quiz">{% for line in it.lines -%}
 <span class="{{ 'key-right' if line.mark == 'right' else '' }}">{% if line.mark == 'wrong' %}   {% endif %}{% for text, ans in line.parts %}{% if ans %}<b class="key-blank">{{ text }}</b>{% else %}{{ text }}{% endif %}{% endfor %}</span>
 {% endfor %}</pre>

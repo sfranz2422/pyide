@@ -1921,6 +1921,9 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .pop-box p.says-expect code { color: inherit; }
 /* A Try It step typed on the slide (```tests try, checks_in_notes.js tryStep). */
 .try-step { margin: 10px 0 14px; }
+/* A Try It step's guess (notes.js enhanceGuesses), and what waits until it's right. */
+.guess-wait { display: none !important; }
+.try-guess { margin: 12px 0; }
 .try-code { display: block; width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 16px;
             line-height: 1.5; padding: 8px 10px; border: 2px solid var(--accent); border-radius: 8px;
             background: var(--bg); color: var(--text); resize: vertical; tab-size: 4; white-space: pre; overflow-x: auto; }

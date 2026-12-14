@@ -543,14 +543,15 @@
      slide, then a ```tests try block, which the IDE draws as a box to type
      it into, right there, with its own check, what it makes, and hints (two
      hints and the code, as every v12+ test has). Written in the tutorial's
-     IDE's own form (PM_SERVER.ide): a Python program, one whole web page,
+     IDE's own form (PM_SERVER.ide), with a ```guess before "It should
+     print" (v21: pick the output first; the rest waits for it): a Python program, one whole web page,
      or a Flask route. GameIDE's tutorials (```check) keep the editor pop-up. */
   var TRY_FORMS = {
-    pyide: { step: "`print(\"hello\")`", says: "It should print `hello`.",
+    pyide: { step: "`print(\"hello\")`", guess: "What will it print?\n- [ ] `print`\n- [x] `hello`\n- [ ] `\"hello\"`\nhint: The quotes mark the text. They are not printed.", says: "It should print `hello`.",
              tests: "prints hello\nhint: What to look at in the box above.\nhint: Closer, but not the whole line.\ncode: print(\"hello\")" },
-    webide: { step: "```html\n<h1>Hello</h1>\n```", says: "It should show **Hello** in big letters.",
+    webide: { step: "```html\n<h1>Hello</h1>\n```", guess: "What will the page show?\n- [ ] <h1>Hello</h1>\n- [x] Hello, in big letters\nhint: Tags tell the browser what to do. They are not shown.", says: "It should show **Hello** in big letters.",
               tests: "has h1\nh1 contains Hello\nhint: A heading tag goes around the word.\nhint: <h1>, the word, then </h1>.\ncode: <h1>Hello</h1>" },
-    flaskide: { step: "```python\n@app.route(\"/\")\ndef home():\n    return \"Hello\"\n```", says: "It should show **Hello** at `/`.",
+    flaskide: { step: "```python\n@app.route(\"/\")\ndef home():\n    return \"Hello\"\n```", guess: "What will the page at / show?\n- [ ] home\n- [x] Hello\nhint: The page shows what the function returns.", says: "It should show **Hello** at `/`.",
                 tests: "GET / contains Hello\nhint: A route is the path, then the function that answers it.\nhint: The function returns the words in quotes.\ncode: @app.route(\"/\")\ncode: def home():\ncode:     return \"Hello\"" }
   };
   function tryForm() {
@@ -571,7 +572,7 @@
       cm.focus();
       return;
     }
-    lineInsert(":::pop\nA sentence on what it means.\n\n✏ **Type this:**\n\n" + form.step + "\n\n" + form.says + "\n:::\n\n" + tests,
+    lineInsert(":::pop\nA sentence on what it means.\n\n✏ **Type this:**\n\n" + form.step + "\n\n```guess\n" + form.guess + "\n```\n\n" + form.says + "\n:::\n\n" + tests,
                1, "A sentence on what it means.".length);
   }
   function insertEditorPop() {

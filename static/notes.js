@@ -683,13 +683,19 @@ window.PyIDENotes = (function () {
     /* And a ```scene, until it has played through once or been skipped to
        its end (data-seen, enhanceScenes): it's the lecture for what's next. */
     var UNWATCHED = ".scene[data-scene]:not([data-seen])";
+    /* And a ```guess before a Try It step, until it's right (enhanceGuesses).
+       The step's own card would hold the slide anyway; this says why. */
+    var GUESS_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*guess[ \t]*$/im;
+    var UNGUESSED = ".try-guess:not([data-guessed])";
     function waiting() {
-      return !!(heldCard() || body.querySelector(UNPREDICTED) || body.querySelector(UNFLIPPED)
+      return !!(heldCard() || body.querySelector(UNGUESSED) || body.querySelector(UNPREDICTED) || body.querySelector(UNFLIPPED)
         || body.querySelector(UNSOLVED) || body.querySelector(UNWATCHED));
     }
     /* Why the way on is held, in the three places it's said: the arrow's
        title, Play's title, and the line beside Play. */
     function holdWhy() {
+      if (body.querySelector(UNGUESSED)) return ["Make your guess first",
+        "Make your guess above first", "Make your guess above to go on"];
       if (body.querySelector(UNPREDICTED)) return ["Get this slide's prediction right first",
         "Get the prediction above right first", "Get the prediction above right to go on"];
       if (body.querySelector(UNFLIPPED)) return ["Turn over every card first",
@@ -1190,7 +1196,7 @@ window.PyIDENotes = (function () {
         // Held only by a slide on the way that has checks, a prediction or cards
         // and isn't passed: one with neither holds nothing, as its own arrow doesn't.
         for (var j = Math.max(at, unlocked); lockOn && j < i; j++)
-          if (TESTS_FENCE.test(cut[j]) || PREDICT_FENCE.test(cut[j]) || CARDS_FENCE.test(cut[j]) || PUZZLE_FENCE.test(cut[j])) return false;
+          if (TESTS_FENCE.test(cut[j]) || PREDICT_FENCE.test(cut[j]) || CARDS_FENCE.test(cut[j]) || PUZZLE_FENCE.test(cut[j]) || GUESS_FENCE.test(cut[j])) return false;
         go(i);
         if (moved) moved(at);
         return true;
@@ -2521,70 +2527,23 @@ window.PyIDENotes = (function () {
         stage.classList.remove("is-guessing");
         if (camOn) aim(camOn);
       }
-      function sameGuess(a, b) { return String(a).replace(/\s+/g, " ").trim() === String(b).replace(/\s+/g, " ").trim(); }
       function ask(b) {
         Object.keys(actors).forEach(function (k) { actors[k].el.classList.remove("is-talking"); actors[k].bubble.hidden = true; });
         untie();
         everyone("think");
         asking = true; playing = false;
-        guessEl.textContent = "";
-        guessEl.className = "scene-guess";
         guessEl.hidden = false;
-        guessEl.appendChild(el("div", "scene-guess-label", "🤔 Your guess"));
-        var q = el("div", "scene-guess-q");
-        md(q, b.text, true);
-        guessEl.appendChild(q);
-        tie(q, still);
-        var said = el("p", "scene-guess-said"), tries = 0, controls = [];
-        function wrong() {
-          var h = b.hints[Math.min(++tries, b.hints.length) - 1];
-          said.className = "scene-guess-said is-wrong";
-          said.textContent = "";
-          md(said, "Not quite. " + (h || "Look at the board again."), true);
-        }
-        function right() {
-          said.className = "scene-guess-said is-right";
-          said.textContent = "✓ Right!";
-          guessEl.classList.add("is-done");
-          controls.forEach(function (c) { c.disabled = true; });
-          everyone("happy");
-          // Playing again at once (⏸ works in the pause), so ▶ can't start a second step() beside the timer's.
-          asking = false; playing = true;
-          paint();
-          timer = setTimeout(step, still ? 300 : 900);
-        }
-        if (b.choices.length) {
-          var list = el("div", "scene-guess-choices");
-          b.choices.forEach(function (c) {
-            var btn = button("btn scene-guess-choice", "");
-            md(btn, c.text, true);
-            btn.addEventListener("click", function (e) {
-              e.stopPropagation();
-              if (!asking) return;
-              if (c.right) { btn.classList.add("is-right"); right(); }
-              else { btn.classList.add("is-wrong"); btn.disabled = true; wrong(); }
-            });
-            controls.push(btn);
-            list.appendChild(btn);
-          });
-          guessEl.appendChild(list);
-        } else {
-          var row = el("div", "scene-guess-row");
-          var box = el("input", "scene-guess-box");
-          box.type = "text"; box.spellcheck = false; box.autocomplete = "off";
-          box.setAttribute("aria-label", "Your guess");
-          var check = button("btn scene-guess-check", "Check my guess");
-          var go = function () {
-            if (!asking || !box.value.trim()) return;
-            if (b.answers.some(function (a) { return sameGuess(a, box.value); })) right(); else { wrong(); box.select(); }
-          };
-          check.addEventListener("click", go);
-          box.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go(); } });
-          controls.push(box, check);
-          row.appendChild(box); row.appendChild(check);
-          guessEl.appendChild(row);
-        }
-        guessEl.appendChild(said);
+        tie(guessPanel(guessEl, b, {
+          look: "Look at the board again.",
+          open: function () { return asking; },
+          right: function () {
+            everyone("happy");
+            // Playing again at once (⏸ works in the pause), so ▶ can't start a second step() beside the timer's.
+            asking = false; playing = true;
+            paint();
+            timer = setTimeout(step, still ? 300 : 900);
+          }
+        }), still);
         stage.classList.add("is-guessing");
         if (camOn) aim(camOn, still);   // the code into the part of the frame the panel leaves
         /* On a Chromebook the stage alone is taller than what's below the
@@ -2743,6 +2702,150 @@ window.PyIDENotes = (function () {
     });
   }
 
+  /* A guess's panel — the question, its choices (or a box to type in), and
+     what's said back — built into `box`: a scene's (ask) and a Try It
+     step's (enhanceGuesses), so the two can't come to behave differently.
+     `b` is parseScene's guess. A wrong try is crossed out and brings the
+     next hint, never the answer; `on.right()` once it's right. Returns the
+     question's element. */
+  function sameGuess(a, b) { return String(a).replace(/\s+/g, " ").trim() === String(b).replace(/\s+/g, " ").trim(); }
+  function guessPanel(box, b, on) {
+    box.textContent = "";
+    box.className = "scene-guess";
+    box.appendChild(el("div", "scene-guess-label", "🤔 Your guess"));
+    var q = el("div", "scene-guess-q");
+    md(q, b.text, true);
+    box.appendChild(q);
+    var said = el("p", "scene-guess-said"), tries = 0, controls = [], done = false;
+    function open() { return !done && (!on.open || on.open()); }
+    function wrong() {
+      var h = b.hints[Math.min(++tries, b.hints.length) - 1];
+      said.className = "scene-guess-said is-wrong";
+      said.textContent = "";
+      md(said, "Not quite. " + (h || on.look), true);
+    }
+    function right() {
+      done = true;
+      said.className = "scene-guess-said is-right";
+      said.textContent = "✓ Right!";
+      box.classList.add("is-done");
+      controls.forEach(function (c) { c.disabled = true; });
+      on.right();
+    }
+    if (b.choices.length) {
+      var list = el("div", "scene-guess-choices");
+      b.choices.forEach(function (c) {
+        var btn = button("btn scene-guess-choice", "");
+        md(btn, c.text, true);
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          if (!open()) return;
+          if (c.right) { btn.classList.add("is-right"); right(); }
+          else { btn.classList.add("is-wrong"); btn.disabled = true; wrong(); }
+        });
+        controls.push(btn);
+        list.appendChild(btn);
+      });
+      box.appendChild(list);
+    } else {
+      var row = el("div", "scene-guess-row");
+      var field = el("input", "scene-guess-box");
+      field.type = "text"; field.spellcheck = false; field.autocomplete = "off";
+      field.setAttribute("aria-label", "Your guess");
+      var check = button("btn scene-guess-check", "Check my guess");
+      var go = function () {
+        if (!open() || !field.value.trim()) return;
+        if (b.answers.some(function (a) { return sameGuess(a, field.value); })) right(); else { wrong(); field.select(); }
+      };
+      check.addEventListener("click", go);
+      field.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go(); } });
+      controls.push(field, check);
+      row.appendChild(field); row.appendChild(check);
+      box.appendChild(row);
+    }
+    box.appendChild(said);
+    // Right already, an earlier visit: shown answered, saying nothing to anyone.
+    if (on.already) {
+      done = true;
+      box.classList.add("is-done");
+      said.className = "scene-guess-said is-right";
+      said.textContent = "✓ Right!";
+      controls.forEach(function (c, i) { c.disabled = true; if (b.choices[i] && b.choices[i].right) c.classList.add("is-right"); });
+      if (!b.choices.length) controls[0].value = b.answers[0];
+    }
+    return q;
+  }
+
+  /* A GUESS BEFORE A TRY IT STEP (```guess, v21; the teacher, Dec 2026:
+     "have the students guess the output like we do in the scripts, no
+     penalty for missing"). Written in the step's :::pop, after the code and
+     before "It should print …", the way a scene's guess is:
+
+         ```guess
+         What will it print?
+         - [ ] `False`
+         - [x] `True`
+         hint: Are the two numbers the same?
+         ```
+
+     Until it's right, the rest of its pop ("It should print `True`.") and
+     the box it's typed in are not shown: the step's check is listed right
+     under the box as "prints True", and ▶ Run would say it too. Practice:
+     nothing is posted, nothing counted. That it was right is kept in this
+     browser, with the step's own words in the key, as two steps can ask the
+     same True-or-False. A guess with no right choice holds nobody. */
+  var GUESS_KEY = "pyide-guess:";
+  function guessKey(text) {
+    var h = 0;
+    for (var i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+    return GUESS_KEY + location.pathname + ":" + (h >>> 0).toString(36);
+  }
+  function enhanceGuesses(root) {
+    Array.prototype.forEach.call(root.querySelectorAll("pre > code.language-guess"), function (code) {
+      var pre = code.parentNode, pop = pre.closest ? pre.closest(".pop-box") : null;
+      var text = code.textContent.trim(), b = parseScene(/^guess:/i.test(text) ? text : "guess: " + text).beats[0];
+      if (!b || b.kind !== "guess") {
+        pre.replaceWith(el("p", "scene-bad small", ((b && b.why) || "A guess needs a question: ") + text));
+        return;
+      }
+      var key = guessKey(text + "\n" + (pop ? pop.textContent : "")), seen = false;
+      try { seen = localStorage.getItem(key) === "1"; } catch (e) { /* private window: asked again */ }
+      var box = el("div");
+      guessPanel(box, b, {
+        look: "Read the code again.",
+        already: seen,
+        right: function () {
+          try { localStorage.setItem(key, "1"); } catch (e) { /* this visit only */ }
+          box.setAttribute("data-guessed", "");
+          gateGuesses(box);
+          var ev;
+          try { ev = new CustomEvent("ide-checks", { bubbles: true }); }
+          catch (e) { ev = document.createEvent("Event"); ev.initEvent("ide-checks", true, false); }
+          box.dispatchEvent(ev);          // the slide viewer looks at its lock again
+        }
+      });
+      box.classList.add("try-guess");
+      box.setAttribute("data-guess", "");
+      if (seen) box.setAttribute("data-guessed", "");
+      pre.replaceWith(box);
+    });
+    gateGuesses(root);
+  }
+  /* What waits for a guess: the rest of its pop, and the next Try It box.
+     The whole page, in order, and not just `root`: a slide played a part at
+     a time draws the guess and the box in two renders, either one first. */
+  function gateGuesses(root) {
+    var all = root.getRootNode ? root.getRootNode() : document, holding = false;
+    if (!all.querySelectorAll) return;
+    Array.prototype.forEach.call(all.querySelectorAll(".try-guess, .try-step"), function (n) {
+      if (n.classList.contains("try-step")) { n.classList.toggle("guess-wait", holding); holding = false; return; }
+      holding = !n.hasAttribute("data-guessed");
+      if (!n.parentNode.classList.contains("pop-box")) return;
+      for (var after = n.nextElementSibling; after && !after.classList.contains("try-guess"); after = after.nextElementSibling)
+        after.classList.toggle("guess-wait", holding);
+    });
+  }
+
   function enhanceQuizzes(root) {
     // A ```tests block, as the list of what the code will be checked on —
     // where autograde.js is loaded (the editor, the live page); elsewhere
@@ -2804,6 +2907,7 @@ window.PyIDENotes = (function () {
     if (window.IDEPuzzle && window.IDESnippets) {
       try { window.IDEPuzzle.renderBlocks(root); } catch (e) { /* left as code */ }
     }
+    enhanceGuesses(root);      // after the code's colors, which aren't for its choices
     var codes = root.querySelectorAll("pre > code.language-quiz");
     /* One at a time, each on its own: a question that cannot be built stays
        on the page as the code block it came in, and the rest of the notes

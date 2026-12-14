@@ -180,6 +180,10 @@ def build(md):
                 item = {"kind": "solution", "label": " ".join(words[1:]), "code": "\n".join(body).strip("\n")}
         elif first == "quiz":
             item = {"kind": "quiz", "lines": _quiz_lines(body)}
+        elif first == "guess":
+            # A Try It step's guess (v21), its choices written as a question's are.
+            item = {"kind": "quiz", "tag": "Guess", "lines": [l for l in _quiz_lines(body)
+                    if not re.match(r"^\s*hint\s*:", "".join(t for t, _ in l["parts"]), re.I)]}
         elif first in ("python", "html", "js", "javascript", "sql", "php") and "predict" in words:
             item = _predict(info, body)
         elif first == "tests":

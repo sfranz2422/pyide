@@ -134,6 +134,86 @@ prints pumpkinseed
 """
 db.add(accounts.Assignment(slug="tryv14", app="pyide", teacher_id=tid, title="v14", code="",
                            files=json.dumps({"notes.md": V14})))
+# v21: a guess before each step, locked and played a part at a time as the lessons are.
+GUESS = """animate: type
+locked: yes
+# Guess (1 of 2)
+
+:::pop
+✏ **Type this:**
+
+`print(3 == 3)`
+
+```guess
+What will it print?
+- [ ] `False`
+- [x] `True`
+- [ ] `3`
+hint: Are the two numbers the **same**?
+hint: == answers True or False.
+```
+
+It should print `True`.
+:::
+
+^
+
+```tests try
+prints True
+```
+
+...
+
+:::pop
+Afterwards.
+:::
+
+---
+
+# Guess (2 of 2)
+
+:::pop
+`print(3 == 4)`
+
+```guess
+What will it print?
+- [ ] `False`
+- [x] `True`
+- [ ] `3`
+hint: Are the two numbers the **same**?
+hint: == answers True or False.
+```
+
+It should print it.
+:::
+
+...
+
+```tests try
+prints False
+```
+
+---
+
+# No right choice
+
+```guess
+Which?
+- [ ] a
+- [ ] b
+```
+
+```tests try
+prints 1
+```
+"""
+db.add(accounts.Assignment(slug="tryguess", app="pyide", teacher_id=tid, title="guess", code="",
+                           files=json.dumps({"notes.md": GUESS})))
+# Its last two slides with no lock: there, nothing but the guess keeps the box back.
+db.add(accounts.Assignment(slug="tryguess2", app="pyide", teacher_id=tid, title="guess 2", code="",
+                           files=json.dumps({"notes.md": "animate: type\n" + GUESS.split("\n---\n")[1]
+                                             + "\n---\n" + GUESS.split("\n---\n")[1].replace("3 == 4", "5 == 6")
+                                             + "\n---\n" + GUESS.split("\n---\n")[2]})))
 # The Netflix unit's shape: the box starts with the starter's loading lines
 # (```try-start), and the project's data file is read by the check AND by
 # the run whose output shows under the box (the snippet worker).
@@ -158,7 +238,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
-    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/tryslide", "v14": "/a/tryv14", "data": "/a/trydata",
+    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/tryslide", "v14": "/a/tryv14", "data": "/a/trydata", "guess": "/a/tryguess", "guess2": "/a/tryguess2",
                "student": sign.dumps({"uid": sid})}, f)
 run = subprocess.run(["node", os.path.join(HERE, "try_slide_browser.mjs"), setup, chrome],
                      cwd=ROOT, capture_output=True, text=True, timeout=600)
@@ -241,6 +321,26 @@ db.close()
 check("practice: nothing posted for the teacher or the grade", kept == 0, kept)
 
 server.shutdown()
+g = r.get("guess") or {}
+st, wr, rt, kp, bad = [g.get(k) or {} for k in ("start", "wrong", "right", "kept", "bad")]
+check("a ```guess before the step: its question and choices show, in the step's pop",
+      st.get("q") == "What will it print?" and st.get("choices") == ["False", "True", "3"], st)
+check("  what it should print, the box and its check (which names the answer) wait for it",
+      st.get("expect") is False and st.get("step") is False and "should print" not in st.get("seen", "should print"), st)
+check("  the way on is held, and says to make the guess", g.get("held") == "Make your guess above to go on", g.get("held"))
+check("  a wrong pick: crossed out, a hint, still waiting", wr.get("struck") == ["False"]
+      and wr.get("said") == "Not quite. Are the two numbers the same?" and wr.get("step") is False, wr)
+check("  right: what it should print and the box appear", rt.get("said") == "✓ Right!"
+      and rt.get("expect") is True and rt.get("step") is True, rt)
+check("  it doesn't pass the step: its check still holds the way on", g.get("heldAfter") == "Pass the check above to go on", g.get("heldAfter"))
+check("  a reload keeps the guess made, its right choice marked", kp.get("step") is True and kp.get("marked") == ["True"], kp)
+t2, t3 = g.get("two") or {}, g.get("three") or {}
+check("  no lock, the box in the slide's next part: it waits too", t2.get("guessed") is False and t2.get("step") is False, t2)
+check("    and comes once the guess is right", t3.get("step") is True, t3)
+check("  the same question on another step is asked again", (g.get("again") or {}).get("guessed") is False, g.get("again"))
+check("  a guess with no right choice says so and holds nothing", "needs one choice marked right" in bad.get("seen", "")
+      and bad.get("step") is True, bad)
+
 shutil.rmtree(TMP, ignore_errors=True)
 failed = results.count(False)
 print("\n%s (%d checks, %d failed)" % ("ALL PASSED" if not failed else "SOME FAILED", len(results), failed))
