@@ -195,6 +195,9 @@ check("the teacher's preview can replay a slide already played — after an edit
       and re.search(r"function replaySlide\(\) \{\s*if \(!mode \|\| !skippable\(\) \|\| busy\) return;\s*"
                     r"reached = \{ slide: at, played: 0 \};\s*saveReached\(\);\s*drawPlayed\(\);", NOTES_JS) is not None)
 
+check("typing never cuts an emoji in half (it drew as two boxes: the Copy to editor button, Dec 2026)",
+      'how === "type" ? Array.from(child.nodeValue)' in NOTES_JS and 'child.nodeValue.split("")' not in NOTES_JS)
+
 print("\nPause")
 if got:
     pz = got["pauses"]

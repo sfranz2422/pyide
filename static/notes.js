@@ -1238,7 +1238,9 @@ window.PyIDENotes = (function () {
     function splitText(node) {
       Array.prototype.slice.call(node.childNodes).forEach(function (child) {
         if (child.nodeType === 3) {
-          var bits = how === "type" ? child.nodeValue.split("") : child.nodeValue.split(/(\s+)/);
+          // Array.from, not split(""): split cuts an emoji in half, and the
+          // two halves drew as "\uFFFD\uFFFD Copy to editor" (Dec 2026).
+          var bits = how === "type" ? Array.from(child.nodeValue) : child.nodeValue.split(/(\s+)/);
           var frag = document.createDocumentFragment();
           bits.forEach(function (bit) {
             if (!bit) return;
