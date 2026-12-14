@@ -2111,6 +2111,15 @@ body.notes-wide .notes-body .CodeMirror.try-cm { font-size: 19px; }
    a stream, a tank and a kitchen. Colours on light and dark themes alike:
    anything filled is a fixed colour with its own text colour. */
 .pz-scales, .pz-words, .pz-streets, .pz-streams, .pz-tanks { display: flex; flex-wrap: wrap; gap: 14px; flex: 1 1 100%; }
+/* A turtle drawing (match: turtle), and one shown under a Try It box or a code box. */
+.pz-turtles { display: flex; flex-wrap: wrap; gap: 14px; flex: 1 1 100%; justify-content: center; }
+.pz-turtle-fig { flex: 1 1 240px; max-width: 420px; margin: 0; }
+.pz-turtle-page { display: block; width: 100%; max-height: 360px; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
+.pz-turtle-note, .pz-turtle-wait { flex: 1 1 100%; margin: 0; text-align: center; font-size: 15px; }
+.pz-turtle-page .is-bad { stroke: #d1242f; stroke-width: 5; animation: pz-turtle-bad .5s 3; }
+@keyframes pz-turtle-bad { 50% { opacity: .2; } }
+.pz-turtle-shown { max-width: 420px; margin: 6px 0; }
+@media (prefers-reduced-motion: reduce) { .pz-turtle-page .is-bad { animation: none; } }
 .puzzle-random-note { flex-basis: 100%; text-align: left; margin: 0; }
 .pz-scale { position: relative; width: 170px; padding: 6px 6px 4px; text-align: center; border-radius: 10px;
             border: 2px solid transparent; animation: puzzle-car-in .3s ease-out; }

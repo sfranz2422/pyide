@@ -39,6 +39,7 @@ if not shutil.which("node"):
 NODE = r"""
 global.window = {}; global.location = { pathname: "/x" };
 require(process.argv[1]);
+require(process.argv[1].replace("puzzle.js", "turtle_src.js"));
 const { execFileSync } = require("child_process");
 const P = window.IDEPuzzle, out = {};
 // A seeded draw, so a run is the same every time (Math.random otherwise).
@@ -47,7 +48,9 @@ P._rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 214748
 function run(block, code) {
   const p = P._parse(block), plug = P._plugs[p.match], cases = plug.cases(p);
   let text = "", error = "";
-  try { text = execFileSync(process.argv[2], ["-c", P._plugProgram(code, p.solution, cases, plug.py)], { encoding: "utf8", timeout: 60000 }); }
+  // A turtle's program gets turtle.py and its recorder first, as snippet_worker.js gives it.
+  const setup = p.match === "turtle" ? window.IDETurtleSrc + "\n" : "";
+  try { text = execFileSync(process.argv[2], ["-c", setup + P._plugProgram(code, p.solution, cases, plug.py)], { encoding: "utf8", timeout: 60000 }); }
   catch (e) { error = String(e.stderr || e).slice(-300); }
   const v = plug.judge(p, cases, P._plugAnswer({ text, error }), code);
   return { solved: v.solved, say: v.say, marks: v.marks, cases: cases };
@@ -224,6 +227,49 @@ REFUSED += [
 ]
 ACCEPTED += ["match: file\nfile: pets.txt\nstart:\nprints:\nnothing"]   # an empty file to start
 
+# A turtle's drawing to match (Dec 2026, the teacher: "there is a lot there with drawing").
+T = "import turtle\nt = turtle.Turtle()\n"
+SQ = "match: turtle\ntarget:\n" + T + "for i in range(4):\n    t.forward(100)\n    t.left(90)"
+CORNER = "match: turtle\ntarget:\n" + T + "t.forward(100)\nt.left(90)\nt.forward(60)"
+RED = "match: turtle\ntarget:\n" + T + "t.color('red')\nt.forward(80)\nt.left(90)\nt.color('blue')\nt.forward(80)"
+FILLED = "match: turtle\ntarget:\n" + T + "t.fillcolor('yellow')\nt.begin_fill()\nfor i in range(3):\n    t.forward(90)\n    t.left(120)\nt.end_fill()"
+DOTS = "match: turtle\ntarget:\n" + T + "t.penup()\nfor i in range(3):\n    t.dot(20, 'red')\n    t.forward(40)"
+ROUND = "match: turtle\ntarget:\n" + T + "t.circle(50)"
+RUNS.update({
+    "tSquare": [SQ, T + "for i in range(4):\n    t.forward(100)\n    t.left(90)\n"],
+    "tOther": [SQ, "from turtle import *\nspeed(0)\npensize(5)\nleft(90)\nfor i in range(4):\n    fd(50)\n    fd(50)\n    rt(90)\ndone()\n"],
+    "tBy89": [SQ, T + "for i in range(4):\n    t.forward(100)\n    t.left(80)\n"],
+    "tThree": [SQ, T + "for i in range(3):\n    t.forward(100)\n    t.left(90)\n"],
+    "tFlip": [SQ, T + "for i in range(4):\n    t.forward(100)\n    t.right(90)\n"],
+    "tSmall": [SQ, T + "for i in range(4):\n    t.forward(50)\n    t.left(90)\n"],
+    "tMoved": [SQ, T + "t.penup()\nt.goto(30, 40)\nt.pendown()\nfor i in range(4):\n    t.forward(100)\n    t.left(90)\n"],
+    "tTurned": [CORNER, T + "t.left(90)\nt.forward(100)\nt.left(90)\nt.forward(60)\n"],
+    "tLong": [CORNER, T + "t.forward(140)\nt.left(90)\nt.forward(60)\n"],
+    "tNothing": [SQ, T],
+    "tNoImport": [SQ, "t.forward(100)\n"],
+    "tForever": [SQ, T + "while True:\n    t.forward(1)\n"],
+    "tSpelled": [RED, T + "t.color('purpel')\n"],
+    "tColor": [RED, T + "t.color('#ff0000')\nt.forward(80)\nt.left(90)\nt.color('blue')\nt.forward(80)\n"],
+    "tWrongColor": [RED, T + "t.color('red')\nt.forward(80)\nt.left(90)\nt.color('green')\nt.forward(80)\n"],
+    "tFill": [FILLED, T + "t.color('black', 'yellow')\nt.begin_fill()\nfor i in range(3):\n    t.forward(90)\n    t.left(120)\nt.end_fill()\n"],
+    "tNoFill": [FILLED, T + "for i in range(3):\n    t.forward(90)\n    t.left(120)\n"],
+    "tFillBlue": [FILLED, T + "t.fillcolor('blue')\nt.begin_fill()\nfor i in range(3):\n    t.forward(90)\n    t.left(120)\nt.end_fill()\n"],
+    "tExtraFill": [SQ, T + "t.begin_fill()\nfor i in range(4):\n    t.forward(100)\n    t.left(90)\nt.end_fill()\n"],
+    "tDots": [DOTS, T + "t.penup()\nfor x in [80, 40, 0]:\n    t.goto(x, 0)\n    t.dot(20, 'red')\n"],
+    "tTwoDots": [DOTS, T + "t.penup()\nfor x in [40, 0]:\n    t.goto(x, 0)\n    t.dot(20, 'red')\n"],
+    "tCircle": [ROUND, T + "t.circle(50)\n"],
+    "tCircleBig": [ROUND, T + "t.circle(100)\n"],
+    "tCleared": [SQ, T + "t.forward(300)\nt.reset()\nfor i in range(4):\n    t.forward(100)\n    t.left(90)\n"],
+    "tScreen": [SQ, T + "t.forward(300)\nturtle.clearscreen()\nt = turtle.Turtle()\nfor i in range(4):\n    t.forward(100)\n    t.left(90)\n"],
+    "tLines": [SQ.replace("target:", "max lines: 5\ntarget:"), T + "t.forward(100)\nt.left(90)\n" * 4],
+    "tDefine": [SQ.replace("target:", "define: square\ntarget:"), T + "for i in range(4):\n    t.forward(100)\n    t.left(90)\n"],
+    "tDefined": [SQ.replace("target:", "define: square\ntarget:"), T + "def square(size):\n    for i in range(4):\n        t.forward(size)\n        t.left(90)\nsquare(100)\n"],
+    "tWord": ["match: turtle\ntarget:\n" + T + "t.write('Hi')\nt.forward(50)", T + "t.write('hi')\nt.forward(50)\n"],
+    "tNight": ["match: turtle\ntarget:\nimport turtle\nturtle.bgcolor('navy')\nturtle.forward(50)", "import turtle\nturtle.forward(50)\n"],
+    "tBadTarget": ["match: turtle\ntarget:\nimport turtle\nturtle.forwards(50)", "import turtle\nturtle.forward(50)\n"],
+})
+REFUSED += ["match: turtle", "match: turtle\ntarget: t.forward(5)", "match: turtle\ntarget:\nprint(5)", "match: turtle\nrandom: 3\ntarget:\nimport turtle"]
+
 run = subprocess.run(["node", "-e", NODE, os.path.join(ROOT, "static", "puzzle.js"), sys.executable,
                       json.dumps({"runs": RUNS, "refused": REFUSED, "accepted": ACCEPTED})],
                      capture_output=True, text=True, timeout=600)
@@ -348,6 +394,37 @@ evs = (n.get("fileA") or {})
 check("each run starts from start: (the file kept in memory, nothing left from an earlier run)",
       solved("fileA") and not solved("fileW"), (say("fileA"), say("fileW")))
 
+print("A turtle's drawing (match: turtle)")
+check("the same square: solved", solved("tSquare"), say("tSquare"))
+check("  drawn the other way round, in halves, with from turtle import *, another pen: the picture is what counts", solved("tOther"), say("tOther"))
+check("  a color written #ff0000 is red: solved", solved("tColor"), say("tColor"))
+check("  a circle, a filled triangle, dots in any order: solved", solved("tCircle") and solved("tFill") and solved("tDots"), (say("tCircle"), say("tFill"), say("tDots")))
+check("  a drawing started over with reset(): only what's left counts", solved("tCleared") and solved("tScreen"), (say("tCleared"), say("tScreen")))
+check("80 degree turns: the 2nd line, and its turn", "The 2nd thing you drew, a line, leaves the target. Check the turn before it" in say("tBy89"), say("tBy89"))
+check("three sides of four: good so far, part is missing", "Good so far" in say("tThree") and "still missing" in say("tThree"), say("tThree"))
+check("right() for left(): flipped over", "flipped over" in say("tFlip"), say("tFlip"))
+check("half the size: too small, with both sizes", "too small. The target is 100 steps wide, and yours is 50" in say("tSmall"), say("tSmall"))
+check("moved: the right shape in the wrong place, and penup()", "wrong place" in say("tMoved") and "penup()" in say("tMoved"), say("tMoved"))
+check("turned first: the right shape, turned the wrong way", "turned the wrong way" in say("tTurned"), say("tTurned"))
+check("a side too long: it goes too far, and how long it is", "goes too far: it's 140 steps long" in say("tLong"), say("tLong"))
+check("nothing drawn: what draws", "Nothing was drawn" in say("tNothing"), say("tNothing"))
+check("a mistake in the program: its line", "Line 1: NameError" in say("tNoImport"), say("tNoImport"))
+check("a loop that never ends: stopped, saying so", "is a loop running forever?" in say("tForever"), say("tForever"))
+check("a color misspelled: which", "no color called “purpel”" in say("tSpelled"), say("tSpelled"))
+check("a wrong color: which line, and the target's", "the 2nd thing you drew is green, and the target has blue there" in say("tWrongColor"), say("tWrongColor"))
+check("not filled, filled the wrong color, filled when it shouldn't be", "begin_fill()" in say("tNoFill") and "filled with blue, and the target's is yellow" in say("tFillBlue")
+      and "leaves empty" in say("tExtraFill"), (say("tNoFill"), say("tFillBlue"), say("tExtraFill")))
+check("a dot short: how many", "3 in all, and you made 2" in say("tTwoDots"), say("tTwoDots"))
+check("a circle twice as big: too big", "too big" in say("tCircleBig"), say("tCircleBig"))
+check("the wrong words; the wrong background", "The target says “Hi”, exactly" in say("tWord") and "background should be navy" in say("tNight"), (say("tWord"), say("tNight")))
+check("max lines: over it, though the drawing is right", not solved("tLines") and "this puzzle allows 5" in say("tLines"), say("tLines"))
+check("define: not made, then made and used", not solved("tDefine") and "make square( )" in say("tDefine") and solved("tDefined"), (say("tDefine"), say("tDefined")))
+with open(os.path.join(ROOT, "static", "turtle_src.js"), encoding="utf-8") as f:
+    made = f.read()
+sys.path.insert(0, HERE)
+import build_pi  # noqa: E402
+check("static/turtle_src.js is the editor's turtle.py as it is now (tools/build_pi.py)", made == build_pi.turtle_js())
+
 print("Reading the blocks")
 labels = ["a scale with no target", "a scale row without ->", "true in lower case", "letters with no word",
           "letters: a target for each word", "letters drawn with no solution", "a street with no houses",
@@ -356,7 +433,8 @@ labels = ["a scale with no target", "a scale row without ->", "true in lower cas
           "an order foods: lacks", "random: on hit the target", "random: on a train", "a random conveyor with no solution",
           "a random conveyor with no bins:", "? on an ask: puzzle", "random: 9", "watch: on a street", "given: on a scale",
           "random: on a grid", "random: on a chart",
-          "a notepad with no file:", "a notepad with no target: or prints:", "a notepad target: on the same line"]
+          "a notepad with no file:", "a notepad with no target: or prints:", "a notepad target: on the same line",
+          "a turtle with no target:", "a turtle target: on the same line", "a turtle target that draws nothing", "random: on a turtle"]
 ref = n.get("refused") or []
 for i, lab in enumerate(labels):
     check("refused, saying why: " + lab, i < len(ref) and ref[i], ref[i] if i < len(ref) else "missing")

@@ -406,6 +406,10 @@
       "✏ **Your turn:** make one function that serves every order, then press **▶ Run**.",
       "```puzzle\nmatch: kitchen\ndefine: make_sandwich\nmax lines: 7\ntarget:\nbread, ham, bread\nbread, cheese, bread\n```",
       "✓ The parameter is what changes from order to order; the function is what stays the same."),
+    "puzzle-turtle": puzzleSlide("🐢 Puzzle — Match the Drawing", "The turtle draws a line when it moves. Make it draw the target. The grid shows how long each side is.",
+      "✏ **Your turn:** fill in the blanks so the turtle draws the square, then press **▶ Run**.",
+      "```puzzle\nmatch: turtle\nhint: Count the sides of the target. The loop runs once for each.\nhint: Count the squares along one side to find how far forward goes.\ncode: import turtle\ncode: t = turtle.Turtle()\ncode: for i in range(_____):\ncode:     t.forward(_____)\ncode:     t.left(90)\ntarget:\nimport turtle\nt = turtle.Turtle()\nfor i in range(4):\n    t.forward(100)\n    t.left(90)\n```",
+      "✓ One side and one turn, repeated 4 times, is a square."),
     "puzzle-file": puzzleSlide("📝 Puzzle — The Notepad", "The file is a notepad page. \"w\" wipes it, \"a\" adds under what's there, and each fo.write() types onto it.",
       "✏ **Your turn:** add Sam to the team without losing anyone, then press **▶ Run**.",
       "```puzzle\nmatch: file\nfile: team.txt\nhint: The team is already in the file. Which mode keeps them?\nhint: \"a\" adds to the end: with open(\"team.txt\", \"a\") as fo:\ncode: with open(\"team.txt\", \"_____\") as fo:\ncode:     fo.write(\"Sam\\n\")\nstart:\nAva\nBen\ntarget:\nAva\nBen\nSam\n```",
@@ -436,7 +440,7 @@
   };
   // Which puzzles fit which IDE's tutorials (bridge.js PM_SERVER.ide); the Mac app has them all.
   var PUZZLE_KINDS = {
-    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases", "puzzle-order", "puzzle-grid", "puzzle-trace", "puzzle-moves", "puzzle-keys", "puzzle-define", "puzzle-train", "puzzle-lights", "puzzle-conveyor", "puzzle-launch", "puzzle-scale", "puzzle-letters", "puzzle-street", "puzzle-stream", "puzzle-tank", "puzzle-kitchen", "puzzle-file", "puzzle-boss", "puzzle-blanks", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"],
+    pyide: ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases", "puzzle-order", "puzzle-grid", "puzzle-trace", "puzzle-moves", "puzzle-keys", "puzzle-define", "puzzle-train", "puzzle-lights", "puzzle-conveyor", "puzzle-launch", "puzzle-scale", "puzzle-letters", "puzzle-street", "puzzle-stream", "puzzle-tank", "puzzle-kitchen", "puzzle-file", "puzzle-turtle", "puzzle-boss", "puzzle-blanks", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"],
     // The click kinds run nothing, so every IDE's tutorials (and lessons) can have them.
     webide: ["puzzle-js", "puzzle-page", "puzzle-blanks-web", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"],
     flaskide: ["puzzle-sql", "puzzle-php", "puzzle-page", "puzzle-blanks-sql", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"]

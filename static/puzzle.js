@@ -74,7 +74,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   var JS_NAMES = { is_wall: "isWall", sees_gem: "seesGem", gems_left: "gemsLeft", light_on: "lightOn", is_door: "isDoor", on_lamp: "onLamp", pick_up: "pickUp", has_key: "hasKey" };
   var JS_LIMIT_MS = 3000;   // a JavaScript run still going after this is ended
   var MATCHES = ["page", "php", "sql", "objects", "data", "output", "cases", "order", "grid", "trace", "train", "lights", "conveyor", "launch",
-                 "scale", "letters", "street", "stream", "tank", "kitchen", "file", "steps", "label", "sort", "spot", "bits", "home", "blanks"];
+                 "scale", "letters", "street", "stream", "tank", "kitchen", "file", "turtle", "steps", "label", "sort", "spot", "bits", "home", "blanks"];
 
   /* OBJECTS (`match: objects`; Programming 1's OOP lessons, Nov 2026, the
      teacher: the robot "seems a little strange" for objects). The target is
@@ -3861,7 +3861,353 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     }
   };
 
-  var PLUGS = { scale: SCALE, letters: LETTERS, street: STREET, stream: STREAM, tank: TANK, kitchen: KITCHEN, file: FILE };
+  /* ------------------------------------------------------------- TURTLE
+     `match: turtle` (Dec 2026, the teacher: "there is a lot there with
+     drawing that we can incorporate into lessons, puzzles, coding
+     exercises"): a drawing to match with Python's turtle.
+       target: (section)     the program that draws it, the teacher's
+       code: / max lines: / define: / hint:     as anywhere
+     Both programs run in the snippet worker with the editor's own turtle.py
+     (turtle_record.py keeps what it draws), so code that solves a puzzle
+     draws the same thing in main.py. The target is on a grid with its step
+     size said: a length has to be readable, or it's a guess. The student's
+     drawing is played over a faint copy of it.
+     What counts is the picture, not how it was made: either direction, any
+     order, a side drawn in two halves or twice. Pen width and speed never
+     count; colors do when the target has any, and so do fills, dots and
+     words. */
+  var TURTLE_PY = [
+    "def _one(c, case):",
+    "    ops = _pyide_turtle_new()",
+    "    printed, err = _exec(c, {})",
+    "    return {'ops': ops, 'printed': printed, 'error': err}"
+  ];
+  var TT = 3;                 // a line this close (in turtle steps) is on the target
+  /* The drawing as it stands at the end: clear() and reset() taken into
+     account, and each line knowing which thing the student drew it is part
+     of (`n`): a circle is dozens of short lines, and one thing. */
+  function turtleFinal(ops) {
+    var d = { lines: [], fills: [], dots: [], texts: [], stamps: [], bg: "white", moves: [] }, inCircle = {}, n = -1;
+    (ops || []).forEach(function (o) {
+      var k = o[0], id = o[1];
+      if (k === "reset") { d.lines = []; d.fills = []; d.dots = []; d.texts = []; d.stamps = []; d.bg = "white"; d.moves = []; n = -1; }
+      else if (k === "clear") ["lines", "fills", "dots", "texts", "stamps"].forEach(function (w) { d[w] = d[w].filter(function (x) { return x.id !== id; }); });
+      else if (k === "bg") d.bg = o[1];
+      else if (k === "circle") inCircle[id] = -2;
+      else if (k === "circled") delete inCircle[id];
+      else if (k === "line") {
+        if (Math.abs(o[2] - o[4]) + Math.abs(o[3] - o[5]) < 0.01) return;
+        if (inCircle[id] === undefined || inCircle[id] === -2) {
+          d.moves.push(inCircle[id] === -2 ? "circle" : "line");
+          n = d.moves.length - 1;
+          if (inCircle[id] === -2) inCircle[id] = n;
+        } else n = inCircle[id];
+        d.lines.push({ id: id, a: [o[2], o[3]], b: [o[4], o[5]], color: o[6], w: o[7], n: n });
+      }
+      else if (k === "fill") d.fills.push({ id: id, pts: o[2], color: o[3] });
+      else if (k === "dot") d.dots.push({ id: id, at: [o[2], o[3]], size: o[4], color: o[5] });
+      else if (k === "text") d.texts.push({ id: id, at: [o[2], o[3]], text: o[4], color: o[9] });
+      else if (k === "stamp") d.stamps.push({ id: id, at: [o[2], o[3]], color: o[5] });
+    });
+    return d;
+  }
+  function turtleDist(p, l) {
+    var dx = l.b[0] - l.a[0], dy = l.b[1] - l.a[1], L = dx * dx + dy * dy;
+    var t = L ? Math.max(0, Math.min(1, ((p[0] - l.a[0]) * dx + (p[1] - l.a[1]) * dy) / L)) : 0;
+    return Math.hypot(p[0] - l.a[0] - t * dx, p[1] - l.a[1] - t * dy);
+  }
+  function turtlePoints(l) {
+    var len = Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]), n = Math.max(1, Math.ceil(len / 4)), out = [];
+    for (var i = 0; i <= n; i++) out.push([l.a[0] + (l.b[0] - l.a[0]) * i / n, l.a[1] + (l.b[1] - l.a[1]) * i / n]);
+    return out;
+  }
+  // How much of `l`, from its start, is on one of `lines`: 0 to 1.
+  function turtleOn(l, lines, sameColor) {
+    var pts = turtlePoints(l), on = 0, first = -1;
+    pts.forEach(function (p, i) {
+      if (lines.some(function (m) { return (!sameColor || colorKey(m.color) === colorKey(l.color)) && turtleDist(p, m) <= TT; })) on++;
+      else if (first < 0) first = i;
+    });
+    return { part: on / pts.length, until: first < 0 ? 1 : first / pts.length };
+  }
+  function allOn(a, b, sameColor) { return a.every(function (l) { return turtleOn(l, b, sameColor).part === 1; }); }
+  // A color's name as a person reads it, and one spelling for comparing: "#ff0000" is red.
+  var TURTLE_NAMES = { "#000000": "black", "#ffffff": "white", "#ff0000": "red", "#0000ff": "blue", "#ffff00": "yellow", "#ffa500": "orange",
+                       "#800080": "purple", "#ffc0cb": "pink", "#008000": "green", "#00ff00": "lime", "#a52a2a": "brown", "#808080": "gray" };
+  function colorKey(c) { c = String(c).toLowerCase().replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3"); return (TURTLE_NAMES[c] || c).replace("grey", "gray"); }
+  function turtleBox(lines) {
+    var b = { x0: 1 / 0, y0: 1 / 0, x1: -1 / 0, y1: -1 / 0 };
+    lines.forEach(function (l) { [l.a, l.b].forEach(function (p) { b.x0 = Math.min(b.x0, p[0]); b.x1 = Math.max(b.x1, p[0]); b.y0 = Math.min(b.y0, p[1]); b.y1 = Math.max(b.y1, p[1]); }); });
+    b.w = b.x1 - b.x0; b.h = b.y1 - b.y0;
+    return b;
+  }
+  function turtleMoved(lines, f) { return lines.map(function (l) { return { a: f(l.a), b: f(l.b), color: l.color }; }); }
+  function matchesMoved(lines, want, f) { var m = turtleMoved(lines, f); return allOn(m, want) && allOn(want, m); }
+  function turtleArea(pts) {
+    var a = 0, x = 0, y = 0;
+    pts.forEach(function (p, i) { var q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; x += p[0]; y += p[1]; });
+    return { area: Math.abs(a / 2), at: [x / (pts.length || 1), y / (pts.length || 1)] };
+  }
+  function sameFill(a, b) {
+    var p = turtleArea(a.pts), q = turtleArea(b.pts), box = function (f) { return turtleBox(f.pts.map(function (z) { return { a: z, b: z }; })); };
+    var m = box(a), n = box(b);
+    return Math.abs(p.area - q.area) <= Math.max(60, q.area * 0.06) &&
+      Math.abs(m.x0 - n.x0) + Math.abs(m.x1 - n.x1) + Math.abs(m.y0 - n.y0) + Math.abs(m.y1 - n.y1) <= 4 * TT;
+  }
+  function near(a, b, d) { return Math.hypot(a[0] - b[0], a[1] - b[1]) <= d; }
+  function steps(n) { n = Math.round(n); return n + " step" + (n === 1 ? "" : "s"); }
+  function judgeTurtle(p, cases, got, code) {
+    var pre = [], no = function (s, bad) { return { solved: false, say: pre.concat(s).join("  "), marks: ["no"], bad: bad === undefined ? -1 : bad }; };
+    (p.define || []).forEach(function (name) {
+      var d = defines(code, name, "python");
+      if (!d.made) pre.push("This puzzle wants a function: make " + name + "( ) with def " + name + "(…):, then use it.");
+      else if (!d.used) pre.push("You made " + name + "( ), but never used it: call it, not indented, under the function.");
+    });
+    var count = codeLines(code);
+    if (p.maxLines && count > p.maxLines) pre.push("Your program is " + count + " lines, and this puzzle allows " + p.maxLines + ". A loop can do the repeating.");
+    if (got.error && !got.rows) return no(stopped(got.error));
+    var r = got.rows[0].got, mine = turtleFinal(r.ops), want = turtleFinal(got.rows[0].want.ops), A = mine.lines, B = want.lines;
+    if (r.error) {
+      var color = /bad color string: (.*)$/.exec(r.error);
+      return no(stopped(r.error) + (color ? ". Turtle has no color called “" + color[1] + "”: check its spelling." : ""));
+    }
+    var drew = A.length + mine.dots.length + mine.fills.length + mine.texts.length + mine.stamps.length;
+    if (!drew && B.length + want.dots.length) return no("Nothing was drawn. The turtle draws when it moves with its pen down: t.forward(100).");
+    if (!(allOn(A, B) && allOn(B, A))) {
+      var a = turtleBox(A), b = turtleBox(B);
+      // The whole picture right but flipped, turned, moved or the wrong size: said as that, not as a first wrong line.
+      if (A.length > 1 && B.length) {
+        if (matchesMoved(A, B, function (q) { return [q[0], -q[1]]; }))
+          return no("That's the target flipped over. Where the target turns left, yours turns right (or the other way around).");
+        if (matchesMoved(A, B, function (q) { return [q[0] + b.x0 - a.x0, q[1] + b.y0 - a.y0]; }))
+          return no("That's the right shape in the wrong place. The dot on the grid is where the turtle starts. To move without drawing: penup(), then goto( ), then pendown().");
+        var s = a.w > 1 ? b.w / a.w : b.h / (a.h || 1);
+        if (Math.abs(s - 1) > 0.02 && matchesMoved(A, B, function (q) { return [(q[0] - a.x0) * s + b.x0, (q[1] - a.y0) * s + b.y0]; }))
+          return no("That's the right shape, too " + (s > 1 ? "small" : "big") + ". The target is " + steps(Math.max(b.w, b.h)) + (b.w >= b.h ? " wide" : " tall") + ", and yours is " + Math.round(b.w >= b.h ? a.w : a.h) + ". Count the squares.");
+        if (A.length * B.length < 2500) for (var deg = 15; deg < 360; deg += 15) {
+          var c = Math.cos(deg * Math.PI / 180), z = Math.sin(deg * Math.PI / 180);
+          if (matchesMoved(A, B, function (q) { return [q[0] * c - q[1] * z, q[0] * z + q[1] * c]; }))
+            return no("That's the right shape, turned the wrong way. Look at which way the first line goes. The turtle starts facing right.");
+        }
+      }
+      for (var i = 0; i < A.length; i++) {
+        var on = turtleOn(A[i], B);
+        if (on.part === 1) continue;
+        var l = A[i], what = mine.moves[l.n] === "circle" ? "circle" : "line", which = mine.moves.length === 1 ? "Your " + what : "The " + nth(l.n) + " thing you drew, a " + what + ",";
+        if (what === "circle") return no(which + " isn't on the target. circle(50) is 50 steps from its middle to its edge, so 100 across, and it curves to the left.", l.n);
+        var len = Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]);
+        // Right along a target line until it ends, not just near one: 80 degrees for 90 stays near for a while.
+        var along = turtlePoints(l).slice(0, Math.max(1, Math.floor(on.until * turtlePoints(l).length) - 1));
+        var straight = along.every(function (q) { return B.some(function (m) { return turtleDist(q, m) < 0.6; }); });
+        if (straight && on.until > 0.15 && on.until * len > 3 * TT) return no(which + " starts out right, then goes too far: it's " + steps(len) + " long. Count the squares.", l.n);
+        return no(which + " leaves the target. Check the turn before it" + (l.n ? "" : ", or where the turtle starts") + ": which way, and how many degrees?", l.n);
+      }
+      return no((A.length ? "Good so far: everything you drew is on the target. " : "") + "Part of the target is still missing: it's the part that's still faint.");
+    }
+    var said = null;
+    if (B.some(function (l) { return colorKey(l.color) !== "black"; }) || A.some(function (l) { return colorKey(l.color) !== "black"; })) {
+      A.some(function (l) {
+        if (turtleOn(l, B, true).part === 1) return false;
+        var under = B.filter(function (m) { return turtleDist([(l.a[0] + l.b[0]) / 2, (l.a[1] + l.b[1]) / 2], m) <= TT; })[0];
+        said = [(B.length === 1 ? "The line is" : "The lines are") + " in the right place, and one color isn't: the " + nth(l.n) + " thing you drew is " + colorKey(l.color) + ", and the target has " + (under ? colorKey(under.color) : "another color") + " there.", l.n];
+        return true;
+      });
+      if (said) return no(said[0], said[1]);
+    }
+    want.fills.some(function (f) {
+      var at = mine.fills.filter(function (g) { return sameFill(g, f); });
+      if (at.some(function (g) { return colorKey(g.color) === colorKey(f.color); })) return false;
+      said = at.length ? "The shape is filled with " + colorKey(at[0].color) + ", and the target's is " + colorKey(f.color) + ": set it with fillcolor(\"" + colorKey(f.color) + "\")."
+        : "The target is filled in with " + colorKey(f.color) + ". Put begin_fill() before you draw the shape, and end_fill() after it.";
+      return true;
+    });
+    if (!said && mine.fills.some(function (g) { return !want.fills.some(function (f) { return sameFill(g, f); }); })) said = "You filled in a shape the target leaves empty.";
+    if (!said) want.dots.concat(want.stamps).some(function (d) {
+      var all = d.size === undefined ? mine.stamps : mine.dots;
+      var at = all.filter(function (e) { return near(e.at, d.at, 2 * TT); });
+      if (at.some(function (e) { return colorKey(e.color) === colorKey(d.color) && (d.size === undefined || Math.abs(e.size - d.size) <= 3); })) return false;
+      var w = d.size === undefined ? "stamp" : "dot";
+      said = !at.length ? "The target has a " + w + " yours doesn't: " + want.dots.concat(want.stamps).length + " in all, and you made " + (mine.dots.length + mine.stamps.length) + " (" + w + "( ) makes one where the turtle is)."
+        : colorKey(at[0].color) !== colorKey(d.color) ? "A " + w + " is " + colorKey(at[0].color) + ", and the target's is " + colorKey(d.color) + "."
+        : "A dot is the wrong size: the target's is " + Math.round(d.size) + " across, and yours is " + Math.round(at[0].size) + ".";
+      return true;
+    });
+    if (!said && mine.dots.length + mine.stamps.length && mine.dots.concat(mine.stamps).some(function (e) { return !want.dots.concat(want.stamps).some(function (d) { return near(e.at, d.at, 2 * TT); }); }))
+      said = "You made a dot where the target has none.";
+    if (!said) want.texts.some(function (t) {
+      if (mine.texts.some(function (u) { return u.text === t.text && near(u.at, t.at, 15); })) return false;
+      said = mine.texts.some(function (u) { return u.text === t.text; }) ? "“" + t.text + "” is written in the wrong place." : "The target says “" + t.text + "”, exactly: write(\"" + t.text + "\").";
+      return true;
+    });
+    if (!said && colorKey(mine.bg) !== colorKey(want.bg)) said = "The background should be " + colorKey(want.bg) + ", and yours is " + colorKey(mine.bg) + ".";
+    if (said || pre.length) return no(said || "The drawing is right!");
+    return { solved: true, marks: ["ok"], say: "🐢 Solved! Your drawing matches the target." };
+  }
+
+  var SVGNS = "http://www.w3.org/2000/svg";
+  function svgEl(tag, attrs) {
+    var n = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    return n;
+  }
+  // Everything a drawing covers, the turtle's start included, with room around it.
+  function turtleFrame(list) {
+    var pts = [[0, 0]];
+    list.forEach(function (d) {
+      d.lines.forEach(function (l) { pts.push(l.a, l.b); });
+      d.fills.forEach(function (f) { pts = pts.concat(f.pts); });
+      d.dots.forEach(function (o) { var r = o.size / 2; pts.push([o.at[0] - r, o.at[1] - r], [o.at[0] + r, o.at[1] + r]); });
+      d.texts.forEach(function (t) { pts.push(t.at, [t.at[0] + t.text.length * 7, t.at[1] + 14]); });
+      d.stamps.forEach(function (o) { pts.push(o.at); });
+    });
+    var b = turtleBox(pts.map(function (q) { return { a: q, b: q }; })), span = Math.max(b.w, b.h, 60);
+    var grid = span <= 140 ? 10 : span <= 260 ? 20 : span <= 700 ? 50 : 100, pad = Math.max(18, span * 0.09);
+    var x0 = b.x0 - pad, y0 = b.y0 - pad, w = b.w + 2 * pad, h = b.h + 2 * pad;
+    if (h < w * 0.5) { y0 -= (w * 0.5 - h) / 2; h = w * 0.5; }      // a flat line still gets a page
+    if (w < h * 0.7) { x0 -= (h * 0.7 - w) / 2; w = h * 0.7; }
+    return { x: x0, y: y0, w: w, h: h, grid: grid, unit: Math.max(w, h) / 300 };
+  }
+  /* A page of turtle drawing: `ghost` drawn faint under it, `ops` played
+     onto it (or all at once). White, as turtle's own window is, whatever the
+     theme: its colors are chosen for white paper. */
+  function turtlePage(frame, withGrid) {
+    var u = frame.unit, svg = svgEl("svg", { viewBox: [frame.x, -(frame.y + frame.h), frame.w, frame.h].join(" "), "class": "pz-turtle-page", role: "img", "aria-label": "A turtle drawing" });
+    var back = svgEl("rect", { x: frame.x, y: -(frame.y + frame.h), width: frame.w, height: frame.h, fill: "white" });
+    svg.appendChild(back);
+    if (withGrid) {
+      var g = svgEl("g", { stroke: "#c9d3e0", "stroke-width": 0.6 * u }), k, G = frame.grid;
+      for (k = Math.ceil(frame.x / G) * G; k <= frame.x + frame.w; k += G) g.appendChild(svgEl("line", { x1: k, x2: k, y1: -frame.y, y2: -(frame.y + frame.h), stroke: k === 0 ? "#8fa3bd" : "#d5dde8" }));
+      for (k = Math.ceil(frame.y / G) * G; k <= frame.y + frame.h; k += G) g.appendChild(svgEl("line", { y1: -k, y2: -k, x1: frame.x, x2: frame.x + frame.w, stroke: k === 0 ? "#8fa3bd" : "#d5dde8" }));
+      svg.appendChild(g);
+    }
+    var ghost = svgEl("g", { "class": "pz-turtle-ghost", opacity: "0.22" }), under = svgEl("g"), art = svgEl("g", { "class": "pz-turtle-art" });
+    svg.appendChild(ghost); svg.appendChild(under); svg.appendChild(art);
+    svg.appendChild(svgEl("circle", { cx: 0, cy: 0, r: 3 * u, fill: "#1a7f37", "class": "pz-turtle-start" }));
+    var me = svgEl("g", { "class": "pz-turtle-me" });
+    me.appendChild(svgEl("path", { d: "M14 0 L-8 8 L-4 0 L-8 -8 Z", fill: "#1a7f37", stroke: "#0b4d1f", "stroke-width": 1.2 }));
+    svg.appendChild(me);
+    function put(at, heading) { me.setAttribute("transform", "translate(" + at[0] + " " + -at[1] + ") rotate(" + -heading + ") scale(" + u + ")"); }
+    put([0, 0], 0);
+    function draw(d, into, what) {
+      var paintIn = function (n) { into.appendChild(n); return n; };
+      if (what === "line") return paintIn(svgEl("line", { x1: d.a[0], y1: -d.a[1], x2: d.b[0], y2: -d.b[1], stroke: d.color, "stroke-width": Math.max(d.w, 2 * u), "stroke-linecap": "round" }));
+      if (what === "fill") return paintIn(svgEl("polygon", { points: d.pts.map(function (q) { return q[0] + "," + -q[1]; }).join(" "), fill: d.color, "fill-rule": "evenodd" }));
+      if (what === "dot") return paintIn(svgEl("circle", { cx: d.at[0], cy: -d.at[1], r: Math.max(0.5, d.size / 2), fill: d.color }));
+      if (what === "stamp") return paintIn(svgEl("circle", { cx: d.at[0], cy: -d.at[1], r: 6, fill: "none", stroke: d.color, "stroke-width": 2 }));
+      var t = paintIn(svgEl("text", { x: d.at[0], y: -d.at[1], fill: d.color, "font-size": 12 }));
+      t.textContent = d.text;
+      return t;
+    }
+    function whole(d, into, low) {
+      d.fills.forEach(function (f) { draw(f, low || into, "fill"); });
+      d.lines.forEach(function (l) { draw(l, into, "line"); });
+      d.dots.forEach(function (o) { draw(o, into, "dot"); });
+      d.stamps.forEach(function (o) { draw(o, into, "stamp"); });
+      d.texts.forEach(function (t) { draw(t, into, "text"); });
+    }
+    function clear() { art.textContent = ""; under.textContent = ""; back.setAttribute("fill", "white"); put([0, 0], 0); }
+    return {
+      el: svg, clear: clear,
+      ghost: function (d) { ghost.textContent = ""; whole(d, ghost); },
+      all: function (d) { clear(); back.setAttribute("fill", d.bg); whole(d, art, under); },
+      /* Line by line, in about three seconds however many there are. */
+      play: function (d, bad, done, alive) {
+        clear();
+        back.setAttribute("fill", d.bg);
+        var self = this, i = 0, still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        function finish() {
+          self.all(d);
+          var last = d.lines[d.lines.length - 1];
+          if (last) put(last.b, Math.atan2(last.b[1] - last.a[1], last.b[0] - last.a[0]) * 180 / Math.PI);
+          if (bad >= 0) Array.prototype.forEach.call(art.querySelectorAll("line"), function (n, k) { if (d.lines[k] && d.lines[k].n === bad) n.classList.add("is-bad"); });
+          if (done) done();
+        }
+        if (still || !d.lines.length) return finish();
+        var ms = Math.max(8, Math.min(420, 3000 / d.lines.length)), t0 = null, node = null;
+        (function frameStep(now) {
+          if (!alive()) return;
+          if (now === undefined) return void requestAnimationFrame(frameStep);
+          if (t0 === null) t0 = now;
+          // Several short lines in one frame: a circle's would take seconds at one each.
+          while (i < d.lines.length) {
+            var l = d.lines[i], part = Math.min(1, (now - t0) / ms);
+            if (!node) { node = draw(l, art, "line"); }
+            var at = [l.a[0] + (l.b[0] - l.a[0]) * part, l.a[1] + (l.b[1] - l.a[1]) * part];
+            node.setAttribute("x2", at[0]); node.setAttribute("y2", -at[1]);
+            put(at, Math.atan2(l.b[1] - l.a[1], l.b[0] - l.a[0]) * 180 / Math.PI);
+            if (part < 1) return void requestAnimationFrame(frameStep);
+            node = null; i++; t0 += ms;
+          }
+          finish();
+        })();
+      }
+    };
+  }
+  /* A drawing on its own, under a Try It box or a code box on a slide
+     (checks_in_notes.js, snippets.js): played, at the size it needs. */
+  function turtleDrawing(ops) {
+    var d = turtleFinal(ops), page = turtlePage(turtleFrame([d]), false), host = el("div", "pz-turtle-shown");
+    host.appendChild(page.el);
+    page.play(d, -1, null, function () { return true; });
+    return host;
+  }
+  var TURTLE = {
+    py: TURTLE_PY,
+    parse: function (p, sections, targetText) {
+      if (targetText) throw new Error("target: goes alone on a line, with the program that draws the picture under it.");
+      var src = (sections.target || []).join("\n").replace(/\s+$/, "");
+      if (!src.trim()) throw new Error("A turtle puzzle needs a target: section: the program that draws the picture.");
+      if (!/\bturtle\b/.test(src)) throw new Error("The target: program has to draw with turtle: start it with import turtle.");
+      p.solution = src;                  // run beside the student's on every Run (plugProgram)
+    },
+    cases: function () { return [{}]; },
+    judge: judgeTurtle,
+    placeholder: function () { return "import turtle\nt = turtle.Turtle()\nt.forward(100)"; },
+    draw: function (p) {
+      var host = el("div", "pz-turtles"), goalFig = el("figure", "pz-turtle-fig"), mineFig = el("figure", "pz-turtle-fig is-mine");
+      goalFig.appendChild(el("figcaption", "puzzle-cap", "The target"));
+      mineFig.appendChild(el("figcaption", "puzzle-cap", "Your drawing"));
+      var wait = el("p", "pz-turtle-wait", "Drawing the target… the first time takes a few seconds."), note = el("p", "pz-turtle-note", "");
+      host.appendChild(wait);
+      host.appendChild(goalFig); host.appendChild(mineFig); host.appendChild(note);
+      goalFig.hidden = mineFig.hidden = true;
+      var want = null, mine = null, key = "pyide-turtle:" + hash(p.solution);
+      function paper(list) {
+        var f = turtleFrame(list), goal = turtlePage(f, true);
+        mine = turtlePage(f, true);
+        [[goalFig, goal], [mineFig, mine]].forEach(function (x) { var had = x[0].querySelector("svg"); if (had) had.remove(); x[0].appendChild(x[1].el); });
+        goal.all(want);
+        mine.ghost(want);
+        note.textContent = "Each square is " + f.grid + " steps. The green dot is where the turtle starts, facing right.";
+        wait.hidden = true; goalFig.hidden = mineFig.hidden = false;
+      }
+      function ready(ops) { want = turtleFinal(ops); paper([want]); }
+      /* The target is a drawing only Python can make: run once, then kept
+         in this browser, so the slide doesn't wait for Python again. */
+      var kept = null;
+      try { kept = JSON.parse(load(key) || "null"); } catch (e) { kept = null; }
+      if (kept) ready(kept);
+      else if (window.IDESnippets && window.IDESnippets.run) window.IDESnippets.run(plugProgram("", p.solution, [{}], TURTLE_PY)).then(function (r) {
+        if (want) return;                // a Run got there first
+        var got = plugAnswer(r), row = got.rows && got.rows[0], err = got.error || (row && row.want.error);
+        if (err || !row) { wait.textContent = "The target couldn't be drawn: " + (err || "Python didn't answer") + "."; return; }
+        keep(key, JSON.stringify(row.want.ops));
+        ready(row.want.ops);
+      });
+      return {
+        el: host,
+        show: function () { if (mine) mine.clear(); },
+        play: function (cases, got, v, done, alive) {
+          want = turtleFinal(got.rows[0].want.ops);
+          var d = turtleFinal(got.rows[0].got.ops);
+          paper([want, d]);              // off the target's page is still on this one
+          mine.play(d, v.bad === undefined ? -1 : v.bad, done, alive);
+        }
+      };
+    }
+  };
+
+  var PLUGS = { scale: SCALE, letters: LETTERS, street: STREET, stream: STREAM, tank: TANK, kitchen: KITCHEN, file: FILE, turtle: TURTLE };
 
   /* The plug kinds' lines, read in parse(): what each needs, and what's
      refused where it means nothing. */
@@ -3869,13 +4215,14 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (groups.length) throw new Error("A " + p.match + " puzzle has no board: its lines are like name: value.");
     if (p.inputs && p.match !== "file") throw new Error("input: is for an output puzzle, a notepad or a robot's program.");
     if (sections.setup || sections.extra) throw new Error("setup: and extra: aren't for a " + p.match + " puzzle.");
-    if (p.define && p.match !== "kitchen") throw new Error("define: is for a robot puzzle or a kitchen.");
-    if (p.maxLines && p.match !== "kitchen") throw new Error("max lines: is for a robot puzzle or a kitchen.");
+    if (p.define && p.match !== "kitchen" && p.match !== "turtle") throw new Error("define: is for a robot puzzle, a turtle or a kitchen.");
+    if (p.maxLines && p.match !== "kitchen" && p.match !== "turtle") throw new Error("max lines: is for a robot puzzle, a turtle or a kitchen.");
     if (p.fields && p.match !== "scale") throw new Error("fields: is for a scale or a conveyor.");
     if (p.watch && p.match !== "stream") throw new Error("watch: is for a stream or a trace puzzle.");
     if (p.after) throw new Error("after: is for a trace puzzle.");
     if (p.given.length && p.match !== "street" && p.match !== "stream") throw new Error("given: is for a street or a stream.");
-    if (p.solution && (p.match === "tank" || p.match === "kitchen")) throw new Error("A " + p.match + " doesn't need a solution: it knows when it's done.");
+    if (p.random && p.match === "turtle") throw new Error("random: isn't for a turtle: its target is one drawing.");
+    if (p.solution && (p.match === "tank" || p.match === "kitchen" || p.match === "turtle")) throw new Error("A " + p.match + " doesn't need a solution: it knows when it's done.");
     PLUGS[p.match].parse(p, sections, targetText);
     return p;
   }
@@ -4036,7 +4383,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         throw new Error("cards: yes builds the program from arrow cards: no ask:, lang:, define:, says:, input:, commands: or code: lines.");
       p.lang = "js";   // cards run on the JavaScript robot: nothing for a Chromebook to load
     }
-    if ((p.match || p.chart) && p.define && p.match !== "kitchen") throw new Error("define: is for a robot puzzle: the robot's new move.");
+    if ((p.match || p.chart) && p.define && p.match !== "kitchen" && p.match !== "turtle") throw new Error("define: is for a robot puzzle: the robot's new move.");
     if (p.define && p.define.some(function (n) { return n.indexOf(".") > 0; }) && (p.lang === "js" || p.match))
       throw new Error("define: Class.method is for a Python robot puzzle.");
     if ((p.match || p.chart) && p.says !== undefined) throw new Error("says: is for a robot puzzle: what the robot has to say.");
@@ -4958,6 +5305,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
 
     // The program and its run.
     var side = el("div", "puzzle-side");
+    if (matchKind === "turtle" && p.maxLines) side.appendChild(el("p", "puzzle-limit", "At most " + p.maxLines + " lines of code."));
+    if (matchKind === "turtle" && p.define) side.appendChild(el("p", "puzzle-limit", "Make a function: " + p.define.map(function (n) { return "def " + n + "(…):"; }).join(", ") + " — then use it."));
     if (robotKind && p.maxLines) side.appendChild(el("p", "puzzle-limit", "At most " + p.maxLines + (p.cards ? " card" + (p.maxLines === 1 ? "" : "s") + "." : " line" + (p.maxLines === 1 ? "" : "s") + " of code.")));
     // define: — the new move it wants, said before they start, not only after a run.
     var methods = (p.define || []).filter(function (n) { return n.indexOf(".") > 0; });
@@ -5633,7 +5982,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     });
   }
 
-  return { renderBlocks: renderBlocks, _hash: hash, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
+  return { renderBlocks: renderBlocks, turtleDrawing: turtleDrawing, _turtleFinal: turtleFinal, _hash: hash, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
            _judgeObjects: judgeObjects, _objectsProgram: objectsProgram, _pyText: pyText,
            _judgeData: judgeData, _dataProgram: dataProgram, _liftImports: liftImports, _judgeOutput: judgeOutput,
            _judgeCases: judgeCases, _casesProgram: casesProgram, _judgeOrder: judgeOrder, _seededShuffle: seededShuffle,

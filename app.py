@@ -8135,7 +8135,7 @@ def _library_backup(db, teacher):
 
 #: What the offline pages load, from static/ into the zip's assets/.
 _OFFLINE_ASSETS = ["style.css", "site_look.css", "logo.svg", "notes.js", "checks_in_notes.js", "autograde.js",
-                   "runtime.js", "snippets.js", "code_box.js", "puzzle.js", "try_show.js", "try_preview.js",
+                   "runtime.js", "snippets.js", "turtle_src.js", "code_box.js", "puzzle.js", "try_show.js", "try_preview.js",
                    "offline_lesson.js", "web/autograde.js", "web/runner.js", "flask/autograde.js"]
 _OFFLINE_VENDOR = ["codemirror.min.css", "codemirror.min.js", "python.min.js", "xml.min.js",
                    "javascript.min.js", "css.min.js", "htmlmixed.min.js"]
@@ -11679,6 +11679,13 @@ NOTES_EXTRAS = [
      "a layer on the plate, serve() sends it out; orders is the list of orders. With define: and max "
      "lines: a function with a parameter is the way through.",
      "```puzzle\nmatch: kitchen\ndefine: make_sandwich\nmax lines: 7\ntarget:\nbread, ham, bread\nbread, cheese, bread\n```"),
+    ("puzzle-turtle", "Match the drawing (turtle)",
+     "match: turtle, then target: alone on a line with the program that draws the picture under it. Students "
+     "see the picture on a grid, and their own drawing is played over a faint copy of it. The picture is what "
+     "counts, not how it was drawn: colors, fills, dots and words count when the target has them. max lines: "
+     "makes a loop the way through, define: a function.",
+     "```puzzle\nmatch: turtle\nmax lines: 5\ncode: import turtle\ncode: t = turtle.Turtle()\ntarget:\nimport turtle\n"
+     "t = turtle.Turtle()\nfor i in range(4):\n    t.forward(100)\n    t.left(90)\n```"),
     ("puzzle-file", "The notepad (files)",
      "match: file, file: the file's name, then sections, each alone on a line with the file's lines under it: "
      "start: (what the file holds before the run; leave it out for no file yet), target: (what it must hold "

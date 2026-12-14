@@ -29,8 +29,8 @@ _LEVEL_END = re.compile(r"^\s*:::\s*end\s*$", re.I)
 _HINT = re.compile(r"^\s*(hint|code)\s*:(.*)$", re.I)
 
 # Puzzles nothing is typed into: their answer is already in the puzzle (a
-# card's bin, the steps' order, a flaw's reason), so the key shows that.
-CLICK_KINDS = {"sort", "label", "steps", "spot", "bits", "home", "order"}
+# card's bin, the steps' order, a flaw's reason, the program a turtle's target is), so the key shows that.
+CLICK_KINDS = {"sort", "label", "steps", "spot", "bits", "home", "order", "turtle"}
 
 
 def _blocks(md):

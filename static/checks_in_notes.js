@@ -394,8 +394,14 @@ window.IDENotesChecks = window.IDENotesChecks || (function () {
     try { files = tryFiles ? tryFiles() : null; } catch (e) { files = null; }
     S.run(code, inputs, files).then(function (r) {
       out.textContent = "";
-      out.appendChild(el("span", "try-out-head", "Output:\n"));
-      out.appendChild(document.createTextNode(r.text || (r.error ? "" : "(It printed nothing.)")));
+      // What a turtle drew (puzzle.js turtleDrawing), above anything it printed.
+      var pic = r.drawing && window.IDEPuzzle && window.IDEPuzzle.turtleDrawing ? window.IDEPuzzle.turtleDrawing(r.drawing) : null;
+      if (pic) {
+        out.appendChild(el("span", "try-out-head", "Your drawing:"));
+        out.appendChild(pic);
+      }
+      if (!pic || r.text) out.appendChild(el("span", "try-out-head", "Output:\n"));
+      out.appendChild(document.createTextNode(r.text || (r.error || pic ? "" : "(It printed nothing.)")));
       if (r.error) out.appendChild(el("span", "try-out-err", (r.text && !/\n$/.test(r.text) ? "\n" : "") + r.error));
     });
   }

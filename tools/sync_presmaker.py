@@ -61,7 +61,7 @@ def copy_files():
             shutil.copy2(os.path.join(dirpath, name), dest)
     commit = subprocess.run(["git", "-C", SRC, "log", "-1", "--format=%h %cs %s"], capture_output=True, text=True).stdout.strip()
     if OWN_FROM:
-        for name in sorted(set(OWN.values()) | {"snippet_worker.js"}):
+        for name in sorted(set(OWN.values()) | {"snippet_worker.js", "turtle_src.js"}):
             shutil.copy2(os.path.join(os.path.expanduser(OWN_FROM), name), os.path.join(STATIC, name))
     with open(os.path.join(OUT, "FROM_PRESMAKER.txt"), "w") as f:
         f.write("Copied from ~/presMaker/web by tools/sync_presmaker.py. Edit PresMaker, then sync.\n%s\n" % commit)

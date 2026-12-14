@@ -84,7 +84,7 @@ window.IDESnippets = (function () {
         else if (d.type === "done") {
           clearTimeout(job.timer);
           delete waiting[d.id];
-          job.done(d.error || "", d.asking, d.trace, d.chart);
+          job.done(d.error || "", d.asking, d.trace, d.chart, d.drawing);
         }
       };
       worker.onerror = function () { reject(new Error("Python couldn't start.")); };
@@ -128,10 +128,29 @@ window.IDESnippets = (function () {
     });
   }
 
+  /* TURTLE. Code that says turtle takes turtle.py with it (turtle_src.js,
+     made by tools/build_pi.py), loaded the first time it's needed: 40 KB no
+     other lesson should fetch. If it can't load, the run goes on and
+     `import turtle` says it isn't there. */
+  var turtleSrc = null;
+  function turtleFor(code) {
+    if (!/\bturtle\b|_pyide_turtle_new/.test(code)) return Promise.resolve(null);
+    if (!turtleSrc) turtleSrc = new Promise(function (resolve) {
+      if (window.IDETurtleSrc) return resolve(window.IDETurtleSrc);
+      var s = document.createElement("script");
+      s.src = here ? here.replace(/snippets\.js(\?.*)?$/, "turtle_src.js$1") : "/static/turtle_src.js";
+      s.onload = function () { resolve(window.IDETurtleSrc || null); };
+      s.onerror = function () { turtleSrc = null; resolve(null); };   // tried again next time
+      document.head.appendChild(s);
+    });
+    return turtleSrc;
+  }
+
   function runNow(code, write, done, inputs, files, ask, robot, chart) {
     if (!worker) startWorker();
-    var id = nextId++;
-    ready.then(function () {
+    var id = nextId++, turtle = null;
+    Promise.all([ready, turtleFor(code)]).then(function (got) {
+      turtle = got[1];
       waiting[id] = { write: write, done: done, timer: null };
       /* The clock starts again when the worker says the code itself has
          started ("started", after its imports are fetched): pandas and
@@ -139,7 +158,7 @@ window.IDESnippets = (function () {
          time, and that counted as the program "still running". LOAD_LIMIT
          covers the fetch, so a fetch that never ends still ends the run. */
       arm(id, LOAD_LIMIT, "Stopped: Python's packages were still loading after " + LOAD_LIMIT / 1000 + " seconds. Check the internet connection and try again.");
-      worker.postMessage({ id: id, code: code, inputs: inputs || null, files: files || null, ask: !!ask, robot: robot || null, chart: !!chart });
+      worker.postMessage({ id: id, code: code, inputs: inputs || null, files: files || null, ask: !!ask, robot: robot || null, chart: !!chart, turtle: turtle });
     }, function (e) {
       done("Python couldn't load here (" + e.message + "). Check the internet connection and try again.");
     });
@@ -222,10 +241,15 @@ window.IDESnippets = (function () {
         text += chunk;
         var span = el("span", err ? "snippet-err" : "", chunk);
         out.appendChild(span);
-      }, function (error) {
+      }, function (error, asking, trace, chart, drawing) {
         run.disabled = false;
+        var pic = drawing && window.IDEPuzzle && window.IDEPuzzle.turtleDrawing ? window.IDEPuzzle.turtleDrawing(drawing) : null;
+        var had = box.querySelector(".pz-turtle-shown");
+        if (had) had.remove();
+        if (pic) box.appendChild(pic);
         if (error) out.appendChild(el("span", "snippet-err", (text && !/\n$/.test(text) ? "\n" : "") + error));
-        if (!text && !error) out.appendChild(el("span", "dim", "(It ran, and printed nothing.)"));
+        if (!text && !error && !pic) out.appendChild(el("span", "dim", "(It ran, and printed nothing.)"));
+        if (!text && !error && pic) out.hidden = true;
         if (text.length >= OUTPUT_MAX) out.appendChild(el("span", "dim", "\n… (more output than fits here)"));
         status.textContent = "";
       });
@@ -968,8 +992,8 @@ window.IDESnippets = (function () {
       var text = "";
       runPython(code, function (chunk) {
         if (text.length < OUTPUT_MAX) text += chunk;
-      }, function (error) {
-        resolve({ text: text, error: error || "" });
+      }, function (error, asking, trace, chart, drawing) {
+        resolve({ text: text, error: error || "", drawing: drawing || null });
       }, inputs, files);
     });
   }

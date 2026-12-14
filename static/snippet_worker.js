@@ -335,6 +335,12 @@ onmessage = function (e) {
       try { py.runPython(CHART_READ, { globals: ns }); return JSON.parse(py.runPython("_pyide_chart()", { globals: ns })); }
       catch (e) { return null; }
     }
+    // What a turtle drew, as far as the program got: null when it drew nothing.
+    function drawing() {
+      if (!job.turtle) return null;
+      try { return JSON.parse(py.runPython("import json; json.dumps(_pyide_drawing if any(o[0] not in ('reset', 'at') for o in _pyide_drawing) else None)", { globals: ns })); }
+      catch (e) { return null; }
+    }
     function trace() {
       if (!job.robot) return null;
       try { return JSON.parse(py.runPython("_pyide_trace()", { globals: ns })); } catch (e) { return null; }
@@ -367,6 +373,13 @@ onmessage = function (e) {
             py.runPython("_pyide_robot._only = list(_only)\ndel _only", { globals: ns, filename: "<setup>" });
           }
         }
+        /* `import turtle` (turtle_src.js, sent by snippets.js when the code
+           says turtle): a fresh one that keeps its drawing, sent back with
+           "done". A puzzle's program asks for its own (_pyide_turtle_new). */
+        if (job.turtle) {
+          py.runPython(job.turtle, { globals: ns, filename: "<setup>" });
+          py.runPython("_pyide_drawing = _pyide_turtle_new()", { globals: ns, filename: "<setup>" });
+        }
         if (job.ask) {
           ns.set("_given", py.toPy((job.inputs || []).map(String)));
           py.runPython(ASKING, { globals: ns, filename: "<setup>" });
@@ -392,7 +405,7 @@ onmessage = function (e) {
         return py.runPythonAsync(job.code, { globals: ns, filename: "<exec>" });
       })
       .then(function () {
-        postMessage({ type: "done", id: job.id, trace: trace(), chart: chart() });
+        postMessage({ type: "done", id: job.id, trace: trace(), chart: chart(), drawing: drawing() });
       }, function (err) {
         // A puzzle's program stopped at a question (ASKING): not an error.
         var asking = null;
@@ -403,7 +416,7 @@ onmessage = function (e) {
             return;
           }
         }
-        postMessage({ type: "done", id: job.id, error: tidy(err && err.message || err), trace: trace(), chart: chart() });
+        postMessage({ type: "done", id: job.id, error: tidy(err && err.message || err), trace: trace(), chart: chart(), drawing: drawing() });
       })
       .finally(function () { ns.destroy(); });
   });

@@ -199,6 +199,43 @@ try {
   await v(NEXT); await sleep(400); await v(NEXT); await sleep(600);
   await v(`${BOX}.focus(); true`);
   o.third = await v(`${BOX}.value`);
+  // Turtle: a box's drawing, and a drawing to match.
+  {
+    const t = out.turtle = {};
+    let w = await open(cfg.student, cfg.turtle);
+    const OUT = "document.querySelector('.try-step .try-out')", RUN = "document.querySelector('.try-step .try-run').click(); true";
+    const T = "import turtle\nt = turtle.Turtle()\n";
+    const PZ = "document.querySelector('.puzzle')", SAY = `${PZ}.querySelector('.puzzle-say').textContent`;
+    const putPz = (code) => `(function(){ var a=${PZ}.querySelector('.puzzle-code'); a.value=${JSON.stringify("@")}; a.value=CODE; a.dispatchEvent(new Event('input')); ${PZ}.querySelector('.puzzle-run').click(); return 1; })()`.replace("CODE", () => JSON.stringify(code));
+    await until(w, `${PZ}.querySelectorAll('.pz-turtle-fig:not(.is-mine) .pz-turtle-art line').length === 4`, 60000);
+    t.target = await w(`${PZ}.querySelectorAll('.pz-turtle-fig:not(.is-mine) .pz-turtle-art line').length`);
+    t.note = await w(`${PZ}.querySelector('.pz-turtle-note').textContent`);
+    await until(w, "(function(){ var c=document.querySelector('.try-step .tests-run'); return c && !c.hidden; })()", 30000);
+    await w(type(0, T + "t.forward(80)\nt.left(90)\nt.forward(50)"));
+    await w(RUN); await until(w, `${OUT}.querySelectorAll('.pz-turtle-art line').length === 2`, 30000); await sleep(1500);
+    t.lines = await w(`${OUT}.querySelectorAll('.pz-turtle-art line').length`); t.out = await w(`${OUT}.textContent`);
+    await w.shot("turtle-try");
+    for (let k = 0; k < 40; k++) { await w(checkStep(0)); if (await until(w, "document.querySelector('.try-step .tests-card').hasAttribute('data-passed')", 2500)) break; }
+    t.passed = await w("document.querySelector('.try-step .tests-card').hasAttribute('data-passed')");
+    await w(closeCard); await sleep(2500);
+    await w(type(0, T + "t.forward(80)\nprint('done')"));
+    await w(RUN); await sleep(300); await until(w, `/done/.test(${OUT}.textContent)`, 30000); await sleep(1200);
+    t.both = await w(`${OUT}.textContent`); t.bothLines = await w(`${OUT}.querySelectorAll('.pz-turtle-art line').length`);
+    await w(type(0, "print('plain')"));
+    await w(RUN); await sleep(300); await until(w, `/plain/.test(${OUT}.textContent)`, 30000);
+    t.plain = await w(`${OUT}.querySelectorAll('.pz-turtle-page').length`);
+    for (let k = 0; k < 2; k++) { await w("document.querySelector('.snippet .snippet-run').click(); true"); await sleep(400); await until(w, "!document.querySelector('.snippet .snippet-run').disabled && document.querySelectorAll('.snippet .pz-turtle-art line').length > 10", 30000); await sleep(3500); }
+    t.runLines = await w("document.querySelectorAll('.snippet .pz-turtle-art line').length"); t.runPages = await w("document.querySelectorAll('.snippet .pz-turtle-page').length");
+    await w(putPz(T + "for i in range(4):\n    t.forward(100)\n    t.left(80)"));
+    await until(w, `/leaves/.test(${SAY})`, 30000);
+    t.wrong = await w(SAY); t.bad = await w(`${PZ}.querySelectorAll('.is-mine .is-bad').length`);
+    await w(`${PZ}.scrollIntoView(); true`); await w.shot("turtle-wrong");
+    await w(putPz(T + "for i in range(4):\n    t.forward(100)\n    t.left(90)"));
+    await until(w, `/Solved/.test(${SAY})`, 30000); t.right = await w(SAY);
+    await w.shot("turtle-right");
+    w = await open(cfg.student, cfg.turtle); await until(w, `!!${PZ}`); 
+    t.again = await w(`${PZ}.querySelectorAll('.pz-turtle-fig:not(.is-mine) .pz-turtle-art line').length`);
+  }
   // v21: a guess before the step (notes.js enhanceGuesses).
   {
     const g = out.guess = {};

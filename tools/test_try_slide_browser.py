@@ -214,6 +214,30 @@ db.add(accounts.Assignment(slug="tryguess2", app="pyide", teacher_id=tid, title=
                            files=json.dumps({"notes.md": "animate: type\n" + GUESS.split("\n---\n")[1]
                                              + "\n---\n" + GUESS.split("\n---\n")[1].replace("3 == 4", "5 == 6")
                                              + "\n---\n" + GUESS.split("\n---\n")[2]})))
+# Turtle (Dec 2026): what a box draws is shown under it, in a Try It, a code box and a puzzle.
+TURTLE = """# Draw
+
+```tests try
+uses forward
+```
+
+```python run
+import turtle
+turtle.circle(40)
+```
+
+```puzzle
+match: turtle
+target:
+import turtle
+t = turtle.Turtle()
+for i in range(4):
+    t.forward(100)
+    t.left(90)
+```
+"""
+db.add(accounts.Assignment(slug="tryturtle", app="pyide", teacher_id=tid, title="turtle", code="",
+                           files=json.dumps({"notes.md": TURTLE})))
 # The Netflix unit's shape: the box starts with the starter's loading lines
 # (```try-start), and the project's data file is read by the check AND by
 # the run whose output shows under the box (the snippet worker).
@@ -238,7 +262,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
-    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/tryslide", "v14": "/a/tryv14", "data": "/a/trydata", "guess": "/a/tryguess", "guess2": "/a/tryguess2",
+    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/tryslide", "v14": "/a/tryv14", "data": "/a/trydata", "guess": "/a/tryguess", "guess2": "/a/tryguess2", "turtle": "/a/tryturtle",
                "student": sign.dumps({"uid": sid})}, f)
 run = subprocess.run(["node", os.path.join(HERE, "try_slide_browser.mjs"), setup, chrome],
                      cwd=ROOT, capture_output=True, text=True, timeout=600)
@@ -321,6 +345,17 @@ db.close()
 check("practice: nothing posted for the teacher or the grade", kept == 0, kept)
 
 server.shutdown()
+tu = r.get("turtle") or {}
+check("import turtle in a Try It box: its drawing under the box, two lines and no error",
+      tu.get("lines") == 2 and "Your drawing:" in tu.get("out", "") and "Error" not in tu.get("out", "Error"), tu)
+check("  its check passes (uses forward)", tu.get("passed") is True, tu)
+check("  printing as well: the drawing and the output", "Output:" in tu.get("both", "") and "done" in tu.get("both", "") and tu.get("bothLines") == 1, tu)
+check("  a program with no turtle shows no drawing", tu.get("plain") == 0, tu)
+check("a ```python run box draws too, again and not twice on a second Run", tu.get("runLines", 0) > 10 and tu.get("runPages") == 1, tu)
+check("a turtle puzzle: its target drawn on a grid, its step size said", tu.get("target") == 4 and "Each square is 10 steps" in tu.get("note", ""), tu)
+check("  a side turned wrong: which, and that line marked on the drawing", "The 2nd thing you drew, a line, leaves the target" in tu.get("wrong", "") and tu.get("bad") == 1, tu)
+check("  right: solved", "Solved" in tu.get("right", ""), tu)
+check("  a reload draws the target from this browser, before Python loads", tu.get("again") == 4, tu)
 g = r.get("guess") or {}
 st, wr, rt, kp, bad = [g.get(k) or {} for k in ("start", "wrong", "right", "kept", "bad")]
 check("a ```guess before the step: its question and choices show, in the step's pop",

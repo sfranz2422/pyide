@@ -71,6 +71,17 @@ DEMOS = [
          good="Functions: the path repeats and the lines are few, so def stair(): is the way through.",
          block="```puzzle\ndefine: stair\nmax lines: 6\nR . # # #\n# . . # #\n# # . . #\n# # # . G\n```",
          answer="def stair():\n    robot.right()\n    robot.down()\n\nfor i in range(3):\n    stair()\nrobot.right()\n"),
+    dict(id="turtle", group="Loops", title="Match the drawing (turtle)", icon="🐢",
+         good="Loops: the turtle has to draw the target, on a grid that shows how long each side is. Flipped, too big, turned or one side short each get their own hint. max lines: 5 makes the loop the only way.",
+         block="```puzzle\nmatch: turtle\nmax lines: 5\nhint: A square has 4 sides that are the same, so the loop runs 4 times.\nhint: Each time around: forward(100), then left(90), both indented.\n"
+               "code: import turtle\ncode: t = turtle.Turtle()\ncode: for i in range(_____):\ncode:     t.forward(_____)\ncode:     t.left(90)\n"
+               "target:\nimport turtle\nt = turtle.Turtle()\nfor i in range(4):\n    t.forward(100)\n    t.left(90)\n```",
+         answer="import turtle\nt = turtle.Turtle()\nfor i in range(4):\n    t.forward(100)\n    t.left(90)\n"),
+    dict(id="turtle-define", group="Functions", title="Draw with your own function (turtle)", icon="🐢",
+         good="Functions with a parameter: one square(size) draws all three squares. define: makes them write it, and the colors have to match too.",
+         block="```puzzle\nmatch: turtle\ndefine: square\ncode: import turtle\ncode: t = turtle.Turtle()\ncode: t.color(\"blue\")\ntarget:\nimport turtle\nt = turtle.Turtle()\nt.color(\"blue\")\n"
+               "for size in [40, 80, 120]:\n    for i in range(4):\n        t.forward(size)\n        t.left(90)\n```",
+         answer="import turtle\nt = turtle.Turtle()\nt.color(\"blue\")\ndef square(size):\n    for i in range(4):\n        t.forward(size)\n        t.left(90)\nsquare(40)\nsquare(80)\nsquare(120)\n"),
     dict(id="grid", group="Loops", title="Paint the grid", icon="🎨",
          good="Nested loops and 2D lists: paint(row, col, colour), counting from 0, until the picture matches.",
          block="```puzzle\nmatch: grid\ntarget:\nR R R R R\nB B B B B\nR R R R R\n```",
