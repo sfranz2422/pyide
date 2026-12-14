@@ -435,7 +435,7 @@ def redact(md):
     be free in the page's source). Safe to run twice."""
     # And the teacher's ```solution blocks (answer_key.py): the exercise's
     # answer in the page's source would be the exercise done.
-    return answer_key.strip(hints.strip(_redact_quiz(md)))
+    return hints.hide_drawings(answer_key.strip(hints.strip(_redact_quiz(md))))
 
 
 def _redact_quiz(md):

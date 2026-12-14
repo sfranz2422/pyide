@@ -85,6 +85,10 @@ window.IDENotesChecks = window.IDENotesChecks || (function () {
       words.appendChild(el("span", "tests-label", t.label));
       if (t.points !== 1) words.appendChild(el("span", "dim small", "  (" + t.points + " points)"));
       words.appendChild(el("span", "tests-why"));
+      // `draws …`: the picture to match, on the card (puzzle.js turtleTarget).
+      if (t.kind === "drawing" && t.program && window.IDEPuzzle && window.IDEPuzzle.turtleTarget) {
+        words.insertBefore(window.IDEPuzzle.turtleTarget(t.program, t.inputs), words.querySelector(".tests-why"));
+      }
       li.appendChild(words);
       list.appendChild(li);
     });

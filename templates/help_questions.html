@@ -91,6 +91,22 @@ defines area                          there is a def area
 total is made with +                  the line that makes total (total = ...) uses +
 # a line starting with # is a comment
 ```</pre>
+  <h4 id="tests-draws">A turtle's drawing</h4>
+  <p><code>draws</code> checks the picture the student's turtle makes. Under it, put the program that
+    makes the right picture, one <code>draw:</code> in front of each line. Students see the picture on the
+    card, never the program. Only the picture counts: any order, either direction, any pen width;
+    colors, fills, dots and words count when yours has them. Give each level's drawing its own name
+    (<code>draws 3 stairs</code>, <code>draws 5 stairs</code>), and in a lesson with a challenge, have the
+    challenge make its own turtle: each turtle's drawing can be matched on its own.</p>
+  <pre class="help-src" id="tests-draws-example">```tests
+draws a square        (2 points)
+draw: import turtle
+draw: t = turtle.Turtle()
+draw: for i in range(4):
+draw:     t.forward(100)
+draw:     t.left(90)
+hint: Four sides and four turns.
+```</pre>
   <p class="dim">"prints" ignores capitals, extra spaces, single vs double quotes, and spaces
     around <code>: , ; =</code> and brackets — <code>Stand:{"apples":3}</code> passes
     <code>prints Stand: {'apples': 3}</code>. The words, numbers and their order still count;

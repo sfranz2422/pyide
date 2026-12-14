@@ -19,6 +19,16 @@ window.PyIDETests = (function () {
   var CODE = /^(uses|avoids|defines)\s+(.+?)\s*$/i;
   // `crop is made with +`: the line that makes crop uses it (autograde.py MADE).
   var MADE = /^([A-Za-z_]\w*)\s+is\s+made\s+with\s+(.+?)\s*$/i;
+  // `draws a staircase`, its program in the draw: lines under it (autograde.py DRAWS).
+  var DRAWS = /^(?:input\s+(.*?)\s*->\s*)?draws\s+(.+)$/i;
+  var DRAW_LINE = /^\s*(draw|drawing)\s*:(.*)$/i;
+  // The code in a draw: line, or in a student's scrambled drawing: line; null for any other (hints.py draw_code).
+  function drawCode(line) {
+    var m = DRAW_LINE.exec(line);
+    if (!m) return null;
+    if (m[1].toLowerCase() === "draw") return m[2].replace(/^ /, "").replace(/\s+$/, "");
+    try { return decodeURIComponent(escape(atob(m[2].trim()))); } catch (e) { return ""; }
+  }
   var WORDS = { "for": "a for loop", "while": "a while loop", "if": "an if statement",
                 "def": "a function", "function": "a function", "return": "return",
                 "else": "else", "elif": "elif", "try": "try / except",
@@ -88,6 +98,7 @@ window.PyIDETests = (function () {
       return said.charAt(0).toUpperCase() + said.slice(1);
     }
     if (t.kind === "call") return t.expr + " gives " + t.expect;
+    if (t.kind === "drawing") return t.inputs.length ? "With input " + t.inputs.join(", ") + ", draws " + t.name : "Draws " + t.name;
     if (t.kind === "defines") return "Defines " + t.name + "()";
     if (t.kind === "made") return t.name + " is made with " + t.word;
     var word = Object.prototype.hasOwnProperty.call(WORDS, t.name.toLowerCase())
@@ -99,6 +110,12 @@ window.PyIDETests = (function () {
     var tests = [], errors = [];
     String(body || "").split("\n").forEach(function (raw, idx) {
       var line = raw.trim();
+      var code = drawCode(raw), above = tests[tests.length - 1];
+      if (code !== null) {              // the drawing the test above is about
+        if (above && above.kind === "drawing") above.program = above.program ? above.program + "\n" + code : code;
+        else errors.push("Line " + (idx + 1) + " of the tests isn't under a draws line: " + line);
+        return;
+      }
       // hint: / code: lines belong to the test above (hints.py), never a test.
       if (!line || line.charAt(0) === "#" || /^(hint|code)\s*:/i.test(line)) return;
       var points = 1, m = POINTS.exec(line), t = null;
@@ -109,6 +126,10 @@ window.PyIDETests = (function () {
       if ((m = OUTPUT.exec(line))) {
         t = { kind: "output", exact: !!m[2], expect: m[3].trim(),
               inputs: m[1].trim() ? m[1].split(",").map(function (s) { return s.trim(); }) : [] };
+      } else if ((m = DRAWS.exec(line))) {
+        var typed = (m[1] || "").trim();
+        t = { kind: "drawing", name: m[2].trim(), program: "",
+              inputs: typed ? typed.split(",").map(function (s) { return s.trim(); }) : [] };
       } else if ((m = PRINTS.exec(line))) {
         t = { kind: "output", exact: !!m[1], expect: m[2].trim(), inputs: [] };
       } else if ((m = CODE.exec(line))) {
@@ -131,6 +152,10 @@ window.PyIDETests = (function () {
       t.label = label(t);
       tests.push(t);
     });
+    tests.forEach(function (t) {
+      if (t.kind === "drawing" && !t.program.trim())
+        errors.push("“" + t.label + "” has no drawing: put the program that draws it under it, a draw: line for each line.");
+    });
     return { tests: tests, errors: errors };
   }
 
@@ -142,6 +167,14 @@ window.PyIDETests = (function () {
       if (b.part === "try") return;   // checked on the slide, against its box; never graded
       got.tests.forEach(function (t) { t.part = b.part; t.level = b.level; });
       tests = tests.concat(got.tests);
+    });
+    // Results go by label: two different drawings can't share one (autograde.py parse).
+    var seen = {};
+    tests.forEach(function (t) {
+      if (t.kind !== "drawing") return;
+      if (!Object.prototype.hasOwnProperty.call(seen, t.label)) seen[t.label] = t.program;
+      if (seen[t.label] !== t.program)
+        errors.push("Two different drawings are both called “" + t.label + "”: name them apart (draws 3 stairs, draws 5 stairs).");
     });
     return { tests: tests, errors: errors };
   }
@@ -376,6 +409,25 @@ window.PyIDETests = (function () {
     "                return True",
     "    return False",
     "",
+    // `draws`: the program run on a turtle that writes its drawing down
+    // (turtle_record.py), the editor's own turtle put back after. Judged in
+    // JavaScript (judgeDrawings), where the puzzles' judge is.
+    "def _ag_drawn(source, inputs, seconds):",
+    "    saved = {n: _ag_sys.modules.get(n) for n in ('turtle', '_pyide_pi')}",
+    "    real_sleep = _ag_time.sleep",
+    "    try:",
+    "        ops = _pyide_turtle_new()",
+    "        _ag_time.sleep = lambda s=0: None",
+    "        _, problem, _ = _ag_run(source, inputs, seconds)",
+    "    finally:",
+    "        _ag_time.sleep = real_sleep",
+    "        for n, m in saved.items():",
+    "            if m is None:",
+    "                _ag_sys.modules.pop(n, None)",
+    "            else:",
+    "                _ag_sys.modules[n] = m",
+    "    return {'ops': ops, 'problem': problem}",
+    "",
     "def _pyide_autograde(files_json, tests_json, seconds=5, turns=''):",
     "    files = _ag_json.loads(files_json)",
     "    tests = _ag_json.loads(tests_json)",
@@ -398,7 +450,7 @@ window.PyIDETests = (function () {
     "                unreadable = '%s can\\'t be read: line %s: %s' % (name, e.lineno, e.msg)",
     "    results = []",
     "    for t in tests:",
-    "        ok, detail = False, ''",
+    "        ok, detail, drawn = False, '', None",
     "        try:",
     "            if unreadable:",
     "                detail = unreadable",
@@ -429,6 +481,16 @@ window.PyIDETests = (function () {
     "                            ok, out = True, out2",
     "                if not ok and not detail:",
     "                    detail = 'It printed: ' + (_ag_short(out) or '(nothing)')",
+    "            elif t['kind'] == 'drawing':",
+    "                if '_pyide_turtle_new' not in globals():",
+    "                    detail = 'The turtle couldn\\'t be loaded to check it. Check your internet, then try again.'",
+    "                else:",
+    // As for prints: fewer questions asked than answers, so an earlier step
+    // was taken out — tried again with the first answers left off.
+    "                    mine = [_ag_drawn(source, t['inputs'], seconds)]",
+    "                    for skip in range(1, len(t['inputs']) - _ag_asked[0] + 1):",
+    "                        mine.append(_ag_drawn(source, t['inputs'][skip:], seconds))",
+    "                    drawn = {'mine': mine, 'want': _ag_drawn(t['program'], t['inputs'], seconds)}",
     "            elif t['kind'] == 'call':",
     "                _, _, scope = _ag_run(source, [], seconds, turns)",
     "                deadline = _ag_time.monotonic() + seconds",
@@ -487,7 +549,7 @@ window.PyIDETests = (function () {
     "        except BaseException as e:",
     "            detail = '%s: %s' % (type(e).__name__, e)",
     "        results.append({'label': t['label'], 'ok': bool(ok), 'detail': detail,",
-    "                        'points': t['points']})",
+    "                        'points': t['points'], **({'drawn': drawn} if drawn else {})})",
     "    earned = round(sum(r['points'] for r in results if r['ok']), 2)",
     "    possible = round(sum(r['points'] for r in results), 2)",
     "    return _ag_json.dumps({'results': results, 'earned': earned, 'possible': possible})",
@@ -553,6 +615,48 @@ window.PyIDETests = (function () {
     return "";
   }
 
+  /* What a drawing's check needs beside this file: the turtle that writes
+     its drawing down, and puzzle.js, which judges it as it judges a turtle
+     puzzle. The teacher's Check all has neither on its page. */
+  var here = (typeof document !== "undefined" && document.currentScript && document.currentScript.src) || "";
+  function script(name) {
+    return new Promise(function (resolve) {
+      var s = document.createElement("script");
+      s.src = here ? here.replace(/autograde\.js(\?.*)?$/, name) : "/static/" + name;
+      s.onload = s.onerror = function () { resolve(); };
+      document.head.appendChild(s);
+    });
+  }
+  async function readyToDraw(pyodide) {
+    if (!window.IDETurtleSrc) await script("turtle_src.js");
+    if (!window.IDEPuzzle) await script("puzzle.js");
+    if (window.IDETurtleSrc && window.IDEPuzzle) pyodide.runPython(window.IDETurtleSrc);
+  }
+  function judgeDrawings(out) {
+    var used = {};                           // the turtles whose drawing is already some check's
+    out.results.forEach(function (r) {
+      var d = r.drawn;
+      if (!d) return;
+      delete r.drawn;                        // the server is sent the result, not the picture
+      if (d.want.problem) { r.detail = "This check's own drawing couldn't be made: " + d.want.problem; return; }
+      d.mine.some(function (run, i) {
+        var v = run.problem ? { solved: false, say: run.problem } : window.IDEPuzzle.judgeDrawing(run.ops, d.want.ops);
+        if (v.solved) used[v.who] = true;
+        if (i === 0 || v.solved) { r.who = v.who; r.ok = v.solved; r.detail = v.solved ? "" : v.say; }
+        return v.solved;
+      });
+    });
+    // The challenge checked before it's written: the closest drawing is the
+    // exercise's, right as it is, and "goes too far" about it helps nobody.
+    out.results.forEach(function (r) {
+      if (!r.ok && r.who && used[r.who]) r.detail = "This drawing isn't there yet: your turtle's drawing so far is the one another check asks for. Make a new turtle for this one.";
+      delete r.who;
+    });
+    var sum = function (list) { return Math.round(list.reduce(function (n, r) { return n + r.points; }, 0) * 100) / 100; };
+    out.earned = sum(out.results.filter(function (r) { return r.ok; }));
+    return out;
+  }
+
   /* Run `tests` against `files` (name → text) in `pyodide`, which has had
      runtime.js's BOOTSTRAP. Resolves {results, earned, possible}. Imports the
      packages the program needs first, as Run does. */
@@ -567,10 +671,11 @@ window.PyIDETests = (function () {
     }
     var turns = "";
     try { turns = await turnsFor(pyodide, source, files); } catch (e) { turns = ""; }
+    if (tests.some(function (t) { return t.kind === "drawing"; })) await readyToDraw(pyodide);
     pyodide.globals.set("_ag_files", JSON.stringify(files));
     pyodide.globals.set("_ag_tests", JSON.stringify(tests));
     var out = await pyodide.runPythonAsync("_pyide_autograde(_ag_files, _ag_tests, 5, " + JSON.stringify(turns) + ")");
-    return JSON.parse(out);
+    return judgeDrawings(JSON.parse(out));
   }
 
   /* A ```tests block in rendered notes, as a list a student can read: what

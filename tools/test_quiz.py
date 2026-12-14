@@ -94,9 +94,10 @@ def leaks(text):
     text = text if isinstance(text, str) else json.dumps(text)
     # OKAPI: the word in a test's hint and code (hints.py), which students
     # pay for, so they mustn't be in any copy they're given either.
+    # WALRUS: the word in a `draws` check's program (hints.hide_drawings).
     # NARWHAL: the word in the teacher's ```solution block (answer_key.py),
     # the exercise done, so it mustn't be in any copy they're given either.
-    found = [w for w in ("[x]", "[X]", "answer:", "ZEBRA", "OKAPI", "NARWHAL") if w in text]
+    found = [w for w in ("[x]", "[X]", "answer:", "ZEBRA", "OKAPI", "NARWHAL", "WALRUS") if w in text]
     return found
 
 
@@ -126,6 +127,9 @@ answer: ZEBRA crossing
 prints hello
 hint: think of an OKAPI
 code: print("OKAPI")
+draws a line
+draw: import turtle
+draw: turtle.write("WALRUS")
 ```
 
 ```solution

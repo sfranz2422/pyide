@@ -12,6 +12,8 @@ A ```tests block in the notes is the assignment's tests, one per line:
                                     def, return, or any name: uses len)
     crop is made with +             the line that makes crop (crop = ...)
                                     uses it: any word uses takes
+    draws a staircase               their turtle's drawing is the one the
+    draw: import turtle             program in the draw: lines under it makes
     avoids sum                      the name sum appears nowhere
     defines area                    there is a def area
     # a comment                     ignored
@@ -47,6 +49,14 @@ CODE = re.compile(r"^(uses|avoids|defines)\s+(.+?)\s*$", re.I)
 #: true from the line before). Any word `uses` takes: an operator, a name, a
 #: method (`clean is made with strip`).
 MADE = re.compile(r"^([A-Za-z_]\w*)\s+is\s+made\s+with\s+(.+?)\s*$", re.I)
+
+#: `draws a staircase` (Dec 2026, the teacher's turtle plan), or `input 5 ->
+#: draws a square`: the picture their turtle makes is the one the `draw:`
+#: lines under it make (one a line of that program, indentation kept after
+#: "draw: "). The picture counts, not the code: puzzle.js judgeDrawing. A
+#: student's copy has the program as one scrambled `drawing:` line
+#: (hints.hide_drawings), which reads the same here.
+DRAWS = re.compile(r"^(?:input\s+(.*?)\s*->\s*)?draws\s+(.+)$", re.I)
 
 #: How a code check on a Python word reads to a student.
 WORDS = {"for": "a for loop", "while": "a while loop", "if": "an if statement",
@@ -130,6 +140,9 @@ def _label(t):
         return said[0].upper() + said[1:]
     if k == "call":
         return "%s gives %s" % (t["expr"], t["expect"])
+    if k == "drawing":
+        said = "draws " + t["name"]
+        return "With input %s, %s" % (", ".join(t["inputs"]), said) if t["inputs"] else "D" + said[1:]
     if k == "defines":
         return "Defines %s()" % t["name"]
     if k == "made":
@@ -145,6 +158,14 @@ def parse_block(body):
     tests, errors = [], []
     for n, raw in enumerate((body or "").split("\n"), 1):
         line = raw.strip()
+        code = hints.draw_code(raw)
+        if code is not None:              # the drawing the test above is about
+            if tests and tests[-1]["kind"] == "drawing":
+                was = tests[-1]["program"]
+                tests[-1]["program"] = was + "\n" + code if was else code
+            else:
+                errors.append("Line %d of the tests isn't under a draws line: %s" % (n, line))
+            continue
         if not line or line.startswith("#") or hints.is_hint_line(line):
             continue                      # hint: / code: belong to the test above (hints.py)
         points = 1.0
@@ -157,6 +178,12 @@ def parse_block(body):
         if m:
             t = {"kind": "output", "exact": bool(m.group(2)), "expect": m.group(3).strip(),
                  "inputs": [s.strip() for s in m.group(1).split(",")] if m.group(1).strip() else []}
+        if t is None:
+            m = DRAWS.match(line)
+            if m:
+                typed = (m.group(1) or "").strip()
+                t = {"kind": "drawing", "name": m.group(2).strip(), "program": "",
+                     "inputs": [s.strip() for s in typed.split(",")] if typed else []}
         if t is None:
             m = PRINTS.match(line)
             if m:
@@ -183,6 +210,9 @@ def parse_block(body):
         t["points"] = points
         t["label"] = _label(t)
         tests.append(t)
+    for t in tests:
+        if t["kind"] == "drawing" and not t["program"].strip():
+            errors.append("“%s” has no drawing: put the program that draws it under it, a draw: line for each line." % t["label"])
     return tests, errors
 
 
@@ -199,6 +229,13 @@ def parse(md):
             t["level"] = level
         tests += got
         errors += bad
+    # Results are kept by label, so two different drawings with one name
+    # (Easy's 3 stairs and Medium's 5, both "draws a staircase") would each
+    # be marked by the other's.
+    seen = {}
+    for t in tests:
+        if t["kind"] == "drawing" and seen.setdefault(t["label"], t["program"]) != t["program"]:
+            errors.append("Two different drawings are both called “%s”: name them apart (draws 3 stairs, draws 5 stairs)." % t["label"])
     return tests, errors
 
 

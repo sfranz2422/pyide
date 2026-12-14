@@ -219,6 +219,12 @@ TURTLE = """# Draw
 
 ```tests try
 uses forward
+draws a corner
+draw: import turtle
+draw: t = turtle.Turtle()
+draw: t.forward(80)
+draw: t.left(90)
+draw: t.forward(50)
 ```
 
 ```python run
@@ -349,6 +355,9 @@ tu = r.get("turtle") or {}
 check("import turtle in a Try It box: its drawing under the box, two lines and no error",
       tu.get("lines") == 2 and "Your drawing:" in tu.get("out", "") and "Error" not in tu.get("out", "Error"), tu)
 check("  its check passes (uses forward)", tu.get("passed") is True, tu)
+check("  draws a corner: its picture on the card, two lines on a grid, and it passes", tu.get("card") == 2 and tu.get("passed") is True, tu)
+check("  the program behind the picture isn't in the page to read", tu.get("leak") is False, tu)
+check("  a wrong drawing: what's off, on the card", "flipped over" in tu.get("why", ""), tu)
 check("  printing as well: the drawing and the output", "Output:" in tu.get("both", "") and "done" in tu.get("both", "") and tu.get("bothLines") == 1, tu)
 check("  a program with no turtle shows no drawing", tu.get("plain") == 0, tu)
 check("a ```python run box draws too, again and not twice on a second Run", tu.get("runLines", 0) > 10 and tu.get("runPages") == 1, tu)

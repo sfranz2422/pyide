@@ -116,7 +116,19 @@ if not node or not os.path.exists(PYODIDE):
     check("node and node_modules/pyodide are here", False, "brew install node; npm install")
     sys.exit(1)
 
-samples = [NOTES, "```tests\nprints Hello\nprints exactly  Hi there  \n```",
+# A turtle's drawing (Dec 2026): `draws`, its program in draw: lines, and as a student's copy has it.
+STAIR = "for i in range(%s):\n    %s.forward(40)\n    %s.left(90)\n    %s.forward(40)\n    %s.right(90)\n"
+UP = "import turtle\nt = turtle.Turtle()\n" + STAIR % (3, "t", "t", "t", "t")
+DOWN = "sam = turtle.Turtle()\nsam.color('red')\nfor i in range(2):\n    sam.forward(30)\n    sam.right(90)\n    sam.forward(30)\n    sam.left(90)\n"
+draws = lambda src: "".join("draw: " + l + "\n" for l in src.strip().split("\n"))
+DRAW = ("```tests exercise easy\ndraws 3 stairs (2 points)\n" + draws(UP) + "hint: think — “three”\nprints Done\n```\n"
+        "```tests bonus easy\ndraws 2 red stairs down\n" + draws("import turtle\n" + DOWN) + "```\n")
+import hints, quiz                                            # noqa: E402
+HIDDEN = quiz.redact(DRAW)
+samples = [DRAW, HIDDEN, "```tests\ninput 4, 50 -> draws a square\ndraw: import turtle\n```",
+           "```tests\ndraws nothing\nprints x\ndraw: import turtle\n```",
+           "```tests exercise easy\ndraws stairs\ndraw: a\n```\n```tests exercise medium\ndraws stairs\ndraw: b\n```",
+           NOTES, "```tests\nprints Hello\nprints exactly  Hi there  \n```",
            "```tests\ninput  -> prints x\nadd(1,2) == 3 (3 points)\nuses len (1 point)\n```",
            "```tests\nprint the answer\n```", "no block here",
            "```tests\ncrop is made with +\nclean is made with strip()  (2 points)\nCrop Is Made With  len\n```"]
@@ -134,6 +146,25 @@ for i, (s, j) in enumerate(zip(samples, js)):
     same = j["tests"] == py_tests and j["errors"] == py_errors
     check("  sample %d reads the same in both" % (i + 1), same,
           "" if same else "js=%r py=%r" % (j, (py_tests, py_errors)))
+
+dt, de = autograde.parse(DRAW)
+check("draws 3 stairs: its label, its points, its program with the indents kept, the hint left out",
+      not de and dt[0]["label"] == "Draws 3 stairs" and dt[0]["points"] == 2 and dt[0]["program"] == UP.strip()
+      and [t["label"] for t in dt] == ["Draws 3 stairs", "Prints Done", "Draws 2 red stairs down"], (dt, de))
+check("a student's copy reads as the same tests, with none of the program in sight",
+      autograde.parse(HIDDEN) == (dt, de) and "forward" not in HIDDEN and "draw: " not in HIDDEN and "three" not in HIDDEN, HIDDEN)
+check("  scrambled once, however often it goes out", quiz.redact(HIDDEN) == HIDDEN)
+check("  the hint after the drawing still belongs to its test",
+      hints.collect(DRAW, autograde.parse_block) == {"Draws 3 stairs": {"hints": ["think — “three”"], "code": "", "free": False}},
+      hints.collect(DRAW, autograde.parse_block))
+check("draws with no draw: lines, a draw: line under another test, and two drawings with one name: each said",
+      "has no drawing" in autograde.parse(samples[3])[1][1] and "isn't under a draws line" in autograde.parse(samples[3])[1][0]
+      and "name them apart" in "".join(autograde.parse(samples[4])[1]), (autograde.parse(samples[3])[1], autograde.parse(samples[4])[1]))
+
+import html, re as _re                                        # noqa: E401,E402
+helped = html.unescape(_re.search(r'id="tests-draws-example">(.*?)</pre>', open(os.path.join(ROOT, "templates", "help_questions.html"), encoding="utf-8").read(), _re.S).group(1))
+check("the help page's drawing example reads", autograde.parse(helped)[1] == [] and autograde.parse(helped)[0][0]["label"] == "Draws a square"
+      and autograde.parse(helped)[0][0]["program"].count("\n") == 4, autograde.parse(helped))
 
 # ------------------------------------------- results headed by their slide
 print("\nCheck my work heads the results with their slide")
@@ -390,11 +421,29 @@ for (const [name, files, notes] of %(cases)s) {
   out[name] = await window.PyIDETests.run(py, files, window.PyIDETests.parse(notes).tests);
   out[name].ms = Date.now() - t0;
 }
+// A turtle's drawing, read from a student's copy (the program scrambled).
+eval(fs.readFileSync(%(static)s + "/turtle_src.js", "utf8"));
+eval(fs.readFileSync(%(static)s + "/puzzle.js", "utf8"));
+const draw = window.PyIDETests.parse(%(hidden)s).tests, up = %(up)s, down = %(down)s;
+const square = window.PyIDETests.parse("```tests\ninput oak, 50 -> draws a square\ndraw: import turtle\ndraw: w = input()\ndraw: n = int(input('Size? '))\ndraw: for i in range(4):\ndraw:     turtle.forward(n)\ndraw:     turtle.left(90)\n```").tests;
+const bad = window.PyIDETests.parse("```tests\ndraws a star\ndraw: import turtle\ndraw: turtle.forwards(9)\n```").tests;
+out.draw = {};
+for (const [k, code, tests] of [
+  ["both", up + "print('Done')\n" + down, draw], ["first", up + "print('Done')\n", draw], ["short", up.replace("range(3)", "range(2)"), draw],
+  ["none", "print('Done')\n", draw], ["crash", up + "tt.forward(5)\n", draw], ["unread", "for i in range(3)\n    x\n", draw],
+  ["forever", up + "while True:\n    t.forward(1)\n", draw], ["slow", "import time\n" + up + "time.sleep(20)\nturtle.done()\nprint('Done')\n" + down, draw],
+  ["sized", "import turtle\ntree = input('Tree? ')\nn = int(input('Size? '))\nfor i in range(4):\n    turtle.forward(n)\n    turtle.left(90)\n", square],
+  ["noWarmup", "import turtle\nn = int(input('Size? '))\nfor i in range(4):\n    turtle.forward(n)\n    turtle.left(90)\n", square],
+  ["badCheck", up, bad]]) {
+  const t0 = Date.now(); out.draw[k] = await window.PyIDETests.run(py, { "main.py": code }, tests); out.draw[k].ms = Date.now() - t0;
+}
+out.draw.left = py.runPython("import sys; '_PYIDE_TURTLE' in getattr(sys.modules.get('turtle'), '__dict__', {}) or not hasattr(sys.modules['_pyide_pi'], 'use_page')");
 // The page's own Pi was never touched: the checks ran on their own.
 out.page = { pins: Object.keys(window.PyIDEPi.state().pins).length, fb: window.PyIDEPi.sense().fb };
 out.sleep = py.runPython("import time\ntime.sleep.__module__");
 process.stdout.write(JSON.stringify(out));
-""" % {"pyodide": json.dumps(PYODIDE), "root": json.dumps(ROOT),
+""" % {"static": json.dumps(os.path.join(ROOT, "static")), "hidden": json.dumps(HIDDEN), "up": json.dumps(UP), "down": json.dumps(DOWN),
+       "pyodide": json.dumps(PYODIDE), "root": json.dumps(ROOT),
        "files": json.dumps([os.path.join(ROOT, "static", f) for f in
                             ("runtime.js", "world_model.js", "pi_circuit.js", "pi_camera.js", "pi.js", "autograde.js")]),
        "cases": json.dumps(TURNS)}
@@ -439,6 +488,23 @@ check("the teacher's Check all loads what a Pi or world check needs",
           for f in ("world_model.js", "pi_circuit.js", "pi_camera.js", "pi.js")))
 check("  and so does the live page", all(("filename='%s'" % f) in open(os.path.join(ROOT, "templates", "live.html")).read()
                                          for f in ("world_model.js", "pi_circuit.js", "pi_camera.js", "pi.js")))
+
+dr = tr.get("draw", {})
+def drew(k):                                                  # noqa: E302
+    return [(x["ok"], x["detail"]) for x in dr.get(k, {}).get("results", [])]
+check("a turtle's drawing: the stairs and the challenge's, in one main.py, each turtle matched to its own",
+      [x[0] for x in drew("both")] == [True, True, True] and dr["both"]["earned"] == 4 == dr["both"]["possible"], dr.get("both"))
+check("  before the challenge is written, the exercise passes and the challenge doesn't", [x[0] for x in drew("first")] == [True, True, False]
+      and "isn't there yet" in drew("first")[2][1] and "isn't there yet" not in drew("short")[2][1], drew("first"))
+check("  a stair short: says part is missing, in the puzzle's words", drew("short")[0][0] is False and "still missing" in drew("short")[0][1], drew("short"))
+check("  nothing drawn, a mistake in the code, code that can't be read: each says which",
+      "Nothing was drawn" in drew("none")[0][1] and "NameError: name 'tt'" in drew("crash")[0][1] and "can't be read: line 1" in drew("unread")[0][1],
+      (drew("none"), drew("crash"), drew("unread")))
+check("  a loop that never ends is stopped, and said", "forever" in drew("forever")[0][1] or "never ends" in drew("forever")[0][1], drew("forever"))
+check("  time.sleep takes no time, and turtle.done() doesn't wait", drew("slow")[0][0] and drew("slow")[2][0], drew("slow"))
+check("  input typed for it, and tried again without an earlier step's answer", [x[0] for x in drew("sized") + drew("noWarmup")] == [True, True], (drew("sized"), drew("noWarmup")))
+check("  a check whose own program has a mistake says it's the check's", "This check's own drawing couldn't be made" in drew("badCheck")[0][1], drew("badCheck"))
+check("  the recorder is gone after, and the picture isn't sent on with the result", dr.get("left") is False and '"drawn"' not in json.dumps(dr), dr.get("left"))
 
 # ---------------------------------------------------------------- server
 print("\nThe server")

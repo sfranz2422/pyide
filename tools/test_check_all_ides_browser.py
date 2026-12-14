@@ -93,7 +93,7 @@ else:
 
     def assignment(ide, files, notes, label, expect, turned):
         files = dict(files, **{"notes.md": notes})
-        slug = teacher.post("/api/assignment", json={"ide": ide, "title": label, "files": files}).get_json()["slug"]
+        slug = teacher.post("/api/assignment", json={"ide": ide, "title": label, "code": files.pop("main.py", ""), "files": files}).get_json()["slug"]
         student.get("/a/" + slug)
         db = P.SessionLocal()
         try:
@@ -102,7 +102,8 @@ else:
             dslug = draft.slug
         finally:
             db.close()
-        r = student.post("/api/submit", json={"draft": dslug, "files": turned})
+        r = student.post("/api/submit", json=dict({"draft": dslug, "files": {n: t for n, t in turned.items() if n != "main.py"}},
+                                                  **({"code": turned["main.py"]} if "main.py" in turned else {})))
         check("%s: the student turns it in" % label, r.status_code == 200, r.get_json())
         return {"slug": slug, "label": label, "expect": expect}
 
@@ -116,6 +117,13 @@ else:
                    "A Flask app", "Tests 1 / 2", dict(P.FLASK_STARTER)),
         assignment("flaskide", P.PHP_STARTER, "```tests\nGET / -> 200\nGET /nope.php -> 200\n```\n",
                    "A PHP site", "Tests 1 / 2", php_site),
+        # A turtle's drawing (autograde.js readyToDraw loads the recorder and
+        # the judge, which this page doesn't have): the right one, and not another.
+        assignment("pyide", {"main.py": "# draw"},
+                   "```tests\ndraws a square\ndraw: import turtle\ndraw: for i in range(4):\ndraw:     turtle.forward(50)\n"
+                   "draw:     turtle.left(90)\ndraws a line\ndraw: import turtle\ndraw: turtle.forward(90)\n```\n",
+                   "A turtle program", "Tests 1 / 2",
+                   {"main.py": "import turtle\nt = turtle.Turtle()\nt.left(90)\nfor i in range(4):\n    t.forward(50)\n    t.right(90)\n"}),
     ]
     server = make_server("127.0.0.1", 0, P.app, threaded=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -130,7 +138,7 @@ else:
     for ln in lines:
         label, _, detail = ln[5:].partition("\t")
         check(label, ln.startswith("ok"), "" if ln.startswith("ok") else detail[:300])
-    check("the browser run reported every check", len(lines) == 11,
+    check("the browser run reported every check", len(lines) == 13,
           (len(lines), out.stderr.strip()[-300:]))
     db = P.SessionLocal()
     try:
@@ -138,7 +146,7 @@ else:
     finally:
         db.close()
     check("each Check all is kept as the verified result that counts, 1 of 2",
-          len(kept) == 3 and all((k.earned, k.possible) == (1, 2) for k in kept),
+          len(kept) == 4 and all((k.earned, k.possible) == (1, 2) for k in kept),
           [(k.earned, k.possible) for k in kept])
     db = P.SessionLocal()
     try:

@@ -2120,6 +2120,7 @@ body.notes-wide .notes-body .CodeMirror.try-cm { font-size: 19px; }
 @keyframes pz-turtle-bad { 50% { opacity: .2; } }
 .pz-turtle-shown { max-width: 420px; margin: 6px 0; }
 @media (prefers-reduced-motion: reduce) { .pz-turtle-page .is-bad { animation: none; } }
+.pz-turtle-target { max-width: 300px; margin: 8px 0; }
 .puzzle-random-note { flex-basis: 100%; text-align: left; margin: 0; }
 .pz-scale { position: relative; width: 170px; padding: 6px 6px 4px; text-align: center; border-radius: 10px;
             border: 2px solid transparent; animation: puzzle-car-in .3s ease-out; }

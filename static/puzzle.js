@@ -3966,11 +3966,19 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     var count = codeLines(code);
     if (p.maxLines && count > p.maxLines) pre.push("Your program is " + count + " lines, and this puzzle allows " + p.maxLines + ". A loop can do the repeating.");
     if (got.error && !got.rows) return no(stopped(got.error));
-    var r = got.rows[0].got, mine = turtleFinal(r.ops), want = turtleFinal(got.rows[0].want.ops), A = mine.lines, B = want.lines;
+    var r = got.rows[0].got;
     if (r.error) {
       var color = /bad color string: (.*)$/.exec(r.error);
       return no(stopped(r.error) + (color ? ". Turtle has no color called “" + color[1] + "”: check its spelling." : ""));
     }
+    var v = judgePicture(turtleFinal(r.ops), turtleFinal(got.rows[0].want.ops));
+    if (!v.solved) return no(v.say, v.bad);
+    if (pre.length) return no("The drawing is right!");
+    return { solved: true, marks: ["ok"], say: "🐢 Solved! Your drawing matches the target." };
+  }
+  // One drawing (turtleFinal's) against the one wanted: {solved, say, bad: which thing drawn is off}.
+  function judgePicture(mine, want) {
+    var A = mine.lines, B = want.lines, no = function (s, bad) { return { solved: false, say: s, bad: bad === undefined ? -1 : bad }; };
     var drew = A.length + mine.dots.length + mine.fills.length + mine.texts.length + mine.stamps.length;
     if (!drew && B.length + want.dots.length) return no("Nothing was drawn. The turtle draws when it moves with its pen down: t.forward(100).");
     if (!(allOn(A, B) && allOn(B, A))) {
@@ -4040,8 +4048,59 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       return true;
     });
     if (!said && colorKey(mine.bg) !== colorKey(want.bg)) said = "The background should be " + colorKey(want.bg) + ", and yours is " + colorKey(mine.bg) + ".";
-    if (said || pre.length) return no(said || "The drawing is right!");
-    return { solved: true, marks: ["ok"], say: "🐢 Solved! Your drawing matches the target." };
+    return said ? no(said) : { solved: true, say: "", bad: -1 };
+  }
+  /* A `draws …` check (autograde.js). main.py holds the whole lesson: the
+     exercise's turtle and, later, the challenge's, each with a drawing of
+     its own. So one turtle's drawing, or a few made one after another, can
+     be the one wanted; when none is, what's said is about the closest. */
+  function judgeDrawing(ops, wantOps) {
+    var mine = turtleFinal(ops), want = turtleFinal(wantOps), WHAT = ["lines", "fills", "dots", "texts", "stamps"], ids = [];
+    WHAT.forEach(function (w) { mine[w].forEach(function (x) { if (ids.indexOf(x.id) < 0) ids.push(x.id); }); });
+    ids.sort(function (a, b) { return a - b; });
+    var tries = [mine];
+    mine.who = ids.join(",");
+    if (ids.length > 1 && ids.length <= 10) ids.forEach(function (_, i) {
+      for (var j = i + 1; j <= ids.length; j++) if (j - i < ids.length) (function (some) {
+        var d = { bg: mine.bg, moves: mine.moves, who: some.join(",") };
+        WHAT.forEach(function (w) { d[w] = mine[w].filter(function (x) { return some.indexOf(x.id) >= 0; }); });
+        tries.push(d);
+      })(ids.slice(i, j));
+    });
+    var best = null;
+    function covered(a, b) { return a.length ? a.reduce(function (n, l) { return n + turtleOn(l, b).part; }, 0) / a.length : 0; }
+    tries.some(function (d) {
+      var v = judgePicture(d, want);
+      v.who = d.who;                       // which turtles it was (autograde.js)
+      v.near = covered(d.lines, want.lines) + covered(want.lines, d.lines);
+      if (!best || v.solved || v.near > best.near) best = v;
+      return v.solved;
+    });
+    // A puzzle has the target faint under the drawing; a check has it on its card.
+    return { solved: best.solved, who: best.who, say: best.say.replace("missing: it's the part that's still faint.", "missing: compare yours with the picture.") };
+  }
+  /* The picture a `draws …` check wants, for its card (checks_in_notes.js):
+     the program run once in the snippet worker, then kept in this browser. */
+  function turtleTarget(program, inputs) {
+    var host = el("div", "pz-turtle-target"), wait = el("p", "dim small", "Drawing the picture to match…");
+    var key = "pyide-turtle:" + hash(program + "\n" + (inputs || []).join(",")), kept = null;
+    host.appendChild(wait);
+    function show(ops) {
+      var d = turtleFinal(ops), f = turtleFrame([d]), page = turtlePage(f, true);
+      page.all(d);
+      host.textContent = "";
+      host.appendChild(page.el);
+      host.appendChild(el("p", "pz-turtle-note", "Each square is " + f.grid + " steps. The green arrow is where the turtle starts, facing right."));
+    }
+    try { kept = JSON.parse(load(key) || "null"); } catch (e) { kept = null; }
+    if (kept) show(kept);
+    else if (window.IDESnippets && window.IDESnippets.run) window.IDESnippets.run(program, inputs || []).then(function (r) {
+      if (!r.drawing) { wait.textContent = "The picture couldn't be drawn" + (r.error ? ": " + r.error : "."); return; }
+      keep(key, JSON.stringify(r.drawing));
+      show(r.drawing);
+    });
+    else wait.textContent = "";
+    return host;
   }
 
   var SVGNS = "http://www.w3.org/2000/svg";
@@ -5982,7 +6041,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     });
   }
 
-  return { renderBlocks: renderBlocks, turtleDrawing: turtleDrawing, _turtleFinal: turtleFinal, _hash: hash, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
+  return { renderBlocks: renderBlocks, turtleDrawing: turtleDrawing, turtleTarget: turtleTarget, judgeDrawing: judgeDrawing, _turtleFinal: turtleFinal, _hash: hash, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
            _judgeObjects: judgeObjects, _objectsProgram: objectsProgram, _pyText: pyText,
            _judgeData: judgeData, _dataProgram: dataProgram, _liftImports: liftImports, _judgeOutput: judgeOutput,
            _judgeCases: judgeCases, _casesProgram: casesProgram, _judgeOrder: judgeOrder, _seededShuffle: seededShuffle,

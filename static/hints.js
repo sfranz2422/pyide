@@ -95,6 +95,7 @@ window.IDEHints = (function () {
     var m;
     if ((m = /^(?:With input .*?, )?prints exactly (.*)$/i.exec(label))) return "It should print exactly " + m[1];
     if ((m = /^(?:With input .*?, )?prints (.*)$/i.exec(label))) return "It should print " + m[1];
+    if ((m = /^(?:With input .*?, )?draws (.*)$/i.exec(label))) return "Your turtle should draw " + m[1];
     if ((m = /^Uses (.*)$/.exec(label))) return "Your code should use " + m[1];
     if ((m = /^Doesn't use (.*)$/.exec(label))) return "Your code shouldn't use " + m[1];
     if ((m = /^Defines (.*)$/.exec(label))) return "Your code should have def " + m[1];

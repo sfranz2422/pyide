@@ -217,6 +217,13 @@ try {
     await w.shot("turtle-try");
     for (let k = 0; k < 40; k++) { await w(checkStep(0)); if (await until(w, "document.querySelector('.try-step .tests-card').hasAttribute('data-passed')", 2500)) break; }
     t.passed = await w("document.querySelector('.try-step .tests-card').hasAttribute('data-passed')");
+    t.card = await w("document.querySelectorAll('.try-step .pz-turtle-target .pz-turtle-art line').length");
+    t.leak = await w("/draw: /.test(document.documentElement.innerHTML)");
+    await w(closeCard); await sleep(500);
+    await w.shot("turtle-card");
+    await w(type(0, T + "t.forward(80)\nt.right(90)\nt.forward(50)")); await w(checkStep(0));
+    await until(w, "/flipped/.test(document.querySelector('.try-step .tests-card').textContent)", 15000);
+    t.why = await w("[...document.querySelectorAll('.try-step .tests-why')].map(e => e.textContent).join(' ')");
     await w(closeCard); await sleep(2500);
     await w(type(0, T + "t.forward(80)\nprint('done')"));
     await w(RUN); await sleep(300); await until(w, `/done/.test(${OUT}.textContent)`, 30000); await sleep(1200);

@@ -24,6 +24,7 @@ The same in every grammar: collect() takes the grammar's parse_block to turn
 a test line into its label, which is what results and hints are matched by.
 """
 
+import base64
 import re
 
 HINT_LINE = re.compile(r"^\s*(hint|code)\s*:(.*)$", re.I)
@@ -32,6 +33,50 @@ _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 def is_hint_line(line):
     return bool(HINT_LINE.match(line or ""))
+
+
+#: The program that makes a `draws …` test's picture (autograde.py DRAWS):
+#: `draw:` a line of it, as the teacher writes it; `drawing:` all of it on
+#: one line, scrambled, as a student's copy has it.
+DRAW_LINE = re.compile(r"^\s*(draw|drawing)\s*:(.*)$", re.I)
+
+
+def draw_code(line):
+    """The code in a draw: or drawing: line, or None for any other line."""
+    m = DRAW_LINE.match(line or "")
+    if not m:
+        return None
+    text = m.group(2)
+    if m.group(1).lower() == "draw":
+        return (text[1:] if text.startswith(" ") else text).rstrip()
+    try:
+        return base64.b64decode(text.strip(), validate=True).decode("utf-8")
+    except ValueError:
+        return ""
+
+
+def hide_drawings(md):
+    """The notes with each test's draw: lines as one scrambled drawing: line.
+    The program is the exercise's answer, but the check runs in the
+    student's browser and needs it, so it can't be left out as a hint is.
+    Scrambled, not secret: it keeps the answer from being read off the page
+    by looking, and a student who decodes it could have written it."""
+    if not md or "draw" not in md.lower():
+        return md
+    out, code = [], []
+
+    def flush():
+        if code:
+            out.append("drawing: " + base64.b64encode("\n".join(code).encode("utf-8")).decode("ascii"))
+            del code[:]
+    for line, inside in _walk(md):
+        if inside and draw_code(line) is not None:
+            code.append(draw_code(line))
+            continue
+        flush()
+        out.append(line)
+    flush()
+    return "\n".join(out)
 
 
 def _walk(md):
@@ -127,8 +172,8 @@ def collect(md, parse_block):
                     e["code"] = (e["code"] + "\n" + code) if e["code"] else code
             continue
         stripped = line.strip()
-        if not stripped:
-            continue
+        if not stripped or draw_code(line) is not None:
+            continue                              # a drawing's own lines: still under its test
         # A # line is a comment only where the grammar doesn't read it as a
         # test: `#headline contains …` is a web test, and its hints went to
         # the test above it.
