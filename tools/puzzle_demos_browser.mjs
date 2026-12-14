@@ -118,6 +118,34 @@ try {
     await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }, S);
     await sleep(200);
     W.dragTouch = await ev(`${P("blanks")}.querySelectorAll('.pz-blank')[1].textContent`);
+    // A drag that goes wrong never leaves its moving copy on the page (Dec 2026):
+    // a near miss, a second finger, and the puzzle gone from the page mid-drag.
+    const ghosts = () => ev(`document.querySelectorAll('.pz-tile-ghost').length`);
+    const sweep = () => ev(`document.querySelectorAll('.pz-tile-ghost').forEach(function(g){ g.remove(); }); true`);
+    const slot0 = `${P("blanks")}.querySelectorAll('.pz-blank')[0]`;
+    await sweep(); await reset("blanks");
+    { const t = await centre(slot0), f = await centre(tileSel("if"));
+      const top = await ev(`${slot0}.getBoundingClientRect().top`);
+      await mouseDrag(f, [t[0], top - 15]);
+      W.nearMiss = await ev(`${slot0}.textContent`); }
+    await reset("blanks");
+    { const f = await centre(tileSel("if")), g = await centre(tileSel("==")), t = await centre(slot0);
+      const touch = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map((q, i) => ({ x: q[0], y: q[1], id: i })) }, S);
+      await touch("touchStart", [f]); await touch("touchMove", [[f[0] + 20, f[1] - 20]]);
+      await touch("touchStart", [[f[0] + 20, f[1] - 20], g]); await touch("touchMove", [t, [g[0] + 10, g[1] + 10]]);
+      await touch("touchEnd", []); await sleep(200);
+      W.twoFingers = [await ev(`${slot0}.textContent`), await ghosts()]; }
+    await sweep(); await reset("blanks");
+    { const f = await centre(tileSel("if"));
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: f[0], y: f[1], button: "left", clickCount: 1 }, S);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: f[0] + 30, y: f[1] - 30, button: "left", buttons: 1 }, S);
+      const during = await ghosts();
+      await ev(`(function(){ var w=${P("blanks")}.querySelector('.pz-blanks'); window._pzAt=[w.parentNode, w.nextSibling]; window._pzW=w; w.remove(); return 1; })()`);
+      await sleep(300);
+      W.goneMidDrag = [during, await ghosts()];
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: f[0], y: f[1], button: "left", clickCount: 1 }, S);
+      await ev(`window._pzAt[0].insertBefore(window._pzW, window._pzAt[1]); true`);
+      await sweep(); await reset("blanks"); }
     // spot: a miss, then one found
     await reset("spot");
     await ev(`(function(){ var h=${P("spot")}.querySelector('.pz-spot-page'), r=h.shadowRoot; r.querySelector('input[placeholder]').click(); return 1; })()`);

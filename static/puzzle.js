@@ -2078,22 +2078,71 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       });
 
       /* Dragging: a copy of the tile follows the pointer; where it's let go
-         decides. A press that hardly moves is a click (handled above). */
+         decides. A press that hardly moves is a click (handled above).
+         The copy lives on <body>, so nothing takes it away but this code,
+         and it once got stuck over every slide until a refresh (Dec 2026,
+         the teacher's class): its end was listened for on the tile, and a
+         second finger or a palm started a second drag over the first, or
+         the puzzle was redrawn or the slide changed under it and the tile
+         that would have heard the end was gone. So: the window listens,
+         one drag at a time, and a drag whose puzzle has left the page, or
+         whose button came up unseen, is called off. */
       var drag = null;
+      var NEAR = 32;                     // a drop this close to a blank is in it
       function startDrag(e, id, t) {
         if (e.button > 0) return;
+        if (drag && e.isPrimary === false) return;       // a second finger
+        stopDrag(true);
         drag = { id: id, t: t, x: e.clientX, y: e.clientY, ghost: null, pid: e.pointerId };
         try { t.setPointerCapture(e.pointerId); } catch (err) { /* old browser */ }
-        t.addEventListener("pointermove", moveDrag);
-        t.addEventListener("pointerup", endDrag);
-        t.addEventListener("pointercancel", endDrag);
+        window.addEventListener("pointermove", moveDrag, true);
+        window.addEventListener("pointerup", endDrag, true);
+        window.addEventListener("pointercancel", endDrag, true);
+        window.addEventListener("blur", callOff);
+        watch();
+      }
+      function watch() {
+        if (!drag) return;
+        if (!wrap.isConnected || !wrap.getClientRects().length) { stopDrag(true); return; }
+        window.requestAnimationFrame(watch);
+      }
+      function callOff() { stopDrag(true); }
+      // Everything a drag put on the page, taken back. Returns the drag, if a copy had been made.
+      function stopDrag(redraw) {
+        var d = drag;
+        drag = null;
+        if (!d) return null;
+        window.removeEventListener("pointermove", moveDrag, true);
+        window.removeEventListener("pointerup", endDrag, true);
+        window.removeEventListener("pointercancel", endDrag, true);
+        window.removeEventListener("blur", callOff);
+        slotEls.forEach(function (s) { s.classList.remove("is-over"); });
+        wrap.classList.remove("is-dragging");
+        if (!d.ghost) return null;       // a click: its own handler does it
+        d.ghost.remove();
+        if (redraw) draw();
+        return d;
       }
       function under(e) {
         var hit = document.elementFromPoint(e.clientX, e.clientY);
         return hit && wrap.contains(hit) ? hit : null;
       }
+      // The blank let go over, or the nearest one within NEAR: a blank is
+      // small, and "exactly in it" was too much to ask of a trackpad.
+      function slotAt(e, hit) {
+        var on = hit && hit.closest(".pz-blank");
+        if (on || (hit && hit.closest(".pz-blanks-tray"))) return on || null;
+        var best = null, least = NEAR;
+        slotEls.forEach(function (s) {
+          var r = s.getBoundingClientRect();
+          var far = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom));
+          if (far <= least) { least = far; best = s; }
+        });
+        return best;
+      }
       function moveDrag(e) {
-        if (!drag) return;
+        if (!drag || e.pointerId !== drag.pid) return;
+        if (e.pointerType === "mouse" && !e.buttons) { stopDrag(true); return; }   // let go where we couldn't hear it
         if (!drag.ghost) {
           if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
           var r = drag.t.getBoundingClientRect();
@@ -2108,24 +2157,17 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         e.preventDefault();
         drag.ghost.style.left = (e.clientX - drag.dx) + "px";
         drag.ghost.style.top = (e.clientY - drag.dy) + "px";
-        var hit = under(e), slot = hit && hit.closest(".pz-blank");
+        var slot = slotAt(e, under(e));
         slotEls.forEach(function (s) { s.classList.toggle("is-over", s === slot); });
       }
       function endDrag(e) {
-        var d = drag;
-        drag = null;
+        if (!drag || e.pointerId !== drag.pid) return;
+        var d = stopDrag(e.type === "pointercancel");
         if (!d) return;
-        d.t.removeEventListener("pointermove", moveDrag);
-        d.t.removeEventListener("pointerup", endDrag);
-        d.t.removeEventListener("pointercancel", endDrag);
-        slotEls.forEach(function (s) { s.classList.remove("is-over"); });
-        wrap.classList.remove("is-dragging");
-        if (!d.ghost) return;            // a click: its own handler does it
-        d.ghost.remove();
         d.t._dragged = true;             // the click that follows a drag is not a click
         setTimeout(function () { d.t._dragged = false; }, 0);
-        if (e.type === "pointercancel") { draw(); return; }
-        var hit = under(e), slot = hit && hit.closest(".pz-blank");
+        if (e.type === "pointercancel") return;
+        var hit = under(e), slot = slotAt(e, hit);
         if (slot) put(d.id, +slot.getAttribute("data-slot"));
         else if (hit && hit.closest(".pz-blanks-tray")) put(d.id, -1);
         else if (slotOf(d.id) >= 0 && !(hit && hit.closest(".pz-blanks-code"))) put(d.id, -1);   // dragged out of the code

@@ -138,6 +138,9 @@ check("blanks: = where == goes — marked ✗ in its blank, and the rest still e
 check("  a tile dragged with the mouse lands in the blank it's let go over, and its moving copy is gone", W.get("dragMouse") == "if" and W.get("ghostsLeft") == 0, (W.get("dragMouse"), W.get("ghostsLeft")))
 check("  a tile dragged with a finger (a Chromebook's touch screen) lands too", W.get("dragTouch") == "==", W.get("dragTouch"))
 check("  a placed tile dragged onto the tray goes back with the others", W.get("dragOut") == ["", True], (W.get("dragOut"), W.get("dragOutFrom"), W.get("dragOutTo")))
+check("  let go just above its blank, it still lands there", W.get("nearMiss") == "if", W.get("nearMiss"))
+check("  a second finger mid-drag: the first tile still lands, and no copy is left on the page", W.get("twoFingers") == ["if", 0], W.get("twoFingers"))
+check("  the puzzle gone mid-drag (the slide changed): the moving copy goes too", W.get("goneMidDrag") == [1, 0], W.get("goneMidDrag"))
 check("sort: a monitor in Input — marked ✗ in its bin, and the rest still to sort",
       "1 card is in the wrong bin" in (W.get("sort") or "") and "5 cards still to sort" in (W.get("sort") or "") and W.get("sortWrong") == 1, (W.get("sort"), W.get("sortWrong")))
 check("spot: a click on something fine is a miss, a ✗ where it was; a problem found is listed with its reason",
