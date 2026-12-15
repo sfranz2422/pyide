@@ -230,7 +230,7 @@
     function tryShow(code, tests, out) {
       if (!window.IDETryShow) return;
       var files = withBox(code), kind = kindOf(files);
-      window.IDETryShow.served(out, kind === "php" ? window.PhpRuntime : window.FlaskIDERuntime, files, kind);
+      window.IDETryShow.served(out, kind === "php" ? window.PhpRuntime : window.FlaskIDERuntime, files, kind, tests);
     }
 
     /* Check my work: every test in the notes, on the project as it is now

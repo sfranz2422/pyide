@@ -71,6 +71,12 @@ KINDS = {
               notes("A route that says hi.", "GET / contains Hi there"),
               'from flask import Flask\napp = Flask(__name__)\n\n@app.route("/")\ndef home():\n    return "<p>Hi there</p>"\n',
               'from flask import Flask\napp = Flask(__name__)\n\n@app.route("/")\ndef home():\n    return "<p>Bye</p>"\n', "Hi there"),
+    # A step that adds a page: the box shows the page its tests ask for,
+    # not / (Dec 2026, Web 2's Flask lessons).
+    "flaskabout": ("flaskide", P.FLASK_STARTER,
+                   notes("A second page.", "GET /about contains About us"),
+                   'from flask import Flask\napp = Flask(__name__)\n\n@app.route("/")\ndef home():\n    return "<p>Home page</p>"\n\n@app.route("/about")\ndef about():\n    return "<p>About us</p>"\n',
+                   'from flask import Flask\napp = Flask(__name__)\n\n@app.route("/")\ndef home():\n    return "<p>Home page</p>"\n\n@app.route("/about")\ndef about():\n    return "<p>Nope</p>"\n', "About us"),
     "sql": ("flaskide", P.SQL_STARTER,
             notes("Every teacher.", "returns 6 rows"),
             "SELECT * FROM teachers;\n", "SELECT * FROM teachers LIMIT 2;\n", "rows"),

@@ -92,11 +92,19 @@ window.IDETryShow = (function () {
     });
   }
 
+  /* The page a box's tests ask for (Dec 2026, Web 2's Flask lessons: a step
+     adding /about showed the unchanged / page under the box): the first
+     GET in its tests, its ?query too, else /. */
+  function pathOf(tests) {
+    var t = (tests || []).filter(function (t) { return t && t.kind === "request" && t.method === "GET" && t.path; })[0];
+    return t ? t.path + (t.form ? "?" + t.form : "") : "/";
+  }
+
   /* A Flask app's or a PHP site's: its files run, then its / page shown.
      `runtime` is FlaskIDERuntime or PhpRuntime (the same calls). This runs
      the step's code in the page's runtime, in place of whatever the student
      last ran there: their own Run puts their project back. */
-  function served(out, runtime, files, kind) {
+  function served(out, runtime, files, kind, tests) {
     out.textContent = "Running…";
     return Promise.resolve()
       .then(function () { return runtime.boot(function () {}); })
@@ -108,11 +116,12 @@ window.IDETryShow = (function () {
         out.textContent = "";
         if (!res || res.ok === false) { error(out, res && res.error); if (kind === "sql" && res && res.results) rows(out, res.results); return; }
         if (kind === "sql") { rows(out, res.results); return; }
-        return runtime.request("GET", "/").then(function (r) {
-          page(out, r && r.isText !== false ? r.body : "", "Your page at /:");
+        var path = pathOf(tests);
+        return runtime.request("GET", path).then(function (r) {
+          page(out, r && r.isText !== false ? r.body : "", "Your page at " + path + ":");
         });
       }, function (e) { out.textContent = ""; error(out, e && e.message || e); });
   }
 
-  return { page: page, webPage: webPage, rows: rows, served: served, error: error };
+  return { page: page, webPage: webPage, rows: rows, served: served, error: error, pathOf: pathOf };
 })();

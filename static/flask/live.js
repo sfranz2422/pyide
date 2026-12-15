@@ -1502,7 +1502,7 @@
         setBusy(false);
       }
     }, function (code, tests, out) {
-      if (window.IDETryShow) window.IDETryShow.served(out, runtime(), boxFiles(code), isSql() ? "sql" : isPhp() ? "php" : "flask");
+      if (window.IDETryShow) window.IDETryShow.served(out, runtime(), boxFiles(code), isSql() ? "sql" : isPhp() ? "php" : "flask", tests);
     });
   }
   /* A failed check brings up the hint panel over the student's OWN editor

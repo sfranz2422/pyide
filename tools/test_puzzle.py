@@ -193,6 +193,7 @@ try {
     comma: P._judgeOutput(Q, "Name? Ava\nHello Ava!\n  Total:  $6\n", ""),
     space: P._judgeOutput(Q, "Name? Ava\nHello, Ava!\n Total:  $6\n", ""),
     short: P._judgeOutput(Q, "Name? Ava\nHello, Ava!\n", ""),
+    none: P._judgeOutput(Q, "", ""),
     long: P._judgeOutput(Q, "Name? Ava\nHello, Ava!\n  Total:  $6\nBye\n", ""),
     errBefore: P._judgeOutput(Q, "Name? Ava\n", "Line 2: NameError: name 'nme' is not defined"),
     errAfter: P._judgeOutput(Q, "Name? Ava\nHello, Ava!\n  Total:  $6\n", "Line 4: ZeroDivisionError: division by zero")
@@ -459,7 +460,7 @@ check("  the first different line and character, a space said as a space",
       'differ at character 6: the target has “,”, yours has a space' in su("comma") and 'differ at character 2: the target has a space, yours has “T”' in su("space")
       and (jo2.get("comma") or {}).get("line") == 1 and (jo2.get("comma") or {}).get("col") == 5, [su("comma"), su("space")])
 check("  a missing line, an extra line, an error before the end, an error after it all matched: each said, none solved",
-      "your output stops after line 2" in su("short") and "a line 4, “Bye”" in su("long") and "error before line 2" in su("errBefore")
+      "your output stops after line 2" in su("short") and "didn't print anything yet" in su("none") and "line 0" not in su("none") and "a line 4, “Bye”" in su("long") and "error before line 2" in su("errBefore")
       and "matches, but then the program stopped" in su("errAfter") and not any((jo2.get(k) or {}).get("solved") for k in ("short", "long", "errBefore", "errAfter")),
       [su(k) for k in ("short", "long", "errBefore", "errAfter")])
 check("cases: a row a case — a call's value, a call's printing, a whole program with input() answered (INPUT any case); a # comment skipped",

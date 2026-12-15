@@ -274,6 +274,12 @@ try {
   await ev2(`${H}.querySelector('.scene-skip').click(); true`); await sleep(300);
   out.php = await ev2(`(() => { const w = ${H}, spans = l => [...l.querySelectorAll('span[class^=hi-]')].map(s => s.className + ':' + s.textContent), lines = w.querySelectorAll('.scene-code-line');
     return { tabs: [...w.querySelectorAll('.scene-pane-tab')].map(x => x.textContent), second: spans(lines[1]), fourth: spans(lines[3]) }; })()`);
+  // A Python scene on a Flask page: the code pane is app.py, the file the student has.
+  out.flaskTab = await ev2(`(async () => { const d = document.createElement('div'); document.body.appendChild(d);
+    document.body.classList.add('ide-flaskide');
+    try { await window.PyIDENotes.render(d, "\\u0060\\u0060\\u0060scene\\ncode: from flask import Flask\\ncode: x = 1\\noutput: 1\\n\\u0060\\u0060\\u0060\\n");
+      return [...d.querySelectorAll('.scene-pane-tab')].map(x => x.textContent); }
+    finally { document.body.classList.remove('ide-flaskide'); d.remove(); } })()`);
 } catch (e) {
   out.error = String(e && e.stack || e);
 } finally {

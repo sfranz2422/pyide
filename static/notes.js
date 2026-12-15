@@ -2131,7 +2131,10 @@ window.PyIDENotes = (function () {
     /* PHP before the rest: `$deal = 39.99;` ends in ; as JavaScript does, and
        the board said script.js over index.php's code (Dec 2026). */
     if (/<\?(php|=)|(^|[^\w{$])\$[A-Za-z_]\w*|^\s*echo\b/m.test(code)) return "php";
-    if (/^\s*(SELECT|INSERT|CREATE|UPDATE|DELETE|DROP|ALTER|FROM|WHERE|ORDER BY|INNER JOIN)\b/im.test(code)) return "sql";
+    // Python's own `from flask import Flask` starts with FROM too: taken out first, or a
+    // Flask scene's board said query.sql and colored its import as SQL (Dec 2026).
+    var sqlish = code.replace(/^\s*from\s+[\w.]+\s+import\b.*$/gim, "");
+    if (/^\s*(SELECT|INSERT|CREATE|UPDATE|DELETE|DROP|ALTER|FROM|WHERE|ORDER BY|INNER JOIN)\b/im.test(sqlish)) return "sql";
     return /\b(let|const|var|function|console\.|document\.|alert\()|=>|;\s*$/m.test(code) ? "js" : "py";
   }
   function hiLine(text, lang) {
@@ -2232,7 +2235,10 @@ window.PyIDENotes = (function () {
       if (split) {
         board.classList.add("is-split");
         var codePane = el("div", "scene-pane scene-pane-code"), side = el("div", "scene-side"), term = el("div", "scene-pane scene-term");
-        codePane.appendChild(el("div", "scene-pane-tab", lang === "js" ? "script.js" : lang === "sql" ? "query.sql" : lang === "php" ? "index.php" : "main.py"));
+        // A Flask project's Python is app.py (the editor's and the Flask live page's body
+        // say ide-flaskide): "main.py" over a route was a file the student doesn't have (Dec 2026).
+        var flask = document.body && document.body.classList.contains("ide-flaskide");
+        codePane.appendChild(el("div", "scene-pane-tab", lang === "js" ? "script.js" : lang === "sql" ? "query.sql" : lang === "php" ? "index.php" : flask ? "app.py" : "main.py"));
         codePane.appendChild(codeEl);
         term.appendChild(el("div", "scene-pane-tab", "Output"));
         term.appendChild(outEl);

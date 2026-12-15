@@ -281,6 +281,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       if (g === w) continue;
       if (g === undefined) {
         if (error) return no("Your program stopped with an error before line " + (i + 1) + ": " + error, i, -1);
+        // Nothing printed at all: "stops after line 0" said nothing useful (Dec 2026).
+        if (!i) return no("Your program didn't print anything yet. The target's first line is “" + w + "”: print( ) it.", i, -1);
         return no("The target has a line " + (i + 1) + ", “" + w + "”, and your output stops after line " + i + ".", i, -1);
       }
       if (w === undefined) return no("Your output has a line " + (i + 1) + ", “" + g + "”, that the target doesn't have.", i, 0);
@@ -1883,7 +1885,11 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
         if (!m) throw new Error("“" + l.trim() + "” is a card, then -> and its bin: keyboard -> Input");
         var bin = m[2].trim();
         if (p.binNames.indexOf(bin) < 0) throw new Error("“" + bin + "” isn't one of the bins (" + p.binNames.join(", ") + ").");
-        return { text: m[1].trim(), bin: bin };
+        // A card in `backticks` is code, shown in the code font with the
+        // backticks off (Dec 2026: 'It's open' and "It's open" looked the
+        // same in the page's font, and the quotes were the whole question).
+        var text = m[1].trim(), code = /^`[^`]+`$/.test(text);
+        return { text: code ? text.slice(1, -1) : text, code: code, bin: bin };
       });
       if (p.cards.length < 3) throw new Error("A sort puzzle's target: has at least three cards.");
     },
@@ -1911,7 +1917,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       wrap.appendChild(el("p", "puzzle-cap", "Click a card, then the bin it belongs in."));
       wrap.appendChild(binsRow);
       function chip(i, inBin) {
-        var c = el("button", "pz-chip" + (picked === i ? " is-picked" : "") + (marks[i] === "no" ? " is-wrong" : marks[i] === "ok" ? " is-right" : ""), p.cards[i].text);
+        var c = el("button", "pz-chip" + (p.cards[i].code ? " is-code" : "") + (picked === i ? " is-picked" : "") + (marks[i] === "no" ? " is-wrong" : marks[i] === "ok" ? " is-right" : ""), p.cards[i].text);
         c.type = "button";
         c.title = inBin ? "Click to take it back" : "Pick this card";
         c.addEventListener("click", function () {

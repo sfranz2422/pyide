@@ -5260,6 +5260,7 @@ body.lab-page .lab-wrap { flex: 1; height: auto; }
 .pz-tray { display: flex; flex-wrap: wrap; gap: 6px; min-height: 38px; padding: 6px; border-radius: 8px; border: 2px dashed color-mix(in srgb, var(--text) 25%, transparent); }
 .pz-chip { padding: 5px 10px; border-radius: 999px; border: 2px solid color-mix(in srgb, var(--text) 35%, transparent); background: var(--bg-panel, var(--bg));
            color: var(--text); font: 600 14px/1.2 inherit; cursor: pointer; }
+.pz-chip.is-code { font: 600 15px/1.2 var(--mono); border-radius: 8px; }
 .pz-chip.is-picked { border-color: #f5a623; background: color-mix(in srgb, #f5a623 25%, var(--bg)); }
 .pz-chip.is-wrong { border-color: #d33; } .pz-chip.is-wrong::after { content: " ✗"; }
 .pz-chip.is-right { border-color: #2da44e; }

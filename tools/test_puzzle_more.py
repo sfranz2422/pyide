@@ -609,6 +609,19 @@ check("blanks: lines kept (blank lines at the ends dropped), each blank's answer
 check("  a list of lists written with spaces is code, not a blank; [[4]] inside it is", BL.get("grid") == [["4"]], BL.get("grid"))
 check("and read: spot on a picture (with a radius), a text label, cards with max lines:", cn.get("accepted") and not any(cn["accepted"]), cn.get("accepted"))
 
+# A sort card in `backticks` is code: shown in the code font, its backticks off.
+SC = subprocess.run(["node", "-e", "global.window={};global.location={pathname:'/x'};require(process.argv[1]);"
+                     "const p=window.IDEPuzzle._parse(\"match: sort\\nbins: Runs, Error\\ntarget:\\n`msg = 'It\\u2019s'` -> Error\\nkeyboard -> Runs\\n`a = 1` -> Runs\");"
+                     "process.stdout.write(JSON.stringify(p.cards))", os.path.join(ROOT, "static", "puzzle.js")],
+                    capture_output=True, text=True)
+try:
+    sc = json.loads(SC.stdout)
+except ValueError:
+    sc = SC.stderr[-300:]
+check("sort: a card in `backticks` is code (the code font), shown without its backticks; a plain card isn't",
+      isinstance(sc, list) and [c.get("code") for c in sc] == [True, False, True]
+      and sc[0].get("text") == "msg = 'It\u2019s'" and sc[2].get("text") == "a = 1", sc)
+
 failed = results.count(False)
 print("\n%s (%d checks, %d failed)" % ("ALL PASSED" if not failed else "SOME FAILED", len(results), failed))
 sys.exit(1 if failed else 0)

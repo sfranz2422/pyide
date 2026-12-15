@@ -293,6 +293,8 @@ sq = r.get("sql") or {}
 check("a SQL scene's board is query.sql, colored as SQL (it said script.js and colored it as JavaScript)",
       sq.get("tabs") == ["query.sql", "Output"] and sq.get("first") == ["hi-keyword:SELECT", "hi-keyword:FROM"]
       and sq.get("second") == ["hi-keyword:WHERE", "hi-operator:=", "hi-string:'cat'", "hi-comment:-- only cats"], sq)
+check("a Python scene on a Flask page calls its code pane app.py (it said main.py, a file a Flask project doesn't have); `from flask import` is Python, not SQL's FROM",
+      r.get("flaskTab") == ["app.py", "Output"], r.get("flaskTab"))
 ph = r.get("php") or {}
 check("a PHP scene's board is index.php, its $variables and the HTML around its tags each colored (it said script.js)",
       ph.get("tabs") == ["index.php", "Output"]
