@@ -422,6 +422,7 @@
 <script src="https://cdn.jsdelivr.net/npm/easymde@2.18.0/dist/easymde.min.js"></script>
 {% include "_describe.html" %}
 <script src="{{ url_for('static', filename='keep_place.js') }}"></script>
+<script src="{{ url_for('static', filename='unit_fold.js') }}"></script>
 <script>
   var CLASS = {{ course.id }};
   var api = "/api/class/" + CLASS;

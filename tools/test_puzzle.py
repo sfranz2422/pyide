@@ -80,6 +80,8 @@ out.judgeLong = P._judge(q, "a\nb\nc", [ok, ok]);
 out.judgeOneBoard = P._judge(q, "a", [ok, { error: "", trace: { events: [{ at: [0, 1] }], left: 1 } }]);
 out.judgeStill = P._judge(q, "a", [ok, { error: "", trace: { events: [], left: 1 } }]);
 out.judgeError = P._judge(q, "a", [ok, { error: "Line 1: NameError", trace: { events: [{ at: [0, 1] }], left: 0 } }]);
+const blank = { error: "Line 3: NameError: name '_____' is not defined", trace: { events: [], left: 1 } };
+out.judgeBlank = P._judge(q, "robot.say(bin(_____))", [blank, blank]);
 try { out.only = P._parse("commands: robot.follow(), gems_left\nR G").only; } catch (e) { out.only = e.message; }
 out.badOnly = []; for (const t of ["commands: jump\nR G", "ask: Which way?\ncommands: follow\nR G"]) {
   try { P._parse(t); out.badOnly.push(null); } catch (e) { out.badOnly.push(e.message); }
@@ -369,6 +371,9 @@ check("  right on one board, not the other: which board, and that one program mu
       jo.get("solved") is False and "Board 2" in jo.get("say", "") and "every board" in jo.get("say", ""), jo)
 check("  a robot that never moved is told how to move it", "robot.right()" in (n.get("judgeStill") or {}).get("say", ""), n.get("judgeStill"))
 check("  an error is never solved", (n.get("judgeError") or {}).get("solved") is False, n.get("judgeError"))
+check("  a _____ left in it: fill in the blank, said once for both boards",
+      (n.get("judgeBlank") or {}).get("solved") is False and (n.get("judgeBlank") or {}).get("say", "").count("Fill in every _____ first") == 1
+      and "Board" not in (n.get("judgeBlank") or {}).get("say", ""), n.get("judgeBlank"))
 check("an ask: puzzle keeps to one gem, one board, and a question", n.get("askLimits") and all(n["askLimits"]), n.get("askLimits"))
 check("lang: js — a web lesson's puzzle, its commands in JavaScript's names (isWall)",
       n.get("js") == {"lang": "js", "only": ["isWall", "right"]}, n.get("js"))

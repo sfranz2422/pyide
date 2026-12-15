@@ -4745,6 +4745,10 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       var t = run && run.trace, b = p.boards[i], left = t ? t.left : b.gems.length;
       var dark = t ? (t.dark || 0) : b.lamps.length, offFlag = b.flag && !(t && t.end && t.end[0] === b.flag[0] && t.end[1] === b.flag[1]);
       if (run && run.noScript) { solved = false; says.push(on + "nothing ran: a page runs only the JavaScript inside <script> and </script>."); }
+      // A _____ left in a started program is a NameError; the error box under it
+      // says so in Python's words, and this sentence said "fix the line it
+      // names" over and over, board by board. Said once, as every other kind says it.
+      else if (run && run.error && /name '_{3,}' is not defined/.test(run.error)) { solved = false; if (says.indexOf(blankSay(run.error)) < 0) says.push(blankSay(run.error)); }
       else if (run && run.error) { solved = false; says.push(on + "your program stopped with an error, so the robot stopped too. Fix the line it names."); }
       else if (!t || !t.events.length) { solved = false; says.push(on + (p.cards ? "the robot didn't move: click arrow cards to give it steps." : "the robot didn't move. Tell it where to go, like robot.right().")); }
       else {

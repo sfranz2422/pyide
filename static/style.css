@@ -3429,6 +3429,17 @@ body.is-sorting, body.is-sorting * { cursor: grabbing !important; user-select: n
    words under it, an assignment a card with its description and buttons. */
 .stream { display: flex; flex-direction: column; gap: 14px; }
 .stream-group { margin-top: 18px; }
+/* Units that fold (unit_fold.js): the ▾ before a heading, the count after it.
+   Colors are the page's own (currentColor), so a bought theme still wins. */
+.unit-fold { background: none; border: 0; padding: 0 6px 0 0; margin: 0; cursor: pointer; color: inherit; font: inherit; line-height: 1; }
+/* Drawn, not a ▶ character: fonts drew that pointing up, or as an emoji. */
+.unit-caret { display: inline-block; width: 0; height: 0; vertical-align: .12em; border-left: .42em solid currentColor;
+  border-top: .28em solid transparent; border-bottom: .28em solid transparent; transform: rotate(90deg); transition: transform .15s; }
+.is-folded .unit-caret { transform: none; }
+.unit-words { cursor: pointer; }
+.unit-count { margin-left: 10px; font-size: 13px; font-weight: 400; opacity: .7; text-transform: none; letter-spacing: 0; white-space: nowrap; }
+.unit-folded { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .unit-caret { transition: none; } }
 .stream-group:first-child { margin-top: 0; }
 .stream-heading { font-size: 20px !important; text-transform: none !important;
   letter-spacing: 0 !important; color: var(--text) !important; margin: 0 0 6px;
