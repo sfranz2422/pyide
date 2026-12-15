@@ -23,10 +23,17 @@ window.PyIDEEditorTip = (function () {
      just above </body>. script.js and style.css have no </body>, so
      they get the last line, as main.py does. Copy to editor puts code
      here too, so it lands where the bubble says to type. */
-  function lastCodeLine(editor) {
-    var n = editor.lastLine();
+  /* `php`: PHP code into a PHP page (Dec 2026, Web Design 2's v21 PHP
+     lessons). Their Level Up Games pages end <main>, then a <footer>, then
+     </body>, so above </body> put a Game of the Week box UNDER the footer.
+     A PHP page's content goes at the end of <main>; a web page's is
+     unchanged (above </body>). */
+  function lastCodeLine(editor, php) {
+    // From Day 7 a PHP page has no </main> of its own: it ends with
+    // <?php include 'includes/footer.php'; ?>, and the code goes above that.
+    var n = editor.lastLine(), end = php ? /^\s*(<\/main\s*>|<\?php\s+(include|require)(_once)?\b[^;]*footer)/i : /^\s*<\/body\s*>/i;
     for (var b = n; b > 0; b -= 1) {
-      if (/^\s*<\/body\s*>/i.test(editor.getLine(b))) { n = b - 1; break; }
+      if (end.test(editor.getLine(b))) { n = b - 1; break; }
     }
     while (n > 0 && !editor.getLine(n).trim()) n -= 1;
     return n;
@@ -38,8 +45,9 @@ window.PyIDEEditorTip = (function () {
      already there: it isn't put in again, the cursor just goes to it. */
   function insertCode(editor, code) {
     var doc = editor.getDoc(), text = editor.getValue();
-    var n = lastCodeLine(editor), line = editor.getLine(n) || "";
-    var indent = /<\/body\s*>/i.test(text) ? (line.match(/^\s*/) || [""])[0] : "";
+    var php = /<\?(php\b|=)/.test(code) && /<\/main\s*>|<\?php\s+(include|require)(_once)?\b[^;]*footer/i.test(text);
+    var n = lastCodeLine(editor, php), line = editor.getLine(n) || "";
+    var indent = php || /<\/body\s*>/i.test(text) ? (line.match(/^\s*/) || [""])[0] : "";
     // Indented first, so that "is it already there?" asks about what a
     // first press put in, and a second press doesn't add it again.
     code = code.split("\n").map(function (l) { return l ? indent + l : l; }).join("\n");

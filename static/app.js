@@ -320,6 +320,12 @@
     window.PyIDENotes.setCopier({
       on: function () { return !window.PYIDE.authoring && !window.PYIDE.readonly && !liveCode; },
       copy: function (what) {
+        /* The step names a file the project doesn't have yet ("Make a new
+           file, `includes/footer.php`, and copy this into it"): say so. Into
+           the open file instead, a footer went into index.php (Dec 2026). */
+        // Only a page or a folder's file: a data file a Python step names
+        // before its code (scores.txt) still means the open file.
+        if (what.file && !docs[what.file] && /\/|\.php$/i.test(what.file)) return "Make " + what.file + " first";
         var name = what.file && docs[what.file] ? what.file : lastCodeFile;
         if (!docs[name] || window.PyIDENotes.isMarkdown(name)) return false;
         switchTo(name);

@@ -266,6 +266,14 @@ try {
   await ev2(`${Q}.querySelector('.scene-skip').click(); true`); await sleep(300);
   out.sql = await ev2(`(() => { const w = ${Q}, spans = l => [...l.querySelectorAll('span[class^=hi-]')].map(s => s.className + ':' + s.textContent), lines = w.querySelectorAll('.scene-code-line');
     return { tabs: [...w.querySelectorAll('.scene-pane-tab')].map(x => x.textContent), first: spans(lines[0]), second: spans(lines[1]) }; })()`);
+  // The PHP slide, the next one: its board's file name and colors.
+  const H = "[...document.querySelectorAll('.scene')].find(s => [...s.querySelectorAll('.scene-name')].some(n => n.textContent === 'Kai') && s.offsetParent)";
+  for (let k = 0; k < 10 && !(await ev2(`!!${H}`)); k++) {
+    await ev2("[...document.querySelectorAll('.slide-nav .slide-btn')].find(b=>b.textContent.trim()==='▶').click(); true"); await sleep(700);
+  }
+  await ev2(`${H}.querySelector('.scene-skip').click(); true`); await sleep(300);
+  out.php = await ev2(`(() => { const w = ${H}, spans = l => [...l.querySelectorAll('span[class^=hi-]')].map(s => s.className + ':' + s.textContent), lines = w.querySelectorAll('.scene-code-line');
+    return { tabs: [...w.querySelectorAll('.scene-pane-tab')].map(x => x.textContent), second: spans(lines[1]), fourth: spans(lines[3]) }; })()`);
 } catch (e) {
   out.error = String(e && e.stack || e);
 } finally {

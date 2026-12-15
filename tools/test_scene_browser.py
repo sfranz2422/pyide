@@ -141,6 +141,19 @@ code: SELECT name FROM pets
 code: WHERE kind = 'cat'; -- only cats
 output: Tom
 ```
+
+---
+
+## PHP
+
+```scene
+Kai: Who's on the page?
+code: <?php
+code: $customer = 'Sam'; // the shopper
+code: ?>
+code: <h2>Hi, <?= $customer ?>!</h2>
+output: Hi, Sam!
+```
 """
 
 chrome = find_chrome()
@@ -280,6 +293,12 @@ sq = r.get("sql") or {}
 check("a SQL scene's board is query.sql, colored as SQL (it said script.js and colored it as JavaScript)",
       sq.get("tabs") == ["query.sql", "Output"] and sq.get("first") == ["hi-keyword:SELECT", "hi-keyword:FROM"]
       and sq.get("second") == ["hi-keyword:WHERE", "hi-operator:=", "hi-string:'cat'", "hi-comment:-- only cats"], sq)
+ph = r.get("php") or {}
+check("a PHP scene's board is index.php, its $variables and the HTML around its tags each colored (it said script.js)",
+      ph.get("tabs") == ["index.php", "Output"]
+      and ph.get("second") == ["hi-property:$customer", "hi-operator:=", "hi-string:'Sam'", "hi-comment:// the shopper"]
+      and ph.get("fourth") == ["hi-bracket:<", "hi-tag:h2", "hi-bracket:>", "hi-bracket:<?=", "hi-property:$customer",
+                               "hi-bracket:?>", "hi-bracket:</", "hi-tag:h2", "hi-bracket:>"], ph)
 check("the teacher's preview on the assignment's page has ⏭ Skip", r.get("teacherSkip") is True, r.get("teacherSkip"))
 check("  ⏭ Skip to the end shows it all at once, with no guess left up", k.get("code") == 3 and k.get("out") == 1 and k.get("seen") is True
       and k.get("guess") is True, k)

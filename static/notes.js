@@ -1768,6 +1768,12 @@ window.PyIDENotes = (function () {
     Array.prototype.forEach.call((root || document).querySelectorAll("pre > code"), function (code) {
       var pre = code.parentNode;
       if (/language-(text|output|plain|tests|quiz)/.test(code.className || "")) return;
+      /* ```php inside (Dec 2026, Web Design 2's v21 PHP lessons): a piece
+         that goes INSIDE code already there (a variable in the PHP at the
+         top, a badge inside a loop). Copy to editor puts code at the end of
+         the page, where that piece would print as text or break the page,
+         so it gets no button; the words say where it goes. */
+      if (/language-\w+-inside\b/.test(code.className || "")) return;
       if (!COPY_BLANK.test(code.textContent)) return;
       var lv = pre.closest(".level-part");
       if (lv && !/^(easy|medium)$/.test(lv.getAttribute("data-level") || "")) return;
@@ -1789,7 +1795,7 @@ window.PyIDENotes = (function () {
                        : "Puts this code, blanks and all, into your editor — then fill in every _____";
       btn.addEventListener("click", function () {
         var said = copier && copier.copy({ code: code.textContent.replace(/\n$/, ""), file: file });
-        btn.textContent = said === false ? "Open your editor first" : "✓ In your editor — fill in the blanks";
+        btn.textContent = said === false ? "Open your editor first" : typeof said === "string" ? said : "✓ In your editor — fill in the blanks";
         setTimeout(function () { btn.textContent = "📋 Copy to editor"; }, 2500);
       });
       wrap.appendChild(btn);
@@ -1853,6 +1859,7 @@ window.PyIDENotes = (function () {
           return ln.slice(0, ln.indexOf(f[1]) + f[1].length) + w.join("-").toLowerCase();
         if (w.length === 2 && (/^(python|py|html)$/i.test(w[0]) && /^(run|predict)$/i.test(w[1]) ||
                               /^(sql|php)$/i.test(w[0]) && /^predict$/i.test(w[1]) ||
+                              /^(php|python|html|javascript|js|css|sql)$/i.test(w[0]) && /^inside$/i.test(w[1]) ||
                               /^tests$/i.test(w[0]) && /^(exercise|bonus|try)$/i.test(w[1])))
           return ln.slice(0, ln.indexOf(f[1]) + f[1].length) + w[0].toLowerCase() + "-" + w[1].toLowerCase();
         return ln;
@@ -2110,18 +2117,26 @@ window.PyIDENotes = (function () {
   var HI_SQL_BI = /^(COUNT|SUM|AVG|MIN|MAX|ROUND|LENGTH|UPPER|LOWER)$/i;
   var HI_JS_KW = /^(let|const|var|function|return|if|else|for|while|do|of|in|new|class|this|true|false|null|undefined|break|continue|switch|case|default|typeof|async|await|try|catch|throw)$/;
   var HI_JS_BI = /^(console|document|window|alert|prompt|Math|JSON|parseInt|parseFloat|Number|String|Array)$/;
+  // PHP (Dec 2026, Web Design 2's PHP lessons got scenes): its own words; a
+  // $variable is drawn as a property is, so it stands out from the HTML around it.
+  var HI_PHP_KW = /^(echo|print|if|else|elseif|foreach|as|for|while|do|function|return|match|default|include|require|include_once|require_once|true|false|null|new|class|public|private|fn|and|or|not|isset|empty|array)$/i;
+  var HI_PHP_BI = /^(count|strlen|strtoupper|strtolower|ucfirst|number_format|round|str_repeat|implode|explode|in_array|array_sum|date|htmlspecialchars|var_dump|print_r)$/;
   function hiEsc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
   function hiSpan(cls, t) { return t ? '<span class="hi-' + cls + '">' + hiEsc(t) + "</span>" : ""; }
   function sceneLang(beats) {
     var code = beats.filter(function (b) { return b.kind === "code"; }).map(function (b) { return b.text; }).join("\n");
     // SQL first: its statements end with ; too, and the board said
     // script.js over a SELECT and colored it as JavaScript (Dec 2026).
+    /* PHP before the rest: `$deal = 39.99;` ends in ; as JavaScript does, and
+       the board said script.js over index.php's code (Dec 2026). */
+    if (/<\?(php|=)|(^|[^\w{$])\$[A-Za-z_]\w*|^\s*echo\b/m.test(code)) return "php";
     if (/^\s*(SELECT|INSERT|CREATE|UPDATE|DELETE|DROP|ALTER|FROM|WHERE|ORDER BY|INNER JOIN)\b/im.test(code)) return "sql";
     return /\b(let|const|var|function|console\.|document\.|alert\()|=>|;\s*$/m.test(code) ? "js" : "py";
   }
   function hiLine(text, lang) {
+    if (lang === "php" && /<\?|\?>/.test(text)) return hiPhpMixed(text);
     if (/^\s*</.test(text)) return hiHtml(text);
-    var out = "", i = 0, n = text.length, js = lang === "js", sql = lang === "sql", prev = "", m;
+    var out = "", i = 0, n = text.length, js = lang === "js" || lang === "php", sql = lang === "sql", php = lang === "php", prev = "", m;
     if (sql) js = true;   // strings and numbers as JavaScript reads them; words and comments its own
     while (i < n) {
       var c = text[i], rest = text.slice(i);
@@ -2152,7 +2167,9 @@ window.PyIDENotes = (function () {
       if ((m = /^\d+(\.\d+)?/.exec(rest)) && !/[\w$]/.test(text[i - 1] || "")) { out += hiSpan("number", m[0]); i += m[0].length; prev = "x"; continue; }
       if ((m = /^[A-Za-z_$][\w$]*/.exec(rest))) {
         var w = m[0], after = text.slice(i + w.length);
-        var cls = sql ? (HI_SQL_KW.test(w) ? "keyword" : HI_SQL_BI.test(w) ? "builtin" : "")
+        var cls = php ? (w.charAt(0) === "$" ? "property" : HI_PHP_KW.test(w) ? "keyword" : HI_PHP_BI.test(w) ? "builtin"
+                         : prev === "function" ? "def" : /^\s*\(/.test(after) ? "call" : "")
+                : sql ? (HI_SQL_KW.test(w) ? "keyword" : HI_SQL_BI.test(w) ? "builtin" : "")
                 : (js ? HI_JS_KW : HI_PY_KW).test(w) ? "keyword"
                 : prev === "def" || prev === "class" || prev === "function" ? "def"
                 : (js ? HI_JS_BI : HI_PY_BI).test(w) ? "builtin"
@@ -2166,6 +2183,23 @@ window.PyIDENotes = (function () {
       out += hiEsc(c); i++;
     }
     return out;
+  }
+  /* A PHP line with its tags on it: `<h2>Hi, <?= $name ?>!</h2>`. The HTML
+     outside the tags is drawn as HTML, the code inside them as PHP, and the
+     tags themselves as brackets. hiHtml alone read `<?= $name ?>` as one
+     odd tag and colored the code as an attribute. */
+  function hiPhpMixed(text) {
+    // A line that starts in PHP (`$x = 1; ?>`) has no opening tag on it.
+    var out = "", re = /<\?(?:php\b|=)?|\?>/g, at = 0, inPhp = !/^\s*</.test(text), m;
+    while ((m = re.exec(text))) {
+      var piece = text.slice(at, m.index);
+      out += inPhp ? hiLine(piece, "php") : hiHtml(piece);
+      out += hiSpan("bracket", m[0]);
+      inPhp = m[0] !== "?>";
+      at = m.index + m[0].length;
+    }
+    var rest = text.slice(at);
+    return out + (inPhp ? hiLine(rest, "php") : hiHtml(rest));
   }
   function hiHtml(text) {
     return text.replace(/(<!--[\s\S]*?(?:-->|$))|(<\/?)([\w-]*)([^>]*)(>?)|([^<]+)/g, function (all, com, open, tag, attrs, close, plain) {
@@ -2197,7 +2231,7 @@ window.PyIDENotes = (function () {
       if (split) {
         board.classList.add("is-split");
         var codePane = el("div", "scene-pane scene-pane-code"), side = el("div", "scene-side"), term = el("div", "scene-pane scene-term");
-        codePane.appendChild(el("div", "scene-pane-tab", lang === "js" ? "script.js" : lang === "sql" ? "query.sql" : "main.py"));
+        codePane.appendChild(el("div", "scene-pane-tab", lang === "js" ? "script.js" : lang === "sql" ? "query.sql" : lang === "php" ? "index.php" : "main.py"));
         codePane.appendChild(codeEl);
         term.appendChild(el("div", "scene-pane-tab", "Output"));
         term.appendChild(outEl);

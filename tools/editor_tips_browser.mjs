@@ -271,6 +271,23 @@ try {
   copy.cssText = await cpg(`${c3}.getValue()`);
   copy.cssIn = /h2 \{ color: _____; \}/.test(copy.cssText) && /margin: 0/.test(copy.cssText);
   await cpg.shot("5-copy");
+  const cph = await open(cfg.student3, cfg.copyPhp);
+  for (let k = 0; k < 100; k++) { await sleep(100); if (await cph("!!document.querySelector('.copy-to-editor-btn')")) break; }
+  await sleep(300);
+  copy.phpButtons = await cph("document.querySelectorAll('.copy-to-editor-btn').length");
+  await cph("document.querySelectorAll('.copy-to-editor-btn')[0].click()");
+  await sleep(300);
+  await cph("document.querySelectorAll('.copy-to-editor-btn')[1].click()");
+  await sleep(200);
+  copy.phpMissing = await cph("document.querySelectorAll('.copy-to-editor-btn')[1].textContent");
+  copy.phpMissingKept = await cph(`!/<nav>/.test(${c3}.getValue())`);
+  copy.phpAt = await cph(`(() => { const v = ${c3}.getValue(); return v.slice(v.indexOf('  <p>Games'), v.indexOf('</main>') + 7); })()`);
+  const cp2 = await open(cfg.student3, cfg.copyPhp2);
+  for (let k = 0; k < 100; k++) { await sleep(100); if (await cp2("!!document.querySelector('.copy-to-editor-btn')")) break; }
+  await sleep(300);
+  await cp2("document.querySelectorAll('.copy-to-editor-btn')[0].click()");
+  await sleep(300);
+  copy.phpInclude = await cp2(`(() => { const v = ${c3}.getValue(); return v.slice(v.indexOf('    <p>Hi'), v.indexOf("footer.php'; ?>") + 15); })()`);
   const ct = await open(cfg.webTeacher, cfg.copyTeacher);
   await ct("[...document.querySelectorAll('#file-tabs *')].find(t => /notes\\.md/.test(t.textContent) && t.children.length === 0)?.click()");
   await sleep(1500);

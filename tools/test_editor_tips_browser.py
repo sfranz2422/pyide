@@ -216,6 +216,45 @@ underscores (the warm-ups were), gets the button too (Nov 2026):
 ```
 """
 
+# A PHP page (Dec 2026, Web Design 2's v21 PHP lessons): its <main> is
+# followed by a <footer>, so above </body> put the box under the footer.
+PHP_PAGE = """<!doctype html>
+<html>
+<body>
+  <main>
+    <h2>Welcome</h2>
+    <p>Games for every player.</p>
+
+  </main>
+  <footer>Level Up Games</footer>
+</body>
+</html>
+"""
+PHP_COPY_NOTES = """# Exercise
+
+:::level easy
+✏ In `index.php`, copy this and fill in every `_____`:
+
+```php
+<div class="panel">
+  <p><?= _____ ?> on sale</p>
+</div>
+```
+
+And at the top, with the other variables:
+
+```php inside
+$sale_game = '_____';
+```
+
+Make a new file, `includes/menu.php`, and copy this into it:
+
+```php
+<nav><?= _____ ?></nav>
+```
+:::end
+"""
+
 # The same on the class's live page, in the student's own editor.
 LIVE_COPY_NOTES = """# Exercise
 
@@ -289,6 +328,13 @@ else:
     cslug = wteacher.post("/api/assignment", json={"title": "Copy", "ide": "webide", "code": "",
                                                   "files": {"index.html": WEB_PAGE, "style.css": "body { margin: 0; }\n",
                                                             "notes.md": COPY_NOTES}}).get_json()["slug"]
+    pslug = wteacher.post("/api/assignment", json={"title": "Store", "ide": "flaskide", "code": "",
+                                                  "files": {"index.php": PHP_PAGE, "notes.md": PHP_COPY_NOTES}}).get_json()["slug"]
+    # From Day 7 the page's </main> is in includes/footer.php.
+    p2slug = wteacher.post("/api/assignment", json={"title": "Store 2", "ide": "flaskide", "code": "",
+                                                   "files": {"index.php": "<?php include 'includes/header.php'; ?>\n    <p>Hi</p>\n<?php include 'includes/footer.php'; ?>\n",
+                                                             "includes/header.php": "<main>\n", "includes/footer.php": "</main>\n",
+                                                             "notes.md": PHP_COPY_NOTES}}).get_json()["slug"]
     sid3 = add_user("s3", "kid3@example.org", "Kid Three")
     lteacher = client(add_user("lt", "liveteacher@example.org", "Live"))
     lslug = lteacher.post("/api/assignment", json={"title": "Snack", "code": "# Snack\n",
@@ -310,7 +356,7 @@ else:
     sign = P.app.session_interface.get_signing_serializer(P.app)
     setup = os.path.join(TMP, "setup.json")
     with open(setup, "w") as f:
-        json.dump({"base": base, "page": "/a/" + slug, "teacherPage": "/teacher/%s/edit" % slug, "live": "/live/" + code, "page2": "/a/" + slug2, "quiz": "/a/" + qslug, "quizTeacher": "/teacher/%s/edit" % qslug, "web": "/a/" + wslug, "webLive": "/live/" + wcode, "copy": "/a/" + cslug, "copyLive": "/live/" + lcode, "copyTeacher": "/teacher/%s/edit" % cslug, "student3": sign.dumps({"uid": sid3}), "webTeacher": sign.dumps({"uid": wteacher_id}),
+        json.dump({"base": base, "page": "/a/" + slug, "teacherPage": "/teacher/%s/edit" % slug, "live": "/live/" + code, "page2": "/a/" + slug2, "quiz": "/a/" + qslug, "quizTeacher": "/teacher/%s/edit" % qslug, "web": "/a/" + wslug, "webLive": "/live/" + wcode, "copy": "/a/" + cslug, "copyPhp": "/a/" + pslug, "copyPhp2": "/a/" + p2slug, "copyLive": "/live/" + lcode, "copyTeacher": "/teacher/%s/edit" % cslug, "student3": sign.dumps({"uid": sid3}), "webTeacher": sign.dumps({"uid": wteacher_id}),
                    "student": sign.dumps({"uid": sid}), "student2": sign.dumps({"uid": sid2}), "teacher": sign.dumps({"uid": tid})}, f)
     out = subprocess.run(["node", os.path.join(HERE, "editor_tips_browser.mjs"), setup, chrome],
                          cwd=PYIDE, capture_output=True, text=True, timeout=300)
@@ -392,6 +438,15 @@ else:
     check("  pressed: the code goes into the file the step names, inside <body>, indented, blanks and all",
           cp.get("htmlFile") == "index.html" and cp.get("htmlInBody") is True and cp.get("selected") == "_____", cp)
     check("  pressed again: not put in twice", cp.get("twice") == 1, cp)
+    check("  a page whose </main> is in an included footer: above the footer's include line",
+          cp.get("phpInclude") == "    <p>Hi</p>\n    <div class=\"panel\">\n      <p><?= _____ ?> on sale</p>\n    </div>\n<?php include 'includes/footer.php'; ?>",
+          cp.get("phpInclude"))
+    check("  a ```php inside piece (it goes inside code already there) gets no button", cp.get("phpButtons") == 2, cp)
+    check("  a file the step names that isn't made yet: the button says to make it, and nothing goes anywhere",
+          cp.get("phpMissing") == "Make includes/menu.php first" and cp.get("phpMissingKept") is True, cp)
+    check("  PHP code goes at the end of <main>, under its last line and indented as it is, never under the footer",
+          cp.get("phpAt") == "  <p>Games for every player.</p>\n    <div class=\"panel\">\n      <p><?= _____ ?> on sale</p>\n    </div>\n\n  </main>",
+          cp.get("phpAt"))
     check("  the style.css piece goes into style.css", cp.get("cssFile") == "style.css" and cp.get("cssIn") is True, cp)
     check("  the teacher writing the notes gets no button", cp.get("teacherButtons") == 0, cp)
     check("live: the button puts the code into the student's own editor, never the teacher's mirror",
