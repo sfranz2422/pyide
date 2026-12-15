@@ -275,6 +275,32 @@ try {
     await w(NEXT); await sleep(500); await w(PLAY); await until(w, "!!document.querySelector('.scene-bad')"); await sleep(2500);
     g.bad = await w(LOOK);
   }
+  // The directions beside the box; a held box shows the code so far.
+  {
+    const pr = out.pair = {};
+    const w = await open(cfg.student, cfg.pair);
+    const NX = "(function(){ var b=[...document.querySelectorAll('.slide-nav .slide-btn')].find(b=>b.textContent.trim()==='▶'); b.click(); return true; })()";
+    await w(NX); await sleep(700);
+    const B = "document.querySelector('.try-step .try-code')";
+    await w(`${B}.focus(); true`);
+    await w(`(function(){ var a=${B}; a.value='print("a")'; a.dispatchEvent(new Event('input')); return 1; })()`);
+    pr.paired = await w("(function(){ var g=document.querySelector('.try-pair-grid'); return !!g && !!g.querySelector(':scope > .pop-box') && !!g.querySelector(':scope > .try-step'); })()");
+    pr.side = await w("(function(){ var g=document.querySelector('.try-pair-grid'); if(!g) return null; var p=g.querySelector('.pop-box').getBoundingClientRect(), t=g.querySelector('.try-step').getBoundingClientRect(); return t.left >= p.right - 1 && Math.abs(t.top - p.top) < 40; })()");
+    pr.sticky = await w("getComputedStyle(document.querySelector('.try-pair-grid > .pop-box')).position");
+    await w(NX); await sleep(900);
+    const S2 = "document.querySelector('.try-step')";
+    pr.heldValue = await w(`${S2}.querySelector('.try-code').value`);
+    pr.heldShown = await w(`${S2}.getClientRects().length > 0 && ${S2}.classList.contains('guess-hold')`);
+    pr.heldReadOnly = await w(`${S2}.querySelector('.try-code').readOnly && (!${S2}.querySelector('.try-code')._cm || ${S2}.querySelector('.try-code')._cm.getOption('readOnly') === 'nocursor')`);
+    pr.heldCard = await w(`${S2}.querySelector('.tests-card').getClientRects().length > 0`);
+    pr.heldRun = await w(`${S2}.querySelector('.try-run').getClientRects().length > 0`);
+    await w("(function(){ var b=[...document.querySelectorAll('.scene-guess-choice')].find(x=>x.textContent.trim()==='b'); b.click(); return 1; })()");
+    await sleep(500);
+    pr.openReadOnly = await w(`${S2}.querySelector('.try-code').readOnly`);
+    pr.openCard = await w(`${S2}.querySelector('.tests-card').getClientRects().length > 0`);
+    pr.openRun = await w(`${S2}.querySelector('.try-run').getClientRects().length > 0`);
+    await w.shot("pair");
+  }
   // A box reading the project's data file.
   {
     const dd = out.data = {};

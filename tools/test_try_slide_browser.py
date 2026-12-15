@@ -132,6 +132,48 @@ prints pumpkin
 prints pumpkinseed
 ```
 """
+# Dec 2026, the teacher: the directions beside the box, and a guess about the
+# step before's code, which the held box now shows (read only).
+PAIR = """# Pair
+
+Two steps.
+
+---
+
+# Step one
+
+:::pop
+✏ **Type this:** `print("a")`
+:::
+
+```tests try
+prints a
+```
+
+---
+
+# Step two
+
+:::pop
+✏ **Type this** under it: `print("b")`
+
+```guess
+What will the new line print?
+- [ ] `a`
+- [x] `b`
+hint: Look at the quotes.
+hint: It's the letter in them.
+```
+
+It should also print `b`.
+:::
+
+```tests try
+prints b
+```
+"""
+db.add(accounts.Assignment(slug="trypair", app="pyide", teacher_id=tid, title="Pair", code="",
+                           files=json.dumps({"notes.md": PAIR})))
 db.add(accounts.Assignment(slug="tryv14", app="pyide", teacher_id=tid, title="v14", code="",
                            files=json.dumps({"notes.md": V14})))
 # v21: a guess before each step, locked and played a part at a time as the lessons are.
@@ -268,7 +310,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
-    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/tryslide", "v14": "/a/tryv14", "data": "/a/trydata", "guess": "/a/tryguess", "guess2": "/a/tryguess2", "turtle": "/a/tryturtle",
+    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/tryslide", "v14": "/a/tryv14", "data": "/a/trydata", "guess": "/a/tryguess", "pair": "/a/trypair", "guess2": "/a/tryguess2", "turtle": "/a/tryturtle",
                "student": sign.dumps({"uid": sid})}, f)
 run = subprocess.run(["node", os.path.join(HERE, "try_slide_browser.mjs"), setup, chrome],
                      cwd=ROOT, capture_output=True, text=True, timeout=600)
@@ -277,6 +319,18 @@ try:
 except (ValueError, IndexError):
     r = {"error": run.stdout[-300:] + run.stderr[-300:]}
 
+pr = r.get("pair") or {}
+print("A step's directions beside its box")
+check("the step's :::pop and its box are side by side on a wide slide, the directions on the left",
+      pr.get("paired") is True and pr.get("side") is True, pr)
+check("  the directions stay in sight while the page scrolls (sticky)", pr.get("sticky") == "sticky", pr)
+check("a box held for its guess shows the code so far, read only",
+      pr.get("heldValue") == 'print("a")\n' and pr.get("heldShown") is True and pr.get("heldReadOnly") is True, pr)
+check("  but not its check, ▶ Run or output, which would give the answer away",
+      pr.get("heldCard") is False and pr.get("heldRun") is False, pr)
+check("  the right guess opens it to type in, its check there",
+      pr.get("openReadOnly") is False and pr.get("openCard") is True and pr.get("openRun") is True, pr)
+print()
 print("Try It on the slide")
 check("the browser run finished", not r.get("error"), r.get("error", ""))
 check("each ```tests try is a box to type in, with its own Check my work",

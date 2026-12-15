@@ -239,6 +239,7 @@ window.PyIDENotes = (function () {
       markPauses(target);
       hardenLinks(target);
       enhanceQuizzes(target);
+      tryColumns(target);
       enhanceTasks(target);
       enhanceCards(target);
       enhanceScenes(target);
@@ -2872,11 +2873,62 @@ window.PyIDENotes = (function () {
     var all = root.getRootNode ? root.getRootNode() : document, holding = false;
     if (!all.querySelectorAll) return;
     Array.prototype.forEach.call(all.querySelectorAll(".try-guess, .try-step"), function (n) {
-      if (n.classList.contains("try-step")) { n.classList.toggle("guess-wait", holding); holding = false; return; }
+      if (n.classList.contains("try-step")) { holdStep(n, holding); holding = false; return; }
       holding = !n.hasAttribute("data-guessed");
       if (!n.parentNode.classList.contains("pop-box")) return;
       for (var after = n.nextElementSibling; after && !after.classList.contains("try-guess"); after = after.nextElementSibling)
         after.classList.toggle("guess-wait", holding);
+    });
+  }
+
+  /* A Try It box while its guess is unanswered. It shows the code so far,
+     read only (Dec 2026, the teacher: Web 1's guess asked about an #id from
+     the step before, and with the box hidden nobody could see that code to
+     answer it); its check, ▶ Run and output stay hidden, because the card
+     lists what it should print and Run would show it. A box with nothing
+     before it (the first step) is hidden whole, as every held box was. */
+  function holdStep(step, holding) {
+    var area = step.querySelector(".try-code"), cm = area && area._cm;
+    if (holding && area && !area.value) {
+      area.dispatchEvent(new Event("focus"));     // checks_in_notes.js: the step before's code
+      if (area.value) area.dispatchEvent(new Event("input"));
+    }
+    step.classList.toggle("guess-hold", holding);
+    step.classList.toggle("guess-wait", holding && !(area && area.value));
+    if (area) area.readOnly = holding;
+    if (cm) cm.setOption("readOnly", holding ? "nocursor" : false);
+  }
+
+  /* A Try It step's directions beside its box (Dec 2026, the teacher: with a
+     long box, typing at its end took "Type this" off the screen, and students
+     scrolled up and down between them). The step's :::pop and its box are
+     put side by side in a .try-pair, the directions on the left, staying in
+     sight (sticky) while the box scrolls; a narrow pane stacks them, as
+     before (style.css, a container query). Only when the box comes straight
+     after its pop — on the slide, or as the first thing in the next played
+     part — so nothing between them is moved. */
+  function tryColumns(root) {
+    if (!root || !root.querySelectorAll) return;
+    var scope = root.classList && root.classList.contains("reveal-part") ? root.parentNode : root;
+    function before(node) {
+      var p = node.previousElementSibling;
+      while (p && /\b(reveal-pause|reveal-start|reveal-more|reveal-bar)\b/.test(p.className)) p = p.previousElementSibling;
+      if (p || !node.parentNode || !node.parentNode.classList.contains("reveal-part")) return p;
+      var part = node.parentNode.previousElementSibling;
+      while (part && !part.classList.contains("reveal-part")) part = part.previousElementSibling;
+      return part ? part.lastElementChild : null;
+    }
+    Array.prototype.forEach.call(root.querySelectorAll(".try-step"), function (step) {
+      if (step.parentNode && step.parentNode.classList.contains("try-pair-grid")) return;
+      var pop = before(step);
+      if (!pop || !pop.classList.contains("pop-box") || !scope.contains(pop)) return;
+      var pair = el("div", "try-pair"), grid = el("div", "try-pair-grid");
+      pop.parentNode.insertBefore(pair, pop);
+      pair.appendChild(grid);
+      grid.appendChild(pop);
+      grid.appendChild(step);
+      var cm = step.querySelector(".try-code") && step.querySelector(".try-code")._cm;
+      if (cm) cm.refresh();
     });
   }
 

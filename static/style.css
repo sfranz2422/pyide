@@ -1923,6 +1923,23 @@ body.is-student-preview > .split { flex: 1 1 0; height: auto; min-height: 0; }
 .try-step { margin: 10px 0 14px; }
 /* A Try It step's guess (notes.js enhanceGuesses), and what waits until it's right. */
 .guess-wait { display: none !important; }
+/* A box held for its guess (notes.js holdStep): the code so far, read only; not its check, Run or output. */
+.try-step.guess-hold > .try-bar, .try-step.guess-hold > .try-out, .try-step.guess-hold > .tests-card { display: none !important; }
+.try-step.guess-hold::before { content: "The code so far. Answer the guess, then type under it."; display: block;
+            font-size: .85em; opacity: .75; margin-bottom: 4px; }
+.try-step.guess-hold .try-code, .try-step.guess-hold .CodeMirror.try-cm { opacity: .85; }
+/* A Try It step's directions beside its box (notes.js tryColumns), when there's room. */
+.try-pair { container-type: inline-size; }
+@container (min-width: 720px) {
+  .try-pair-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 22px; align-items: start; }
+  .try-pair-grid > .pop-box { position: sticky; top: 8px; margin-top: 0; }
+  .try-pair-grid > .try-step { margin-top: 0; }
+  /* The box and its ▶ Run in one screen beside the directions (a Chromebook is 650 high). */
+  .try-pair-grid .try-cm .CodeMirror-scroll { max-height: 60vh; }
+}
+/* On full-screen reading slides the pair comes out of the 76ch column, as a split scene does. */
+body.notes-wide .notes-body .try-pair, body.notes-wide #live-notes .try-pair { --pair-w: min(1300px, calc(100vw - 48px)); width: var(--pair-w); max-width: none;
+            position: relative; left: 50%; margin-left: calc(var(--pair-w) / -2); }
 .try-guess { margin: 12px 0; }
 .try-code { display: block; width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 16px;
             line-height: 1.5; padding: 8px 10px; border: 2px solid var(--accent); border-radius: 8px;
