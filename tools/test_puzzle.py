@@ -79,6 +79,21 @@ out.judgeSolved = P._judge(q, "a\nb", [ok, ok]);
 out.judgeLong = P._judge(q, "a\nb\nc", [ok, ok]);
 out.judgeOneBoard = P._judge(q, "a", [ok, { error: "", trace: { events: [{ at: [0, 1] }], left: 1 } }]);
 out.judgeStill = P._judge(q, "a", [ok, { error: "", trace: { events: [], left: 1 } }]);
+// The robot's key (THE ROBOT'S KEY): what it lists, and which way it writes a move.
+{
+  const codes = (p, f) => P._robotKey(P._parse(p), f || "dirs").map(r => r.code);
+  out.keyPlain = codes("R . G");
+  out.keyThings = codes("R L D K X C G");
+  out.keyOnly = codes("commands: follow\nR . G");
+  out.keyJs = codes("lang: js\nR . G");
+  out.keyMove = codes("R . G", "move");
+  out.formNotes = [P._moveForm("")];
+  P.notes('robot.move("up")\nrobot.move("left")\nrobot.right()'); out.formNotes.push(P._moveForm("robot.right()"));
+  P.notes("robot.right()"); out.formNotes.push(P._moveForm('robot.move("up")'));
+  P.notes(""); out.formNotes.push(P._moveForm('code: robot.move("up")'));
+  const still = P._parse("R . G"); still.moveForm = "move";
+  out.stillMove = P._judge(still, "a", [{ error: "", trace: { events: [], left: 1 } }]).say;
+}
 out.judgeError = P._judge(q, "a", [ok, { error: "Line 1: NameError", trace: { events: [{ at: [0, 1] }], left: 0 } }]);
 const blank = { error: "Line 3: NameError: name '_____' is not defined", trace: { events: [], left: 1 } };
 out.judgeBlank = P._judge(q, "robot.say(bin(_____))", [blank, blank]);
@@ -370,6 +385,19 @@ check("  over the limit: not solved, though every gem was got, and a loop sugges
 jo = n.get("judgeOneBoard") or {}
 check("  right on one board, not the other: which board, and that one program must do both",
       jo.get("solved") is False and "Board 2" in jo.get("say", "") and "every board" in jo.get("say", ""), jo)
+check("the robot's key: the four moves, a count, is_wall, and a gem board's two questions; no lamp, door, key or coin",
+      n.get("keyPlain") == ["robot.right()", "robot.left()", "robot.up()", "robot.down()", "robot.right(3)",
+                            'robot.is_wall("right")', 'robot.sees_gem("down")', "robot.gems_left()"], n.get("keyPlain"))
+check("  a lamp, a door, a key, a locked door and a coin each bring their commands",
+      all(c in (n.get("keyThings") or []) for c in ["robot.light_on()", "robot.on_lamp()", 'robot.open("right")', 'robot.is_door("right")',
+                                                    "robot.pick_up()", "robot.has_key()", "robot.coins()"]), n.get("keyThings"))
+check("  commands: follow lists only follow", n.get("keyOnly") == ["robot.follow(order)"], n.get("keyOnly"))
+check("  lang: js in JavaScript's names, with semicolons", 'robot.isWall("right");' in (n.get("keyJs") or []) and "robot.gemsLeft();" in (n.get("keyJs") or []), n.get("keyJs"))
+check("  the move form: robot.move, never robot.right()", (n.get("keyMove") or [""])[0] == 'robot.move("right")'
+      and not any(c.startswith("robot.right") for c in n.get("keyMove") or []), n.get("keyMove"))
+check("  the form is the lesson's: nothing is robot.right(), more moves than rights is move, the notes over the puzzle, the puzzle when the notes say nothing",
+      n.get("formNotes") == ["dirs", "move", "dirs", "move"], n.get("formNotes"))
+check("  a still robot in a robot.move lesson is told robot.move(\"right\")", 'robot.move("right")' in (n.get("stillMove") or ""), n.get("stillMove"))
 check("  a robot that never moved is told how to move it", "robot.right()" in (n.get("judgeStill") or {}).get("say", ""), n.get("judgeStill"))
 check("  an error is never solved", (n.get("judgeError") or {}).get("solved") is False, n.get("judgeError"))
 check("  a _____ left in it: fill in the blank, said once for both boards",
@@ -833,6 +861,20 @@ code: snack = input("Snack? ")
 R . . F
 ```
 """
+KEYMOVE_NOTES = """# Moves the 100 Days way
+
+`robot.move("right")` takes the robot one square right.
+
+```puzzle
+R . . G
+```
+
+---
+
+## Next
+"""
+db.add(accounts.Assignment(slug="keymove", app="pyide", teacher_id=t.id, title="Key", code="",
+                           files=json.dumps({"notes.md": KEYMOVE_NOTES})))
 db.add(accounts.Assignment(slug="moves", app="pyide", teacher_id=t.id, title="Moves", code="",
                            files=json.dumps({"notes.md": MOVES_NOTES})))
 db.add(accounts.Assignment(slug="robot", app="pyide", teacher_id=t.id, title="Robot", code="",
@@ -847,7 +889,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 sign = P.app.session_interface.get_signing_serializer(P.app)
 setup = os.path.join(TMP, "setup.json")
 with open(setup, "w") as f:
-    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/puzzle", "robot": "/a/robot", "moves": "/a/moves", "match": "/a/match", "phpmatch": "/a/phpmatch",
+    json.dump({"base": "http://127.0.0.1:%d" % server.server_port, "page": "/a/puzzle", "robot": "/a/robot", "moves": "/a/moves", "keymove": "/a/keymove", "match": "/a/match", "phpmatch": "/a/phpmatch",
                "student": sign.dumps({"uid": sid})}, f)
 run = subprocess.run(["node", os.path.join(HERE, "puzzle_browser.mjs"), setup, chrome],
                      cwd=ROOT, capture_output=True, text=True, timeout=600)
@@ -893,6 +935,16 @@ check("a loop in the line limit: the robot walks, the gem is taken, solved",
 check("  the limit is said above the box", rb.get("limitShown") is True, rb.get("limitShown"))
 check("the same steps written out, over the limit: not solved, though the gem was got",
       (rb.get("long") or {}).get("solved") is False and "allows 2" in (rb.get("long") or {}).get("say", ""), rb.get("long"))
+k = rb.get("key") or {}
+check("the robot's key: under the box in a narrow notes pane, in robot.right() for a class that learned it, only what the board has",
+      k.get("under") is True and "robot.right()" in k.get("text", "") and "robot.move(" not in k.get("text", "")
+      and "light_on" not in k.get("text", ""), k)
+check("  a JavaScript puzzle's key in JavaScript's names; a chart puzzle has none",
+      'robot.isWall("right");' in k.get("jsText", "") and k.get("chartKey") is False, k)
+km = r.get("keyMove") or {}
+check("on a full-screen reading slide the key sits to the right of the box", km.get("wide") is True and km.get("right") is True, km)
+check("a lesson that teaches robot.move(\"right\"): its key and empty box say robot.move, never robot.right()",
+      'robot.move("right")' in km.get("key", "") and "robot.right(" not in km.get("key", "") and km.get("ph") == 'robot.move("right")', km)
 q = rb.get("query") or {}
 check("the robot answers about the board: a wall next to it, the edge, no gem past a wall, gems left",
       q.get("text") == "False True False 1\n", q)
@@ -1020,6 +1072,8 @@ check("  a wrong box marked and said; then right: solved; what was typed is kept
       and (tc.get("right") or {}).get("solved") is True and tc.get("kept") == ["2", "2", "5", "7", "3", "10"], tc)
 check("  the trace table never makes the notes scroll sideways", tc.get("fits") is True, tc.get("fits"))
 mv = r.get("moves") or {}
+check("the robot's key on a lamp-and-door board lists turning on the lamp and opening the door",
+      "robot.light_on()" in mv.get("key", "") and 'robot.open("right")' in mv.get("key", ""), mv.get("key"))
 check("lamps, a door and the flag drawn: 💡 off, 🚪 shut, 🏁", mv.get("drawn") == {"lamps": 1, "doors": 1, "flags": 1, "on": 0, "open": 0}, mv.get("drawn"))
 check("  the robot walks into a shut door: a bump; a lamp it never switched on, and off the flag: said",
       "lamp still off" in (mv.get("dark") or {}).get("say", "") and "not on the flag" in (mv.get("dark") or {}).get("say", "") and (mv.get("dark") or {}).get("solved") is False,

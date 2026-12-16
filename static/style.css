@@ -1989,6 +1989,15 @@ body.notes-wide .notes-body .CodeMirror.try-cm { font-size: 19px; }
 @keyframes puzzle-bump { 25% { margin-left: -5px; } 75% { margin-left: 5px; } }
 @media (prefers-reduced-motion: reduce) { .puzzle-robot { transition: none; } .puzzle-robot.is-bump { animation: none; } }
 .puzzle-side { flex: 1 1 280px; min-width: 0; }
+/* The robot's key (puzzle.js THE ROBOT'S KEY): its commands, to the right of
+   the box; under it where the slide is too narrow for both. */
+.puzzle-key { flex: 0 1 250px; min-width: 200px; padding: 10px 12px; border-radius: 10px;
+              border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+              background: color-mix(in srgb, currentColor 5%, transparent); font-size: 14px; line-height: 1.35; }
+.puzzle-key-head { margin: 0 0 6px; font-weight: 700; }
+.puzzle-key-list { margin: 0; }
+.puzzle-key-code { font: 600 13px/1.4 var(--mono, ui-monospace, monospace); margin-top: 7px; white-space: nowrap; overflow-x: auto; }
+.puzzle-key-says { margin: 1px 0 0; opacity: .8; }
 /* A command puzzle: several boards, each with its caption, side by side. */
 .puzzle-boards { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; flex: none; max-width: 100%; }
 .puzzle-fig { margin: 0; }

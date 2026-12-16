@@ -1140,6 +1140,8 @@ window.PyIDENotes = (function () {
       show: function (text, i) {
         md = text || "";
         noteTryOrder(md);
+        // The robot puzzles' key writes moves as this lesson does (puzzle.js THE ROBOT'S KEY).
+        if (window.IDEPuzzle && window.IDEPuzzle.notes) window.IDEPuzzle.notes(md);
         var head = takeHeader(md);
         theme = head.theme;
         var wasMode = mode;

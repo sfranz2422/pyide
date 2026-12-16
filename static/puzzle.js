@@ -4756,7 +4756,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       // names" over and over, board by board. Said once, as every other kind says it.
       else if (run && run.error && /name '_{3,}' is not defined/.test(run.error)) { solved = false; if (says.indexOf(blankSay(run.error)) < 0) says.push(blankSay(run.error)); }
       else if (run && run.error) { solved = false; says.push(on + "your program stopped with an error, so the robot stopped too. Fix the line it names."); }
-      else if (!t || !t.events.length) { solved = false; says.push(on + (p.cards ? "the robot didn't move: click arrow cards to give it steps." : "the robot didn't move. Tell it where to go, like robot.right().")); }
+      else if (!t || !t.events.length) { solved = false; says.push(on + (p.cards ? "the robot didn't move: click arrow cards to give it steps." : "the robot didn't move. Tell it where to go, like " + (p.moveForm === "move" ? "robot.move(\"right\")" : "robot.right()") + ".")); }
       else {
         var todo = [];
         if (left > 0) todo.push(left + " gem" + (left === 1 ? "" : "s") + " still to get");
@@ -4812,6 +4812,91 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
   }
 
   // ------------------------------------------------------------- the page
+  /* THE ROBOT'S KEY (Dec 2026, the teacher: "a key on the right of the page
+     with all the robot commands", on every robot puzzle). A list beside the
+     box of what the robot takes, in the puzzle's own language, cut to what
+     the puzzle uses: `commands:` when it has one, else the moves and
+     questions every board has, and a lamp's, a door's, a key's or a coin's
+     only where the boards have one — a key listing robot.pick_up() on a
+     board with no key sends students looking for one.
+     The moves are written the way the CLASS learned them: 100 Days was
+     taught robot.move("right") only, and robot.right() in its key read to
+     them (and to the teacher) as wrong directions (12-15). puzzle.js can't
+     see the class, so it reads the lesson: notes.js hands it the whole
+     notes (`notes`) and the form used more there wins, robot.move( when
+     there's any and no more robot.right( than that; else the puzzle's own
+     text; else robot.right(). The same form is used for the empty box's
+     placeholder and "the robot didn't move", which said robot.right() to
+     a class that had never seen it. */
+  var NOTES = "";
+  function moveForm(source) {
+    function count(t, re) { return (String(t).match(re) || []).length; }
+    var MOVE = /robot\.move\(/g, DIRS = /robot\.(right|left|up|down)\(/g;
+    var texts = [NOTES, source || ""];
+    for (var i = 0; i < texts.length; i++) {
+      var m = count(texts[i], MOVE), d = count(texts[i], DIRS);
+      if (m || d) return m && m >= d ? "move" : "dirs";
+    }
+    return "dirs";
+  }
+  function robotKey(p, form) {
+    var js = p.lang === "js", end = js ? ";" : "", yes = js ? "true" : "True";
+    function name(c) { return js ? JS_NAMES[c] || c : c; }
+    function has(f) { return p.boards.some(function (b) { return b[f] && b[f].length || f === "gems" && b.maybe.length; }); }
+    var rows = [];
+    function row(cmd, call, words) { rows.push({ cmd: cmd, code: "robot." + call + end, says: words }); }
+    if (form === "move") {
+      row("move", 'move("right")', 'One square right. "left", "up" and "down" go the other ways.');
+      row("move", 'move("up", 3)', "A number after the way goes that many squares.");
+    } else {
+      row("right", "right()", "One square right.");
+      row("left", "left()", "One square left.");
+      row("up", "up()", "One square up.");
+      row("down", "down()", "One square down.");
+      row("right", "right(3)", "A number in the ( ) goes that many squares.");
+    }
+    row("is_wall", name("is_wall") + '("right")', yes + " when a wall or the edge is next to it that way.");
+    if (has("gems")) {
+      row("sees_gem", name("sees_gem") + '("down")', yes + " when a gem is straight that way, before a wall.");
+      row("gems_left", name("gems_left") + "()", "How many gems are still to get.");
+    }
+    if (has("lamps")) {
+      row("light_on", name("light_on") + "()", "Turns on the lamp it's standing on.");
+      row("on_lamp", name("on_lamp") + "()", yes + " when it's standing on a lamp.");
+    }
+    if (has("doors") || has("locks")) {
+      row("open", 'open("right")', "Opens the door next to it that way." + (has("locks") ? " A locked door needs a key." : ""));
+      row("is_door", name("is_door") + '("right")', yes + " when a door is next to it that way.");
+    }
+    if (has("keys")) {
+      row("pick_up", name("pick_up") + "()", "Picks up the key it's standing on.");
+      row("has_key", name("has_key") + "()", yes + " when it's holding a key.");
+    }
+    if (has("coins")) row("coins", "coins()", "How many coins it has picked up.");
+    if (p.says !== undefined) row("say", 'say("Hi")', "Shows the words in a speech bubble.");
+    if (p.only) {
+      var only = p.only.map(function (c) { return COMMANDS[(js ? COMMANDS.map(name) : COMMANDS).indexOf(c)] || c; });
+      rows = rows.filter(function (r) { return only.indexOf(r.cmd) >= 0; });
+      if (only.indexOf("move") >= 0 && !rows.some(function (r) { return r.cmd === "move"; })) {
+        rows.unshift({ cmd: "move", code: 'robot.move("right")' + end, says: 'One square right. "left", "up" and "down" go the other ways.' });
+      }
+      if (only.indexOf("follow") >= 0) rows.unshift({ cmd: "follow", code: "robot.follow(order)" + end, says: "Walks the object's .way, .steps squares." });
+    }
+    return rows;
+  }
+  function drawKey(rows) {
+    var box = el("aside", "puzzle-key");
+    box.setAttribute("aria-label", "Robot commands");
+    box.appendChild(el("p", "puzzle-key-head", "🤖 Robot commands"));
+    var list = el("dl", "puzzle-key-list");
+    rows.forEach(function (r) {
+      list.appendChild(el("dt", "puzzle-key-code", r.code));
+      list.appendChild(el("dd", "puzzle-key-says", r.says));
+    });
+    box.appendChild(list);
+    return box;
+  }
+
   function el(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -5011,6 +5096,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       if (S && S.puzzleProgress) S.puzzleProgress(pkey, event);
     }
     var matchKind = p.match, chartKind = !!p.chart, robotKind = p.ask === null && !chartKind && !matchKind;
+    if (robotKind) p.moveForm = moveForm(source);
     var wrap = el("div", "puzzle" + (robotKind ? " puzzle-commands" : "") + (chartKind ? " puzzle-chart" : "") + (matchKind ? " puzzle-match puzzle-match-" + matchKind : ""));
     wrap.setAttribute("data-puzzle", "");
     wrap.setAttribute("data-puzzle-key", pkey);
@@ -5393,7 +5479,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     area.setAttribute("autocapitalize", "off");
     area.setAttribute("autocomplete", "off");
     area.setAttribute("aria-label", "Your program");
-    area.placeholder = plug ? plug.placeholder(p) : matchKind === "launch" ? "angle = 45\npower = 10\nlaunch(angle, power)" : matchKind === "conveyor" ? "if " + p.fields[0] + " == …:\n    send(\"" + p.bins[0] + "\")" : matchKind === "lights" ? "light(0, 0, \"yellow\")\nshow()" : matchKind === "train" ? "train.append(\"green\")" : matchKind === "grid" ? "paint(0, 0, \"red\")" : matchKind === "cases" ? "def …" : matchKind === "output" ? "print(…)" : matchKind === "data" ? p.target[0].name + " = …" : matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    robot.right();\n</script>" : robotKind ? "robot.right()" : "Write your program here";
+    area.placeholder = plug ? plug.placeholder(p) : matchKind === "launch" ? "angle = 45\npower = 10\nlaunch(angle, power)" : matchKind === "conveyor" ? "if " + p.fields[0] + " == …:\n    send(\"" + p.bins[0] + "\")" : matchKind === "lights" ? "light(0, 0, \"yellow\")\nshow()" : matchKind === "train" ? "train.append(\"green\")" : matchKind === "grid" ? "paint(0, 0, \"red\")" : matchKind === "cases" ? "def …" : matchKind === "output" ? "print(…)" : matchKind === "data" ? p.target[0].name + " = …" : matchKind === "objects" ? "rex = Pet(…)" : matchKind === "sql" ? "SELECT …" : matchKind === "php" ? "<?php … ?>" : matchKind === "page" ? "<h1>…</h1>" : chartKind ? "plt." + p.chart + "(…)" : p.lang === "js" ? "<script>\n    " + (p.moveForm === "move" ? "robot.move(\"right\");" : "robot.right();") + "\n</script>" : robotKind ? (p.moveForm === "move" ? "robot.move(\"right\")" : "robot.right()") : "Write your program here";
     var saved = load(key);
     area.value = saved !== null ? saved : (p.start.length ? p.start.join("\n") + "\n" : "");
     function fit() { area.rows = Math.max(3, Math.min(14, area.value.split("\n").length + 1)); }
@@ -5535,6 +5621,8 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     side.appendChild(hintEl);
     wrap.appendChild(boardsEl);
     wrap.appendChild(side);
+    // The robot's commands, on the right (THE ROBOT'S KEY). Not with arrow cards: the cards are the commands.
+    if (robotKind && !p.cards) wrap.appendChild(drawKey(robotKey(p, p.moveForm)));
     wrap.appendChild(done);
 
     function solvedNow() {
@@ -6051,7 +6139,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     });
   }
 
-  return { renderBlocks: renderBlocks, turtleDrawing: turtleDrawing, turtleTarget: turtleTarget, judgeDrawing: judgeDrawing, _turtleFinal: turtleFinal, _hash: hash, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
+  return { renderBlocks: renderBlocks, notes: function (text) { NOTES = String(text || ""); }, _robotKey: robotKey, _moveForm: moveForm, turtleDrawing: turtleDrawing, turtleTarget: turtleTarget, judgeDrawing: judgeDrawing, _turtleFinal: turtleFinal, _hash: hash, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
            _judgeObjects: judgeObjects, _objectsProgram: objectsProgram, _pyText: pyText,
            _judgeData: judgeData, _dataProgram: dataProgram, _liftImports: liftImports, _judgeOutput: judgeOutput,
            _judgeCases: judgeCases, _casesProgram: casesProgram, _judgeOrder: judgeOrder, _seededShuffle: seededShuffle,

@@ -155,6 +155,13 @@ try {
                solved: await ev("document.querySelector('.puzzle').hasAttribute('data-solved')"),
                held: await ev(HELD) };
   // ---------------------------------------------------------- COMMANDS
+  // A lesson that teaches robot.move("right"): its key (and empty box) write moves that way.
+  await send("Page.navigate", { url: cfg.base + cfg.keymove }, S);
+  await sleep(500);
+  await until("document.querySelectorAll('.puzzle').length === 1", 15000);
+  out.keyMove = await ev(`(function(){ var k=document.querySelector('.puzzle-key'), sd=document.querySelector('.puzzle-side'); var kr=k?k.getBoundingClientRect():{}, sr=sd.getBoundingClientRect();
+    return {key: k ? k.textContent : '', ph: document.querySelector('.puzzle-code').placeholder, wide: document.body.classList.contains('notes-wide'),
+            right: !!k && kr.left >= sr.right - 1 && kr.top < sr.bottom}; })()`);
   await send("Page.navigate", { url: cfg.base + cfg.robot }, S);
   await sleep(500);
   await until("document.querySelectorAll('.puzzle').length === 5", 15000);
@@ -166,6 +173,11 @@ try {
     return ev(`({solved: ${PZ(n)}.hasAttribute('data-solved'), say: ${PZ(n)}.querySelector('.puzzle-say').textContent})`);
   };
   rb.limitShown = await ev(`/At most 2 lines/.test(${PZ(0)}.textContent)`);
+  // The robot's key: on the right of the box, the moves as the class learned them, only what the board has.
+  rb.key = await ev(`(function(){ var w=${PZ(0)}, k=w.querySelector('.puzzle-key'), sd=w.querySelector('.puzzle-side'); if (!k) return null;
+    var kr=k.getBoundingClientRect(), sr=sd.getBoundingClientRect();
+    return {under: kr.top >= sr.bottom - 1, text: k.textContent,
+            chartKey: !!${PZ(3)}.querySelector('.puzzle-key'), jsText: (${PZ(2)}.querySelector('.puzzle-key')||{}).textContent || ''}; })()`);
   // Over the limit first (a solved puzzle stays solved), then the loop.
   rb.long = await runRobot(0, "robot.right()\nrobot.right()\nrobot.right()\nrobot.right()\n");
   const loop = await runRobot(0, "for i in range(4):\n    robot.right()\n");
@@ -429,6 +441,7 @@ try {
     await until("document.querySelectorAll('.puzzle').length === 4", 15000);
     const mv = out.moves = {};
     const P0 = PZ(0);
+    mv.key = await ev(`(${P0}.querySelector('.puzzle-key')||{}).textContent || ''`);
     mv.drawn = await ev(`({lamps: ${P0}.querySelectorAll('.puzzle-lamp').length, doors: ${P0}.querySelectorAll('.puzzle-door').length, flags: ${P0}.querySelectorAll('.puzzle-flag').length,
       on: ${P0}.querySelectorAll('.puzzle-cell.is-on').length, open: ${P0}.querySelectorAll('.puzzle-cell.is-open').length})`);
     mv.dark = await runRobot(0, 'robot.right()\nrobot.down()\n');
