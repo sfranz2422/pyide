@@ -1644,7 +1644,7 @@ body:not(.is-authoring) .notes-body .snippet-guess,
 
 /* Sort into groups (type: sort): a tray of items and a box per group.
    Click an item, then a group — or drag it there. */
-.quiz-sort { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 10px 0 0; }
+.quiz-sort { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(150px, var(--sort-col, 150px))), 1fr)); gap: 8px; margin: 10px 0 0; }
 .quiz-sort-tray { grid-column: 1 / -1; }
 .quiz-sort-group, .quiz-sort-tray { border: 1px dashed var(--line); border-radius: 8px; padding: 6px 8px;
                                     min-height: 64px; background: var(--bg); }
@@ -1652,7 +1652,10 @@ body:not(.is-authoring) .notes-body .snippet-guess,
 .quiz-sort-group.is-target, .quiz-sort-tray.is-target { border-color: var(--accent); cursor: pointer; }
 .quiz-sort-head { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
 .quiz-sort-items { display: flex; flex-wrap: wrap; gap: 6px; }
-.quiz-sort-item { border: 1px solid var(--line); border-radius: 14px; background: var(--bg-panel); padding: 3px 10px; }
+/* Never wider than its group: on a screen too narrow even for one column, a
+   long line of code breaks inside its chip instead of covering the next one. */
+.quiz-sort-item { border: 1px solid var(--line); border-radius: 14px; background: var(--bg-panel); padding: 3px 10px;
+                  max-width: 100%; overflow-wrap: anywhere; text-align: left; }
 .quiz-sort-item.is-picked { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
 .quiz-sort-item:disabled { cursor: default; }
 

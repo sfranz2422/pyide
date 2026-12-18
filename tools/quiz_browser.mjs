@@ -60,6 +60,25 @@ try {
   out.pickedLater = await ev(`[...${lines(0)}].findIndex(b => b.classList.contains('is-picked')) + 1`);
   out.secondLocked = await ev(`[...${lines(1)}].every(b => b.disabled)`);
   out.secondResult = await ev(`/Correct|Not quite/.test([...document.querySelectorAll('.quiz')][1].textContent)`);
+  // Sort every item into a group, then see whether any chip runs past the
+  // right edge of its group at a few widths of the question.
+  out.sortSpill = JSON.parse(await ev(`(async () => {
+    const q = () => document.querySelector('.quiz-sort');
+    for (let k = 0; k < 5; k++) {
+      const it = q().querySelector('.quiz-sort-tray .quiz-sort-item'); if (!it) break;
+      it.click(); await new Promise(r => setTimeout(r, 50));
+      q().querySelectorAll('.quiz-sort-group')[k < 3 ? 0 : 1].click(); await new Promise(r => setTimeout(r, 50));
+    }
+    const spill = {};
+    for (const w of [1100, 700, 520, 200]) {
+      q().style.width = w + 'px'; await new Promise(r => requestAnimationFrame(r));
+      spill[w] = [...q().querySelectorAll('.quiz-sort-group')].reduce((n, g) => { const right = g.getBoundingClientRect().right;
+        return n + [...g.querySelectorAll('.quiz-sort-item')].filter(c => c.getBoundingClientRect().right > right + 0.5).length; }, 0);
+      if (w === 1100) { const t = [...q().querySelectorAll('.quiz-sort-group')].map(g => Math.round(g.getBoundingClientRect().top)); window.__side = t.length === 2 && t[0] === t[1]; }
+    }
+    return JSON.stringify(spill);
+  })()`));
+  out.sortSideBySide = await ev("window.__side");
 } catch (e) {
   out.error = String(e);
 } finally {

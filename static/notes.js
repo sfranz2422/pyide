@@ -1010,9 +1010,19 @@ window.PyIDENotes = (function () {
        stays — wide would hide it for good. Notes with no `---` aren't
        slides (`cut` is empty), so a README is never wide either (`at <
        first`, 0 < 0). The page is told with an "ide-notes-wide" event, and
-       does the widening. */
+       does the widening.
+       AFTER the first work slide, a slide goes wide again when it holds no
+       work in main.py but does hold work or teaching of its own: a Try It,
+       a puzzle, a prediction, a question, a lecture or a scene (`ownWork`;
+       Dec 2026, the teacher: v23 lessons put Coding Exercise 1 halfway, and
+       every slide after it, Step 3's teaching and Puzzle 3 included, stayed
+       split, the editor taking two thirds of the screen from slides that
+       never use it). A slide of plain words there keeps the editor: it may
+       be an exercise's directions running onto a second slide. */
     var WORK = /^ {0,3}(`{3,}|~{3,})[ \t]*tests([ \t]+(exercise|bonus)\b[^\n]*)?[ \t]*$|^\s*:::\s*pop\s+editor\b/im;
     var ON_SLIDE = /^ {0,3}(`{3,}|~{3,})[ \t]*(quiz|puzzle|tests[ \t]+try|\w+[ \t]+predict)\b/im;
+    var LECTURE = /^\s*:::\s*lecture\b|^ {0,3}(`{3,}|~{3,})[ \t]*scene\b/im;
+    function ownWork(text) { return !WORK.test(text) && (ON_SLIDE.test(text) || LECTURE.test(text)); }
     var wideSaid = null;
     function wideOn() {
       var o = opts && opts.wide;
@@ -1022,7 +1032,7 @@ window.PyIDENotes = (function () {
       var first = -1;
       for (var i = 0; i < cut.length; i++) if (WORK.test(cut[i])) { first = i; break; }
       if (first < 0 && cut.some(function (c) { return ON_SLIDE.test(c); })) first = cut.length;
-      var wide = wideOn() && first > 0 && at < first;
+      var wide = wideOn() && first > 0 && (at < first || (at < cut.length && ownWork(cut[at])));
       if (wide === wideSaid || typeof document.dispatchEvent !== "function") return;
       wideSaid = wide;
       var ev;
@@ -3402,6 +3412,14 @@ window.PyIDENotes = (function () {
 
   function sortWidget(q) {
     var wrap = el("div", "quiz-sort");
+    // Each group's column is at least as wide as the longest item, so the
+    // groups sit side by side only when every item fits in one. Code has no
+    // spaces to wrap at: with a fixed 150px column, `print(lamp.get_brightness())`
+    // ran out of its group and over the next one (Programming 1's quiz, Dec
+    // 2026). Counted in characters (about .62em each in the code font, plus the
+    // chip's and the group's padding), as a hidden slide can't be measured.
+    var longest = Math.max.apply(null, q.choices.map(function (c) { return String(c).replace(/[`*_]/g, "").length; }).concat([0]));
+    wrap.style.setProperty("--sort-col", "calc(" + longest + " * .62em + 52px)");
     var placed = q.choices.map(function () { return ""; });
     var picked = -1, enabled = false, changed = function () {};
     function put(i, group) {

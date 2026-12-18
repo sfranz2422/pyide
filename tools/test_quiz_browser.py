@@ -9,7 +9,8 @@ did nothing and said nothing (Nov 2026: "kids are clicking and the click
 doesn't work"). Here that request is held for two seconds, and a real mouse
 click (Chrome's own, not element.click()) must pick a bug line straight away;
 then a question the student had already answered must come back locked, with
-its result, once the answers arrive.
+its result, once the answers arrive. And a sort question's chips of code must
+stay inside their groups at any width.
 """
 import json
 import logging
@@ -80,7 +81,21 @@ def bug(title):
 
 # Two bug questions: the student answers the second one before the page
 # loads, so it must come back locked once /mine answers.
-NOTES = "# Bugs\n\n" + bug("First one.") + "\n\n" + bug("Second one.") + "\n"
+# A sort question whose items are long lines of code: in a 150px column they
+# ran out of their group and over the next one (Programming 1's quiz, Dec 2026).
+SORT = """```quiz
+type: sort
+Sort each line: is it allowed outside the class?
+group: Works outside the class
+- `lamp.get_brightness()`
+- `lamp.set_brightness(70)`
+- `print(lamp.get_brightness())`
+group: AttributeError outside the class
+- `print(lamp.__brightness)`
+- `lamp.__brightness + 10`
+points: 5
+```"""
+NOTES = "# Bugs\n\n" + bug("First one.") + "\n\n" + bug("Second one.") + "\n\n" + SORT + "\n"
 
 print("Questions in a real browser, with a slow server")
 chrome = find_chrome()
@@ -131,6 +146,9 @@ else:
     check("the question answered before comes back locked with its result",
           r.get("secondLocked") and r.get("secondResult"), r)
     check("  and the pick on the first one survives the answers arriving", r.get("pickedLater") == 3, r)
+    check("a sort question's long code items stay inside their groups, wide or narrow",
+          r.get("sortSpill") == {"1100": 0, "700": 0, "520": 0, "200": 0}, r.get("sortSpill"))
+    check("  and its groups still sit side by side where there's room", r.get("sortSideBySide") is True, r)
     server.shutdown()
 
 print()

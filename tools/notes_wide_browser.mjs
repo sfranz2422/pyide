@@ -64,7 +64,9 @@ try {
   await s("document.querySelector('.pane-editor .CodeMirror').CodeMirror.setValue(Array.from({length: 12}, (_, i) => 'print(' + i + ')').join('\\n')); true");
   await s(NEXT); await sleep(800); out.s3 = await s(STATE); await s.shot("3-warmup");
   await s(NEXT); await sleep(600); out.s4 = await s(STATE);
-  for (let k = 0; k < 3; k++) { await s(PREV); await sleep(400); }
+  await s(NEXT); await sleep(600); out.s5 = await s(STATE);
+  await s(NEXT); await sleep(800); out.s6 = await s(STATE);
+  for (let k = 0; k < 5; k++) { await s(PREV); await sleep(400); }
   out.back = await s(STATE);
   // The class's live page, pinned to the teacher's slide.
   const LSTATE = `(function(){ var vis = function(sel){ var e=document.querySelector(sel); return !!e && e.offsetParent !== null && e.getBoundingClientRect().width > 0; };

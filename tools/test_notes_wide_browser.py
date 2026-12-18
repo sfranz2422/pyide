@@ -15,6 +15,10 @@ review whose exercise and challenge were cut, then a quiz of questions
 only, lost full screen altogether) when the slides hold work of their own (a
 question, a Try It, a puzzle, a prediction); slides of instructions only,
 for main.py with no tests, keep the editor, and so does a README.
+After the work begins, a slide with work or teaching of its own and none in
+main.py (a Try It, a puzzle, a question, a scene) is wide again (Dec 2026,
+v23: Coding Exercise 1 comes halfway, and Step 3 after it stayed split); a
+slide of plain words there keeps the editor.
 """
 import json
 import os
@@ -86,6 +90,37 @@ prints yo
 ## After
 
 More reading, after the work began.
+
+---
+
+## Step 3
+
+Teaching again, after Coding Exercise 1 (v23 puts it halfway).
+
+:::pop
+Type `print("hey")`.
+:::
+
+```tests try
+prints hey
+```
+
+---
+
+## Challenge
+
+First, predict this one (a slide with work in main.py keeps the editor, even
+with work of its own on it too):
+
+```python predict
+print(1)
+```
+
+Print wow.
+
+```tests bonus
+prints wow
+```
 """
 
 PLAIN = ("quiz: yes\n\n# Quiz\n\nOne.\n\n```quiz\nWhich is a tag?\n- [x] <p>\n- [ ] p\n```\n\n"
@@ -202,6 +237,10 @@ check("the warm-up: editor and output back, the notes beside them",
 check("  the editor redrawn: code changed while it was hidden is drawn, every line", c.get("lines", 0) >= 12, c.get("lines"))
 check("  the normal size again", 0 < c.get("font", 0) < 18, c.get("font"))
 check("a slide after the work began stays beside the editor", d.get("wide") is False, d)
+e, f = r.get("s5") or {}, r.get("s6") or {}
+check("a Try It after the work began (v23's Step 3, after Exercise 1): wide again, no editor",
+      e.get("wide") is True and e.get("editor") is False, e)
+check("  and the challenge after it (work in main.py): the editor back", f.get("wide") is False and f.get("editor") is True, f)
 check("back to the first slide: wide again", back.get("wide") is True, back)
 la, lc, lb = (r.get(k) or {} for k in ("live1", "live3", "live1again"))
 check("the class's live page, on the teacher's first slide: the slide alone, wide",
