@@ -24,6 +24,12 @@ body {
   display: flex; flex-direction: column; padding: 4px;
   background: var(--bg-panel); border: 1px solid var(--line); border-radius: 8px;
   box-shadow: 0 8px 24px var(--shadow);
+  /* Never past the bottom of the window: Insert has 50-odd items (every
+     puzzle kind), about 1,800px, and the page doesn't scroll, so the rest
+     were simply out of reach (the teacher, Dec 2026). The page sets
+     --pm-menu-room to the space under the button when it opens (fitMenu);
+     the 70vh is for a list opened some other way. */
+  max-height: var(--pm-menu-room, 70vh); overflow-y: auto; overscroll-behavior: contain;
 }
 .pm-menu-list[hidden] { display: none; }
 .pm-menu-list button {

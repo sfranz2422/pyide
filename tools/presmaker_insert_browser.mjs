@@ -89,6 +89,15 @@ try {
   // Insert's puzzles: only the kinds a Python tutorial can run; one inserted is drawn in the preview.
   const PUZZLES = "[...document.querySelectorAll('[data-cmd^=\"puzzle-\"]')].filter(b => !b.hidden && getComputedStyle(b).display !== 'none').map(b => b.dataset.cmd)";
   out.puzzleMenu = await ev(PUZZLES);
+  // Insert's list is taller than the window: it must stop at the window's
+  // bottom and scroll, so its last item can be reached (it ran off the page).
+  out.menuFits = await ev(`(async function(){ document.body.click(); document.getElementById('b-insert').click();
+    var l = document.getElementById('b-insert').nextElementSibling, r = l.getBoundingClientRect();
+    var items = [...l.querySelectorAll('button')].filter(b => getComputedStyle(b).display !== 'none'), last = items[items.length - 1];
+    l.scrollTop = l.scrollHeight; await new Promise(f => requestAnimationFrame(f));
+    var lr = last.getBoundingClientRect(), res = { bottom: Math.round(r.bottom), win: innerHeight, scrolls: l.scrollHeight > l.clientHeight + 4,
+      lastSeen: lr.bottom <= Math.min(r.bottom, innerHeight) + 1 && lr.top >= r.top - 1, itemH: Math.round(items[0].getBoundingClientRect().height) };
+    document.body.click(); return res; })()`);
   // Every puzzle Insert can write is a puzzle puzzle.js reads (a typo in one is a slide that says it's broken).
   out.snippetErrors = await ev(`(function(){ var S = window.PMCompose.PUZZLE_SNIPPETS, bad = {}, F = String.fromCharCode(96, 96, 96);
     Object.keys(S).forEach(function (k) { var t = S[k], i = t.indexOf(F + "puzzle"), j = i < 0 ? -1 : t.indexOf(F, i + 9);

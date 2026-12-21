@@ -114,6 +114,9 @@ else:
           r.get("puzzleDrawn") is True and "Solved" in (r.get("puzzleSolved") or ""), (r.get("puzzleDrawn"), r.get("puzzleSolved")))
     check("Insert's puzzles in a Python tutorial: robot, robot by input(), chart, objects, data, output, cases, order, grid, the robot's moves, train, lights, conveyor, launch, trace — never SQL, PHP or a page",
           r.get("puzzleMenu") == ["puzzle-robot", "puzzle-ask", "puzzle-chart", "puzzle-objects", "puzzle-data", "puzzle-output", "puzzle-cases", "puzzle-order", "puzzle-grid", "puzzle-moves", "puzzle-keys", "puzzle-define", "puzzle-train", "puzzle-lights", "puzzle-conveyor", "puzzle-launch", "puzzle-scale", "puzzle-letters", "puzzle-street", "puzzle-stream", "puzzle-tank", "puzzle-kitchen", "puzzle-file", "puzzle-turtle", "puzzle-boss", "puzzle-trace", "puzzle-blanks", "puzzle-steps", "puzzle-label", "puzzle-sort", "puzzle-spot", "puzzle-bits", "puzzle-cards", "puzzle-home"], r.get("puzzleMenu"))
+    m = r.get("menuFits") or {}
+    check("Insert's long list stops at the window's bottom and scrolls to its last item",
+          0 < m.get("bottom", 9999) <= m.get("win", 0) and m.get("scrolls") and m.get("lastSeen") and m.get("itemH", 0) >= 20, m)
     se = r.get("snippetErrors") or {}
     check("  every puzzle Insert can write (every IDE's, drag-the-pieces included) is read by puzzle.js",
           se.get("n", 0) > 30 and se.get("bad") == {}, se)

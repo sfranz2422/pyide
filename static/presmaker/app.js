@@ -971,12 +971,20 @@
       command(b.dataset.cmd);
     });
   });
+  // A menu list as tall as the room under it, scrolled back to its top.
+  function fitMenu(list) {
+    var room = window.innerHeight - list.getBoundingClientRect().top - 12;
+    list.style.setProperty("--pm-menu-room", Math.max(160, Math.floor(room)) + "px");
+    list.scrollTop = 0;
+  }
+  window.PMFitMenu = fitMenu;
   ["b-new", "b-insert"].forEach(function (id) {
     $(id).addEventListener("click", function (e) {
       e.stopPropagation();
       var list = $(id).nextElementSibling;
       Array.prototype.forEach.call(document.querySelectorAll(".pm-menu-list"), function (m) { if (m !== list) m.hidden = true; });
       list.hidden = !list.hidden;
+      if (!list.hidden) fitMenu(list);
     });
   });
   document.addEventListener("click", function () {

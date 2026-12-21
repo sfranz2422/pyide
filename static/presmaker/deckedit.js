@@ -677,6 +677,7 @@
       if (menu.hidden) paintInsert();
       Array.prototype.forEach.call(document.querySelectorAll(".pm-menu-list"), function (m) { if (m !== menu) m.hidden = true; });
       menu.hidden = !menu.hidden;
+      if (!menu.hidden && window.PMFitMenu) window.PMFitMenu(menu);   // app.js: no taller than the window
     });
     // ⌘Z / ⇧⌘Z over the list or the bar (the frame and the HTML panel have their own)
     document.addEventListener("keydown", function (e) {
