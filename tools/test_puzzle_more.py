@@ -622,6 +622,25 @@ check("sort: a card in `backticks` is code (the code font), shown without its ba
       isinstance(sc, list) and [c.get("code") for c in sc] == [True, False, True]
       and sc[0].get("text") == "msg = 'It\u2019s'" and sc[2].get("text") == "a = 1", sc)
 
+# An order puzzle's built program is run only when it's Python: Day 4A's JavaScript
+# lines (no lang:) were run as Python, and a SyntaxError sat under "Solved!".
+ORDER_CASES = [["x = 1\nprint(x)", "x = 1\nprint(x)\n"],
+               ["x = 1", "for n in range(3):\n    print(n)\n"],
+               ["x = 1", 'const b = document.getElementById("b");\nfunction ring() {\n    console.log("Ding!");\n}\n'],
+               ["x = 1", 'b.addEventListener("click", ring);\n'],
+               ["lang: js\nx = 1", "x = 1\n"]]
+OR = subprocess.run(["node", "-e", "global.window={};global.location={pathname:'/x'};require(process.argv[1]);"
+                     "const P=window.IDEPuzzle;process.stdout.write(JSON.stringify(JSON.parse(process.argv[2]).map(function (c) {"
+                     "var head = c[0].indexOf('lang:') === 0 ? c[0].split('\\n')[0] + '\\n' : '';"
+                     "return P._orderRuns(P._parse('match: order\\n' + head + 'target:\\nx = 1\\nprint(x)'), c[1]); })))",
+                     os.path.join(ROOT, "static", "puzzle.js"), json.dumps(ORDER_CASES)], capture_output=True, text=True)
+try:
+    orr = json.loads(OR.stdout)
+except ValueError:
+    orr = OR.stderr[-300:]
+check("order: Python lines are run once in order; JavaScript lines (by their look, or lang: js) never are",
+      orr == [True, True, False, False, False], orr)
+
 failed = results.count(False)
 print("\n%s (%d checks, %d failed)" % ("ALL PASSED" if not failed else "SOME FAILED", len(results), failed))
 sys.exit(1 if failed else 0)

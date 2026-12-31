@@ -537,6 +537,17 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     if (built.length < want.length) return no((p.steps ? "There " + (want.length - built.length === 1 ? "is" : "are") + " " : "Your program needs ") + (want.length - built.length) + " more " + what + (want.length - built.length === 1 ? "" : "s") + (p.steps ? " to place." : "."));
     return { solved: true, say: p.steps ? "🪜 Solved! Every step is in order." : "🧩 Solved! Every line is in its place." };
   }
+  /* Whether an order puzzle's built program is run, after it is judged: only
+     Python is (the snippet worker is Python). Web Design 1's order puzzles are
+     JavaScript lines with no `lang:` (Day 4A, Dec 2026), and running them put
+     Python's SyntaxError under "🧩 Solved!", so a puzzle marked `lang: js`, or
+     whose lines read as JavaScript, is judged and never run. */
+  var JS_LINE = /^\s*(const|let|var|function)\b|;\s*$|=>|\bdocument\.|\bconsole\.log\(|^\s*\}\s*\)?;?\s*$/m;
+  function orderRuns(p, code) {
+    if (p.lang === "js") return false;
+    return !JS_LINE.test(code);
+  }
+
   function orderCode(built, p) {
     return built.map(function (b) { return new Array(b.indent + 1).join("    ") + b.text; }).join("\n") + "\n";
   }
@@ -5897,6 +5908,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
       var S = window.IDESnippets;
       if (p.steps) return;   // steps aren't code: nothing to run
       if (!built.length || built.some(function (b) { return b.extra; }) || !S || !S.run) return;
+      if (!orderRuns(p, orderCode(built, p))) return;
       screen.hidden = false;
       screen.textContent = "Running what you built…";
       S.run(orderCode(built, p), p.inputs || null).then(function (r) {
@@ -6139,7 +6151,7 @@ window.IDEPuzzle = window.IDEPuzzle || (function () {
     });
   }
 
-  return { renderBlocks: renderBlocks, notes: function (text) { NOTES = String(text || ""); }, _robotKey: robotKey, _moveForm: moveForm, turtleDrawing: turtleDrawing, turtleTarget: turtleTarget, judgeDrawing: judgeDrawing, _turtleFinal: turtleFinal, _hash: hash, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable,
+  return { renderBlocks: renderBlocks, notes: function (text) { NOTES = String(text || ""); }, _robotKey: robotKey, _moveForm: moveForm, turtleDrawing: turtleDrawing, turtleTarget: turtleTarget, judgeDrawing: judgeDrawing, _turtleFinal: turtleFinal, _hash: hash, _scriptsOf: scriptsOf, _judgeChart: judgeChart, _judgeTable: judgeTable, _orderRuns: orderRuns,
            _judgeObjects: judgeObjects, _objectsProgram: objectsProgram, _pyText: pyText,
            _judgeData: judgeData, _dataProgram: dataProgram, _liftImports: liftImports, _judgeOutput: judgeOutput,
            _judgeCases: judgeCases, _casesProgram: casesProgram, _judgeOrder: judgeOrder, _seededShuffle: seededShuffle,
