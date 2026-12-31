@@ -45,6 +45,7 @@ import hints
 import answer_key
 import quiz
 import puzzle_demos
+import lesson_formats
 import library
 import xp
 
@@ -767,6 +768,17 @@ class CurriculumLink(Base):
 
     teacher_id = Column(Integer, primary_key=True, autoincrement=False)
     token = Column(String(40), nullable=False, unique=True, index=True)
+
+
+class ClassFormat(Base):
+    """The lesson format a class is taught in (lesson_formats.py, the
+    /teacher/formats page; Dec 2026). A class with no row is on the format
+    its name suggests (lesson_formats.guess) until the teacher picks one.
+    PyIDE's own table: create_all makes it, and accounts.py is untouched."""
+    __tablename__ = "class_formats"
+
+    class_id = Column(Integer, primary_key=True, autoincrement=False)
+    format = Column(String(16), nullable=False, default="none")
 
 
 class SkywardSent(Base):
@@ -9164,6 +9176,88 @@ def teacher_puzzles():
         ctx = user_context(db)
         ctx.update(groups=[(g, [d for d in puzzle_demos.DEMOS if d["group"] == g]) for g in puzzle_demos.GROUPS])
         return render_template("puzzle_demos.html", **ctx)
+    finally:
+        db.close()
+
+
+# --------------------------------------------------------------------------
+# Lesson formats
+# --------------------------------------------------------------------------
+# Every class's tutorials against the format the class is taught in
+# (lesson_formats.py says why). Teachers only, their own classes; it reads
+# titles, never a lesson's text, and changes nothing but which format a class
+# is on.
+
+def _class_formats(db, user):
+    """[(course, format id, picked?, [row, ...])], a row per assignment on the
+    class's page that has a library tutorial, in the page's order. Archived
+    assignments are left out: they aren't taught."""
+    classes = sorted(_my_classes(db, user), key=lambda c: c.name.lower())
+    picked = {r.class_id: r.format for r in db.query(ClassFormat)
+              .filter(ClassFormat.class_id.in_([c.id for c in classes] or [0]))}
+    out = []
+    for c in classes:
+        items = (db.query(accounts.ClassItem).filter_by(class_id=c.id)
+                   .order_by(accounts.ClassItem.position, accounts.ClassItem.id).all())
+        ids = [i.assignment_id for i in items if i.assignment_id]
+        asg = ({a.id: a for a in db.query(accounts.Assignment)
+                .options(defer(accounts.Assignment.files), defer(accounts.Assignment.code))
+                .filter(accounts.Assignment.id.in_(ids))} if ids else {})
+        tids = [a.tutorial_id for a in asg.values() if a.tutorial_id]
+        tuts = ({t.id: t for t in db.query(accounts.LibraryItem)
+                 .options(defer(accounts.LibraryItem.body))
+                 .filter(accounts.LibraryItem.id.in_(tids))} if tids else {})
+        fmt = picked.get(c.id) or lesson_formats.guess(c.name)
+        if fmt not in lesson_formats.FORMATS:
+            fmt = "none"
+        rows, heading = [], ""
+        for i in items:
+            if not i.assignment_id:
+                heading = i.title
+                continue
+            a = asg.get(i.assignment_id)
+            t = tuts.get(a.tutorial_id) if a and a.tutorial_id else None
+            if a is None or a.archived or t is None:
+                continue
+            rows.append({"unit": heading, "title": t.title, "slug": a.slug, "tutorial": t.slug,
+                         "tag": lesson_formats.tag_of(t.title), "status": lesson_formats.status(fmt, t.title)})
+        out.append((c, fmt, c.id in picked, rows))
+    return out
+
+
+@app.get("/teacher/formats")
+def teacher_formats():
+    db = SessionLocal()
+    try:
+        user, bounce = _require_teacher(db)
+        if bounce:
+            return bounce
+        ctx = user_context(db)
+        ctx.update(classes=_class_formats(db, user), formats=lesson_formats.FORMATS, order=lesson_formats.ORDER)
+        return render_template("formats.html", **ctx)
+    finally:
+        db.close()
+
+
+@app.post("/api/formats/class/<int:class_id>")
+def set_class_format(class_id):
+    db = SessionLocal()
+    try:
+        user = current_user(db)
+        if user is None or not accounts.is_teacher(user.email):
+            return jsonify(error="not allowed"), 403
+        course = db.query(accounts.Course).filter(accounts.Course.id == class_id,
+                                                   accounts.Course.app.in_(EDITOR_IDES)).first()
+        if course is None or course.teacher_id != user.id:
+            return jsonify(error="no such class"), 404
+        fmt = (request.get_json(silent=True) or {}).get("format")
+        if fmt not in lesson_formats.FORMATS:
+            return jsonify(error="That isn't a format."), 400
+        row = db.get(ClassFormat, class_id) or ClassFormat(class_id=class_id)
+        row.format = fmt
+        db.add(row)
+        db.commit()
+        return jsonify(ok=True, format=fmt)
     finally:
         db.close()
 

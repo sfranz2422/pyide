@@ -44,6 +44,8 @@
        title="What your students can spend tokens on">Token shop</a>
     <a href="{{ url_for('teacher_puzzles') }}"{% if site == 'puzzles' %} aria-current="page"{% endif %}
        title="One sample of every puzzle kind, to try and to show a class">Puzzles</a>
+    <a href="{{ url_for('teacher_formats') }}"{% if site == 'formats' %} aria-current="page"{% endif %}
+       title="Each class's lesson format, and which tutorials aren't on it yet">Formats</a>
   </nav>
   {#  Who's signed in, and Sign out, folded into one menu: the email alone
       was the widest thing in the dashboard's bar. #}

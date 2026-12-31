@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson formats — Online IDE</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Sans+3:wght@400;600;700&family=Ubuntu:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='site_look.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='teacher_nav.css') }}">
+<script>
+  try {
+    var saved = {{ (user_theme or "")|tojson }} || localStorage.getItem("pyide-theme");
+    if (saved) {
+      document.documentElement.setAttribute("data-theme", saved);
+    }
+  } catch (e) {}
+</script>
+<style>
+  .lf-page { max-width: 1040px; }
+  .lf-formats { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin: 10px 0 26px; }
+  .lf-format { border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); border-radius: 10px; padding: 10px 14px; }
+  .lf-format h3 { margin: 0 0 4px; font-size: 17px; }
+  .lf-format p { margin: 4px 0 0; font-size: 14px; }
+  .lf-tag { font-family: var(--mono); font-size: 13px; padding: 1px 6px; border-radius: 6px;
+            background: color-mix(in srgb, var(--text) 9%, transparent); }
+  .lf-class { border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); border-radius: 12px;
+              padding: 12px 18px 14px; margin: 14px 0; }
+  .lf-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  .lf-head h2 { margin: 0; font-size: 20px; flex: 1 1 auto; }
+  .lf-counts { display: flex; gap: 12px; flex-wrap: wrap; font-size: 15px; margin: 6px 0 4px; }
+  .lf-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 6px 0 8px;
+            background: color-mix(in srgb, var(--text) 9%, transparent); }
+  .lf-bar span.current { background: #2f9e5a; }
+  .lf-bar span.older { background: #e0a32e; }
+  .lf-class table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 6px; }
+  .lf-class td, .lf-class th { text-align: left; padding: 4px 8px; border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+  .lf-st { white-space: nowrap; }
+  .lf-st.current { color: #2f9e5a; }
+  .lf-st.older { color: #c27c00; font-weight: 600; }
+  .lf-st.untagged { opacity: .65; }
+  .lf-class details summary { cursor: pointer; margin-top: 6px; }
+  .lf-guess { font-size: 13px; opacity: .7; }
+</style>
+</head>
+<body class="class-page class-teacher">
+
+{% from "_teacher_nav.html" import teacher_nav with context %}
+{% call teacher_nav(site="formats", here="Lesson formats") %}{% endcall %}
+
+{#  lesson_formats.py says why this page exists: one named format per family
+    of classes, in place of one version number shared by every class. #}
+<main class="sheet lf-page">
+  <h1 class="att-title">📐 Lesson formats</h1>
+  <p class="dim">Each class is taught in one format. A tutorial on that format ends its title with the
+    format's tag. Below, every class's tutorials: <strong>on its format</strong>, on an <strong>older</strong>
+    one (to convert when you get to it), or with <strong>no tag</strong> (quizzes, projects and lessons from
+    before tags). Pick a class's format from its menu.</p>
+
+  <section class="lf-formats" aria-label="The formats">
+    {% for id in order %}{% set f = formats[id] %}
+      <div class="lf-format">
+        <h3>{{ f.name }}{% if f.tag %} <span class="lf-tag">{{ f.tag }}</span>{% endif %}</h3>
+        <p>{{ f.recipe }}</p>
+        {% if f.where %}<p class="dim">The recipe: {{ f.where }}</p>{% endif %}
+      </div>
+    {% endfor %}
+  </section>
+
+  {% for course, fmt, picked, rows in classes %}
+    {% set n_cur = rows|selectattr("status", "equalto", "current")|list|length %}
+    {% set n_old = rows|selectattr("status", "equalto", "older")|list|length %}
+    {% set n_none = rows|selectattr("status", "equalto", "untagged")|list|length %}
+    <section class="lf-class" data-class="{{ course.id }}" data-format="{{ fmt }}">
+      <div class="lf-head">
+        <h2><a href="{{ url_for('teacher_class', class_id=course.id) }}">{{ course.name }}</a></h2>
+        <label>Format
+          <select class="lf-pick" data-class="{{ course.id }}" aria-label="Format of {{ course.name }}">
+            {% for id in order %}<option value="{{ id }}"{% if id == fmt %} selected{% endif %}>{{ formats[id].name }}{% if formats[id].tag %} ({{ formats[id].tag }}){% endif %}</option>{% endfor %}
+          </select>
+        </label>
+        {% if not picked %}<span class="lf-guess" title="From the class's name, until you pick one">guessed</span>{% endif %}
+      </div>
+      {% if fmt == "none" %}
+        <p class="dim">Not tracked: {{ rows|length }} tutorial{{ "" if rows|length == 1 else "s" }}.</p>
+      {% elif not rows %}
+        <p class="dim">No tutorials in this class yet.</p>
+      {% else %}
+        <div class="lf-counts">
+          <span class="lf-st current">✓ {{ n_cur }} on {{ formats[fmt].tag }}</span>
+          <span class="lf-st older">⟳ {{ n_old }} older</span>
+          <span class="lf-st untagged">– {{ n_none }} no tag</span>
+        </div>
+        {% set tagged = n_cur + n_old %}
+        <div class="lf-bar" aria-hidden="true">{% if tagged %}<span class="current" style="width: {{ (100 * n_cur / rows|length)|round(1) }}%"></span><span class="older" style="width: {{ (100 * n_old / rows|length)|round(1) }}%"></span>{% endif %}</div>
+        {% if n_old %}
+          <table class="lf-older">
+            <tr><th>Unit</th><th>Tutorial</th><th>On</th></tr>
+            {% for r in rows if r.status == "older" %}
+              <tr><td>{{ r.unit }}</td>
+                  <td><a href="/teacher/tutorials/{{ r.tutorial }}/edit">{{ r.title }}</a> · <a href="{{ url_for('teacher_assignment', slug=r.slug) }}">assignment</a></td>
+                  <td class="lf-st older">{{ r.tag }}</td></tr>
+            {% endfor %}
+          </table>
+        {% endif %}
+        <details>
+          <summary>Every tutorial in the class ({{ rows|length }})</summary>
+          <table>
+            {% for r in rows %}
+              <tr><td>{{ r.unit }}</td>
+                  <td><a href="/teacher/tutorials/{{ r.tutorial }}/edit">{{ r.title }}</a></td>
+                  <td class="lf-st {{ r.status }}">{{ "✓" if r.status == "current" else ("⟳ " ~ r.tag if r.status == "older" else "no tag") }}</td></tr>
+            {% endfor %}
+          </table>
+        </details>
+      {% endif %}
+    </section>
+  {% endfor %}
+</main>
+
+<script>
+  // Picking a class's format saves it and redraws the page's counts.
+  document.querySelectorAll(".lf-pick").forEach(function (sel) {
+    sel.addEventListener("change", function () {
+      sel.disabled = true;
+      fetch("/api/formats/class/" + sel.dataset.class, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ format: sel.value })
+      }).then(function (r) { return r.ok ? location.reload() : r.json().then(function (d) { throw new Error(d.error); }); })
+        .catch(function (e) { sel.disabled = false; alert("Couldn't save: " + e.message); });
+    });
+  });
+</script>
+</body>
+</html>
