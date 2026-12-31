@@ -9207,9 +9207,12 @@ def _class_formats(db, user):
         tuts = ({t.id: t for t in db.query(accounts.LibraryItem)
                  .options(defer(accounts.LibraryItem.body))
                  .filter(accounts.LibraryItem.id.in_(tids))} if tids else {})
-        fmt = picked.get(c.id) or lesson_formats.guess(c.name)
+        # A pick of a format since taken away (Inf Sys, 2026-12-31) falls back
+        # to the guess, never to "not tracked".
+        fmt = picked.get(c.id)
         if fmt not in lesson_formats.FORMATS:
-            fmt = "none"
+            fmt = lesson_formats.guess(c.name)
+        picked_ok = c.id in picked and picked[c.id] == fmt
         rows, heading = [], ""
         for i in items:
             if not i.assignment_id:
@@ -9221,7 +9224,7 @@ def _class_formats(db, user):
                 continue
             rows.append({"unit": heading, "title": t.title, "slug": a.slug, "tutorial": t.slug,
                          "tag": lesson_formats.tag_of(t.title), "status": lesson_formats.status(fmt, t.title)})
-        out.append((c, fmt, c.id in picked, rows))
+        out.append((c, fmt, picked_ok, rows))
     return out
 
 

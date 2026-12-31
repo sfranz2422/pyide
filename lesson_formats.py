@@ -23,7 +23,8 @@ import re
 FORMATS = {
     "intro": {"name": "Intro", "tag": "v23",
               "recipe": "Cards, recap and lecture scenes, Try Its with guesses, a drag puzzle and three puzzles, "
-                        "Coding Exercise 1 halfway and 2 at the end, exit ticket, challenge one level up.",
+                        "Coding Exercise 1 halfway and 2 at the end, exit ticket, challenge one level up. "
+                        "Intro to Inf Sys too (since 2026-12-31), keeping its easy mode and the Pitt units' order.",
               "where": "CLAUDE.md §3, the v23 row"},
     "advanced": {"name": "Advanced", "tag": "v23ADV",
                  "recipe": "Intro's v23 with more coding and less multiple choice: cards, every scene, every Try It, "
@@ -32,14 +33,11 @@ FORMATS = {
     "hardware": {"name": "Hardware", "tag": "v21",
                  "recipe": "The handheld build lessons: cards, scenes, click puzzles, all self-graded, 15 slides at most.",
                  "where": "CLAUDE.md §10"},
-    "infsys": {"name": "Inf Sys", "tag": "v20",
-               "recipe": "Intro to Information Systems: Intro's lesson shape, easy mode, the Pitt units' own order.",
-               "where": "CLAUDE.md §3 (v20) and the class's own notes"},
     "none": {"name": "Not tracked", "tag": "",
              "recipe": "Templates, old periods and anything not taught from tutorials.",
              "where": ""},
 }
-ORDER = ["intro", "advanced", "hardware", "infsys", "none"]
+ORDER = ["intro", "advanced", "hardware", "none"]
 
 # A title's tag: " v23" or " v23ADV" at its very end. Letters after the number
 # make a different tag (v23 is not v23ADV), so they're read as part of it.
@@ -61,8 +59,10 @@ def guess(class_name):
         return "advanced"
     if "hardware" in n:
         return "hardware"
+    # Intro to Inf Sys is taught in the Intro format (2026-12-31, the
+    # teacher), keeping its easy mode: it had a format of its own, v20.
     if "inf sys" in n or "information systems" in n:
-        return "infsys"
+        return "intro"
     if "intro to prog" in n or "100 days" in n or "web design 1" in n:
         return "intro"
     return "none"

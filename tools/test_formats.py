@@ -68,8 +68,9 @@ check("Programming 1, Web Design 2, Web 2 - PHP: Advanced",
       [F.guess(n) for n in ("Programming 1", "Web Design 2 - Flask", "Web 2 - PHP")] == ["advanced"] * 3)
 check("Intro to Programming, 100 Days, Web Design 1: Intro",
       [F.guess(n) for n in ("Intro to Programming Period 4 V2", "100 Days Challenge", "Web Design 1")] == ["intro"] * 3)
-check("Handheld Hardware: Hardware; Intro to Inf Sys Python: Inf Sys; a Template: not tracked",
-      [F.guess(n) for n in ("Handheld Hardware", "Intro to Inf Sys Python", "Template CHS PROGRAMMING 1")] == ["hardware", "infsys", "none"])
+check("Handheld Hardware: Hardware; Intro to Inf Sys Python and Web: Intro (since 12-31); a Template: not tracked",
+      [F.guess(n) for n in ("Handheld Hardware", "Intro to Inf Sys Python", "Intro to Inf Sys Web", "Template CHS PROGRAMMING 1")]
+      == ["hardware", "intro", "intro", "none"])
 check("every format has a name, and every tracked one a tag and a recipe",
       all(F.FORMATS[k]["name"] and (k == "none" or (F.FORMATS[k]["tag"] and F.FORMATS[k]["recipe"])) for k in F.ORDER)
       and set(F.ORDER) == set(F.FORMATS))
@@ -131,6 +132,18 @@ check("the page says 1 on v23ADV, 2 older, 1 no tag",
 check("an older one is listed with what it's on, linked to its tutorial's editor",
       "/teacher/tutorials/tut2/edit" in html and ">v14<" in html)
 check("Intro's v23 lesson is current there", got["Intro to Programming P4"][2][0]["status"] == "current")
+
+# A class picked into a format that's since been taken away (Inf Sys was
+# one until 2026-12-31) is on its guess again, not dropped from tracking.
+with P.app.app_context():
+    db = P.SessionLocal()
+    infsys = accounts.Course(app="pyide", teacher_id=t.id, name="Intro to Inf Sys Python")
+    db.add(infsys); db.commit()
+    db.add(P.ClassFormat(class_id=infsys.id, format="infsys")); db.commit()
+    got = {c_.name: (fmt, picked) for c_, fmt, picked, rows in P._class_formats(db, db.get(accounts.User, t.id))}
+    db.close()
+check("a class picked into a format no longer offered falls back to its guess, marked guessed",
+      got["Intro to Inf Sys Python"] == ("intro", False), got.get("Intro to Inf Sys Python"))
 
 print("picking a class's format")
 r = c.post("/api/formats/class/%d" % intro.id, json={"format": "advanced"})
